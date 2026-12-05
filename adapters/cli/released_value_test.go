@@ -198,7 +198,7 @@ func TestReleasedAValueNeverFromABlockAnotherKeyOrABodyNeverReleased(t *testing.
 	src := writeFile(t, a.dir, "src.json", []byte(`{"total":1250}`))
 	value := writeFile(t, a.dir, "value", []byte("1250"))
 	r := run(t, env(), a.as("ann", "give", "--to", a.refs["bob"], "--kind", "memo", "--file", src, "--as", "data", "--keep")...)
-	if r.code != 1 || !strings.HasPrefix(r.stderr, "block no-match ") {
+	if r.code != 1 || !strings.HasPrefix(r.stderr, notVerified+"block no-match ") {
 		t.Fatalf("give: %v", r)
 	}
 	blockID := strings.Fields(r.stderr)[2]

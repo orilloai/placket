@@ -209,7 +209,7 @@ func TestReleasedNeverABlockOrAnotherKeysPart(t *testing.T) {
 	a := newAccord(t, "ann", "bob")
 	a.start(t)
 	r := run(t, env(), a.as("ann", "give", "--to", a.refs["bob"], "--kind", "memo", "--text", "blocked", "--keep")...)
-	if r.code != 1 || !strings.HasPrefix(r.stderr, "block no-match ") {
+	if r.code != 1 || !strings.HasPrefix(r.stderr, notVerified+"block no-match ") {
 		t.Fatalf("give: %v", r)
 	}
 	blockID := strings.Fields(r.stderr)[2]

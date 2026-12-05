@@ -104,13 +104,14 @@ func TestJSONAGiveThatPasses(t *testing.T) {
 		t.Fatalf("give: %v", r)
 	}
 	o := object(t, r)
-	members(t, o, "exit", "outcome")
+	members(t, o, "exit", "verified", "outcome")
+	is(t, o, "verified", "false")
 	out := outcomeIs(t, o["outcome"], "pass", "ok")
 	j := journalLines(t, a)
 	if len(j) != 1 || !sameJSON(t, string(out["receipt"]), j[0]) {
 		t.Fatalf("receipt %s, journal %v", out["receipt"], j)
 	}
-	if r.stderr != "pass ok "+str(out["receiptId"])+"\n" {
+	if r.stderr != notVerified+"pass ok "+str(out["receiptId"])+"\n" {
 		t.Fatalf("stderr %q", r.stderr)
 	}
 	plain := run(t, env(), a.as("ann", "give", "--to", a.refs["bob"], "--kind", "note", "--text", "hello")...)
@@ -159,7 +160,8 @@ func TestJSONAnAskLeftOpen(t *testing.T) {
 		t.Fatalf("give: %v", r)
 	}
 	o := object(t, r)
-	members(t, o, "exit", "outcome", "question")
+	members(t, o, "exit", "verified", "outcome", "question")
+	is(t, o, "verified", "false")
 	out := outcomeIs(t, o["outcome"], "ask", "maybe")
 	q := str(out["receiptId"])
 	is(t, o, "question", quote(q))
@@ -182,7 +184,8 @@ func TestJSONWaitsThatEndWithAnAcceptAndAChange(t *testing.T) {
 		t.Fatalf("answer: %v", ans)
 	}
 	ao := object(t, ans)
-	members(t, ao, "exit", "question", "outcome", "release")
+	members(t, ao, "exit", "verified", "question", "outcome", "release")
+	is(t, ao, "verified", "false")
 	is(t, ao, "question", quote(q))
 	answered := outcomeIs(t, ao["outcome"], "pass", "ok")
 	released := outcomeIs(t, ao["release"], "released", "ok")
@@ -191,7 +194,8 @@ func TestJSONWaitsThatEndWithAnAcceptAndAChange(t *testing.T) {
 		t.Fatalf("the wait: %v", r)
 	}
 	o := object(t, r)
-	members(t, o, "exit", "outcome", "question", "closing", "release", "fetched", "answer", "deliveries")
+	members(t, o, "exit", "verified", "outcome", "question", "closing", "release", "fetched", "answer", "deliveries")
+	is(t, o, "verified", "false")
 	outcomeIs(t, o["outcome"], "ask", "maybe")
 	is(t, o, "question", quote(q))
 	c := sub(t, o["closing"])
@@ -256,7 +260,8 @@ func TestJSONADeclineAndItsComment(t *testing.T) {
 		t.Fatalf("result: %v", res)
 	}
 	ro := object(t, res)
-	members(t, ro, "exit", "question", "closing")
+	members(t, ro, "exit", "verified", "question", "closing")
+	is(t, ro, "verified", "false")
 	cl := sub(t, ro["closing"])
 	is(t, cl, "word", `"declined"`)
 	is(t, cl, "receiptId", string(declined["receiptId"]))

@@ -209,7 +209,7 @@
     "scenarios": {"an accept releases the asked part with its digest unchanged": {"vectors": ["questions/an-accept-releases-the-asked-part"]}, "a change returned to the asker and released to the receiver under one digest": {"vectors": ["questions/a-change-released-to-the-receiver"]}, "an accept's release is decided again and passes": {"vectors": ["questions/an-accept-releases-the-asked-part"]}, "a release receipt echoes the question's envelope and counts as an echo for the asker only": {"vectors": ["receipts/a-release-counts-as-an-echo-for-the-asker-only", "receipts/a-resolution-counts-as-an-echo-for-the-asker-only", "questions/an-accept-releases-the-asked-part", "questions/a-change-released-to-the-receiver"]}, "a decline releases nothing": {"vectors": ["questions/a-decline-releases-nothing"]}, "a judge never acts at release": {"vectors": ["crossing/a-judge-never-acts-at-release"], "tests": ["core/mediator:TestReleaseNotJudged"]}}
   },
   "maybe-11": {
-    "vectors": ["questions/answer-call-refused", "questions/answer-body-refused", "signatures/answer-verifies"],
+    "vectors": ["questions/answer-call-refused", "questions/answer-call-not-canonical", "questions/answer-body-refused", "signatures/answer-verifies"],
     "scenarios": {"a call signed by another key": {"vectors": ["questions/answer-call-refused"]}, "a text the digest does not name": {"vectors": ["questions/answer-body-refused"], "tests": ["core/mediator:TestResolveRows"]}}
   },
   "maybe-12": {
@@ -337,8 +337,8 @@
     "scenarios": {"a give that passes": {"tests": ["adapters/cli:TestJSONAGiveThatPasses"]}, "a refused command": {"tests": ["adapters/cli:TestJSONARefusedCommand", "adapters/cli:TestJSONInEverySpellingOfTrue"]}, "a command's usage": {"tests": ["adapters/cli:TestHelpPrintsUsage", "adapters/cli:TestHelpOfPlacket"]}, "every result under every flag": {"tests": ["adapters/cli:TestJSONEveryResultUnderEveryFlag"]}}
   },
   "commands-2": {
-    "tests": ["adapters/cli:TestJSONADeclineAndItsComment", "adapters/cli:TestJSONAnAskLeftOpen", "adapters/cli:TestJSONWaitsThatEndWithAnAcceptAndAChange"],
-    "scenarios": {"an ask left open": {"tests": ["adapters/cli:TestJSONAnAskLeftOpen"]}, "waits that end with an accept and a change": {"tests": ["adapters/cli:TestJSONWaitsThatEndWithAnAcceptAndAChange"]}, "a decline and its comment": {"tests": ["adapters/cli:TestJSONADeclineAndItsComment"]}}
+    "tests": ["adapters/cli:TestJSONADeclineAndItsComment", "adapters/cli:TestJSONAnAskLeftOpen", "adapters/cli:TestJSONWaitsThatEndWithAnAcceptAndAChange", "adapters/cli:TestGiveSaysNotVerified", "adapters/cli:TestGiveWaitSaysNotVerifiedOnce", "adapters/cli:TestAnswerSaysNotVerified", "adapters/cli:TestResultSaysNotVerified"],
+    "scenarios": {"an ask left open": {"tests": ["adapters/cli:TestJSONAnAskLeftOpen"]}, "waits that end with an accept and a change": {"tests": ["adapters/cli:TestJSONWaitsThatEndWithAnAcceptAndAChange"]}, "a decline and its comment": {"tests": ["adapters/cli:TestJSONADeclineAndItsComment"]}, "verdicts shown without verifying them": {"tests": ["adapters/cli:TestGiveSaysNotVerified", "adapters/cli:TestGiveWaitSaysNotVerifiedOnce", "adapters/cli:TestAnswerSaysNotVerified", "adapters/cli:TestResultSaysNotVerified"]}}
   },
   "commands-3": {
     "tests": ["adapters/cli:TestJSONAFounding", "adapters/cli:TestJSONAWindowStops", "adapters/cli:TestJSONAnEmptyQueueAndADelivery", "adapters/cli:TestJSONEveryDeliveryAtOnce", "adapters/cli:TestJSONEveryDeliveryAtOnceIntoADirectory", "adapters/cli:TestBindForAPolicy", "adapters/cli:TestSealPrintsTheEntryAndWritesTheOpening", "adapters/cli:TestAcceptSignsTheKeptView"],

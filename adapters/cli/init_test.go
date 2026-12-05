@@ -176,7 +176,7 @@ func TestInitApproveFoundsTheAccord(t *testing.T) {
 		t.Fatalf("the window started: %s", w.stderr.String())
 	}
 	g := run(t, e, "give", "--label", "approve-agent", "--to", refs["approve-applier"], "--kind", "proposal", "--text", "Add a line.")
-	if g.code != 4 || !strings.HasPrefix(g.stderr, "ask maybe sha256:") {
+	if g.code != 4 || !strings.HasPrefix(g.stderr, notVerified+"ask maybe sha256:") {
 		t.Fatalf("the agent's give: %v", g)
 	}
 }
@@ -394,7 +394,7 @@ func TestInitHandoffFoundsTwoAccords(t *testing.T) {
 	for _, h := range []struct{ from, to, kind string }{
 		{"handoff-plan-planner", "handoff-plan-coder", "plan"}, {"handoff-review-coder", "handoff-review-reviewer", "work"}} {
 		g := run(t, e, "give", "--label", h.from, "--to", refs[h.to], "--kind", h.kind, "--text", "Done.")
-		if g.code != 0 || !strings.HasPrefix(g.stderr, "pass ok sha256:") {
+		if g.code != 0 || !strings.HasPrefix(g.stderr, notVerified+"pass ok sha256:") {
 			t.Fatalf("%s gives %s: %v", h.from, h.kind, g)
 		}
 		f := run(t, e, "get", "--label", h.to)

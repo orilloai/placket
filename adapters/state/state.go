@@ -24,6 +24,12 @@
 // made the file. A last line with no line feed
 // was never written: the reads leave it out, and Lock, which runs before anything is appended,
 // removes it with one line on the error writer, so it never joins the next line.
+//
+// Every file of the directory is opened without following a symbolic link at its name, and only
+// when it is a regular file: anything else in its place is refused as CodeState naming the file, in
+// which errors.Is finds lines.ErrNotRegular, and nothing is read, appended or cut through it. A file
+// replaced whole is renamed over its name, which replaces a link rather than writing through it. The
+// directory itself may be reached through a link.
 package state
 
 import (
@@ -128,9 +134,9 @@ func Open(path, actor string, stderr io.Writer) (*Dir, error) {
 	}
 	d := &Dir{path: path, actor: actor, stderr: stderr}
 	// The actor file is written under the lock, so that two first uses at once agree.
-	f, err := os.OpenFile(d.file(FileLock), os.O_RDWR|os.O_CREATE, 0o600)
+	f, err := lines.OpenOwn(d.file(FileLock), os.O_RDWR|os.O_CREATE, 0o600)
 	if err != nil {
-		return nil, &Error{Code: CodeState, File: FileLock}
+		return nil, readErr(FileLock, err)
 	}
 	defer f.Close()
 	if err := flock(f); err != nil {
@@ -178,9 +184,9 @@ func (d *Dir) Lock() error {
 	if d.lock != nil {
 		return nil
 	}
-	f, err := os.OpenFile(d.file(FileLock), os.O_RDWR|os.O_CREATE, 0o600)
+	f, err := lines.OpenOwn(d.file(FileLock), os.O_RDWR|os.O_CREATE, 0o600)
 	if err != nil {
-		return &Error{Code: CodeState, File: FileLock}
+		return readErr(FileLock, err)
 	}
 	if err := flock(f); err != nil {
 		_ = f.Close()
@@ -216,12 +222,12 @@ func (d *Dir) Unlock() {
 
 // repair cuts an unterminated last line from the file name, if it has one.
 func (d *Dir) repair(name string) error {
-	f, err := os.OpenFile(d.file(name), os.O_RDWR, 0)
+	f, err := lines.OpenOwn(d.file(name), os.O_RDWR, 0)
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil
 	}
 	if err != nil {
-		return &Error{Code: CodeState, File: name}
+		return readErr(name, err)
 	}
 	defer f.Close()
 	b, err := io.ReadAll(f)
@@ -465,9 +471,11 @@ func (d *Dir) KeepClose(receipt []byte) error {
 	}
 	f, err := os.OpenFile(d.file(FileClose), os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
 	if errors.Is(err, fs.ErrExist) {
-		got, ok, err := lines.ReadAll(d.file(FileClose), len(want))
+		got, ok, err := lines.ReadAllOwn(d.file(FileClose), len(want))
 		switch {
-		case err != nil || !ok:
+		case err != nil:
+			return readErr(FileClose, err)
+		case !ok:
 			return &Error{Code: CodeState, File: FileClose}
 		case bytes.Equal(got, want):
 			return nil
@@ -510,7 +518,8 @@ func writeSynced(f *os.File, b []byte) bool {
 }
 
 // appendLine appends one whole line to the file name and syncs it; a line that makes the file
-// syncs the directory too, so the new name survives a crash as surely as a later line does.
+// syncs the directory too, so the new name survives a crash as surely as a later line does. O_EXCL
+// makes nothing through a symbolic link, and the file that is there is opened by lines.OpenOwn.
 func (d *Dir) appendLine(name string, line []byte) error {
 	if bytes.ContainsAny(line, "\n") {
 		return &Error{Code: CodeState, File: name}
@@ -519,10 +528,10 @@ func (d *Dir) appendLine(name string, line []byte) error {
 	f, err := os.OpenFile(d.file(name), os.O_WRONLY|os.O_APPEND|os.O_CREATE|os.O_EXCL, 0o600)
 	if errors.Is(err, fs.ErrExist) {
 		made = false
-		f, err = os.OpenFile(d.file(name), os.O_WRONLY|os.O_APPEND, 0)
+		f, err = lines.OpenOwn(d.file(name), os.O_WRONLY|os.O_APPEND, 0)
 	}
 	if err != nil {
-		return &Error{Code: CodeState, File: name}
+		return readErr(name, err)
 	}
 	_, werr := f.Write(append(append([]byte(nil), line...), '\n'))
 	serr := f.Sync()
@@ -536,7 +545,7 @@ func (d *Dir) appendLine(name string, line []byte) error {
 // lines returns the file's whole lines, leaving out an unterminated last one; a missing file has
 // none.
 func (d *Dir) lines(name string) ([][]byte, error) {
-	f, err := lines.Read(d.file(name), maxLine)
+	f, err := lines.ReadOwn(d.file(name), maxLine)
 	if errors.Is(err, fs.ErrNotExist) {
 		return [][]byte{}, nil
 	}
@@ -559,9 +568,9 @@ const maxLine = 4 << 20
 // maxSmall is the most read of the actor and seq files, each one short line.
 const maxSmall = 4 << 10
 
-// readErr is CodeState for the file name, whose read failed with err. Where the file is not a regular
-// file, errors.Is also finds lines.ErrNotRegular in it; where it is too long, its Detail is
-// DetailTooLarge.
+// readErr is CodeState for the file name, whose open or read failed with err. Where the file is not
+// a regular file, or is a symbolic link, errors.Is also finds lines.ErrNotRegular in it; where it is
+// too long, its Detail is DetailTooLarge.
 func readErr(name string, err error) error {
 	e := &Error{Code: CodeState, File: name}
 	switch {
@@ -577,9 +586,9 @@ func readErr(name string, err error) error {
 var errTooLarge = errors.New("state: too large")
 
 // readSmall reads the actor or seq file at path, which must be a regular file of at most maxSmall
-// bytes: errTooLarge for a longer one.
+// bytes, and not a symbolic link: errTooLarge for a longer one.
 func readSmall(path string) ([]byte, error) {
-	b, ok, err := lines.ReadAll(path, maxSmall)
+	b, ok, err := lines.ReadAllOwn(path, maxSmall)
 	if err == nil && !ok {
 		err = errTooLarge
 	}
@@ -681,11 +690,13 @@ func Accepted(path string) ([]byte, bool, error) {
 // readKept reads one kept file of the directory at path, its one line's line feed removed; ok is
 // false when it does not exist.
 func readKept(path, name string) ([]byte, bool, error) {
-	b, ok, err := lines.ReadAll(filepath.Join(path, name), maxView)
+	b, ok, err := lines.ReadAllOwn(filepath.Join(path, name), maxView)
 	switch {
 	case errors.Is(err, fs.ErrNotExist):
 		return nil, false, nil
-	case err != nil || !ok:
+	case err != nil:
+		return nil, false, readErr(name, err)
+	case !ok:
 		return nil, false, &Error{Code: CodeState, File: name}
 	}
 	b, found := bytes.CutSuffix(b, []byte{'\n'})

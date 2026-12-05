@@ -10,12 +10,18 @@ This file covers the tool and its Go API. Changes to the protocol's frozen forma
 
 ### Changed
 
+- `give`, `answer` and `result` print `not verified` on standard error, once, before the first verdict they print from the window's reply, as `show` does, and their `--json` objects hold `"verified":false`. They show the receipts the window returned without verifying them; `placket verify` checks the journal. Their verdicts, standard output and exit codes are unchanged.
 - Verifying a whole list against its close (close-4) checks that the close's `unfetched` is in the order queued and that, for each member, it names the last deliveries queued to that member, with none queued after them left out. `placket verify` and the core's `receipts.Verify` refuse any other close with `close` at its index; a subset's verify still does not read `unfetched`.
 - The README links placket.tech's brief for an AI agent assessing placket for its person, near the top.
+- The window, the commands that keep a state directory, and `verify`, `log` and `reconcile` open every file of a journal or a state directory without following a symbolic link at its name. A link in place of one of those files, or in place of the journal's `held` or `judged` directory, is refused as tool error `file`, naming the file, as a file that is not a regular file already is. The directory itself may still be reached through a link.
 - The merge pattern's custody checklist gains a step: no Actions secret or environment that a branch the agent can push reaches holds a credential with merge or write power. The check is now step 7.
 - `SECURITY.md` and the threat model (L37) say a judge config, its host included, is trusted like a credential destination, and not to run one another party handed you.
 - `scripts/release-check.sh` says, in its header and its usage, that `--snapshot` is only for a snapshot built from this checkout, and that a download takes `--release`.
 - The approve guide starts from `placket` on your `PATH` right after its introduction, as the merge and handoff guides do.
+
+### Fixed
+
+- The door refuses, with `bad-call`, a `resolve` call whose answer call is not in its canonical form, such as one with a space or its members in another order, before the mediator sees it. It no longer rewrites the answer call into its canonical bytes, so the mediator and the journal get the answer call's bytes exactly as they were sent. Placket's own command line and its MCP tools always send the canonical form and are not affected.
 
 ## [0.1.1] - 2026-11-24
 

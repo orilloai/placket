@@ -103,8 +103,10 @@ func answerFlags(r *run, name string, args []string, more func(fs *flagSet)) (*s
 
 // answerCommand is `answer --question ID [--text S] [--no-release] [--keep]`: an accept, the text
 // accepted unless given, asking for release unless --no-release. With --keep the key keeps the call
-// it signed and the salt it minted. It prints the answer's outcome, then the release's.
+// it signed and the salt it minted. It prints not verified, the answer's outcome, then the release's:
+// it shows the receipts the door returned, and does not verify them (receipt-8, commands-2).
 func answerCommand(r *run, args []string) int {
+	r.unverified = true
 	var text *string
 	var noRelease, keep *bool
 	s, question, code := answerFlags(r, "answer", args, func(fs *flagSet) {
