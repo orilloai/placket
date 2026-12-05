@@ -18,14 +18,15 @@ func TestTheWindowPrintsAdvice(t *testing.T) {
 	if r := run(t, env(), a.as("proposer", "give", "--to", a.refs["applier"], "--kind", "patch", "--text", "Drop the table.")...); r.code != cli.ExitOpen {
 		t.Fatalf("the patch: %v", r)
 	}
-	id := judgedReceipt(t, a)
-	want := "advise review none " + id
+	// The advice is written to judged/ and printed after the give's reply, so the test waits for
+	// the line before it reads judged/.
 	for i := 0; i < 500; i++ {
-		if strings.Contains(w.stderr.String(), want+"\n") {
+		if strings.Contains(w.stderr.String(), "advise review none ") {
 			break
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
+	want := "advise review none " + judgedReceipt(t, a)
 	n := 0
 	for _, l := range strings.Split(w.stderr.String(), "\n") {
 		if strings.HasPrefix(l, "advise ") {
