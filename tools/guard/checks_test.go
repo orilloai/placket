@@ -238,6 +238,9 @@ func ciCases(t *testing.T) []tcase {
 		{name: "ci-without-tests", setup: dropFromCI("tests"), refuse: []string{"machine-rules-in-ci"}, lines: []string{
 			"Makefile:" + ci + ": ci does not run tests",
 		}},
+		{name: "ci-without-mutants", setup: dropFromCI("mutants"), refuse: []string{"machine-rules-in-ci"}, lines: []string{
+			"Makefile:" + ci + ": ci does not run mutants",
+		}},
 	}
 }
 
