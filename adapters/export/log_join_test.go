@@ -1,0 +1,189 @@
+package export
+
+import (
+	"bytes"
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/hex"
+	"encoding/json"
+	"reflect"
+	"testing"
+
+	"github.com/orilloai/placket/core/canonical"
+	"github.com/orilloai/placket/core/mediator"
+	"github.com/orilloai/placket/core/receipts"
+	"github.com/orilloai/placket/core/signing"
+)
+
+// joinKey is the key of a name, from a seed of its own.
+func joinKey(t *testing.T, name string) signing.Key {
+	t.Helper()
+	seed := sha256.Sum256([]byte("placket export join: key " + name))
+	k, err := signing.NewKey(seed[:])
+	if err != nil {
+		t.Fatal(err)
+	}
+	return k
+}
+
+// joinHash is the typed hash of the JSON string s.
+func joinHash(s string) string { h, _ := canonical.TypedHash([]byte(`"` + s + `"`)); return h }
+
+// A given part: the message's canonical bytes, its salt and its text.
+type givenPart struct {
+	message []byte
+	salt    []byte
+	text    string
+}
+
+// givePart writes the canonical bytes of a message of one text part of kind, with topic and to in
+// its crossing metadata, under a salt made from id.
+func givePart(t *testing.T, id, to, kind, topic, text string) givenPart {
+	t.Helper()
+	salt := bytes.Repeat([]byte(id[len(id)-1:]), mediator.SaltBytes)
+	m := map[string]any{"messageId": id, "role": mediator.RoleUser, "extensions": []any{mediator.Extension},
+		"metadata": map[string]any{mediator.Extension: map[string]any{"accord": joinHash("accord"), "to": to, "topic": topic}},
+		"parts": []any{map[string]any{"text": text, "metadata": map[string]any{mediator.Extension: map[string]any{
+			"kind": kind, "salt": hex.EncodeToString(salt)}}}}}
+	b, _ := json.Marshal(m)
+	c, err := canonical.Form(b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return givenPart{message: c, salt: salt, text: text}
+}
+
+// passReceipt is the mediator's pass receipt of a given part, from from to to at seq of their pair,
+// under the Accord and card named by accord and card.
+func passReceipt(t *testing.T, med signing.Key, p givenPart, kind, from, to string, seq int64, prev, accord, card string) []byte {
+	t.Helper()
+	h, _ := canonical.TypedHash(p.message)
+	r, _, err := receipts.Build(receipts.Subject{Name: kind, Digest: receipts.Digest(p.salt, []byte(p.text))}, receipts.Predicate{
+		Accord: joinHash(accord), Card: joinHash(card), Kind: receipts.KindCrossing, From: from, To: to, Seq: seq, Prev: prev,
+		At: "2026-11-12T09:00:00Z", Envelope: receipts.Envelope{Sender: from, Seq: seq, Hash: h},
+		Verdict: "pass", Reason: "ok", By: receipts.By{Decider: receipts.ByTerms}}, med)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return r
+}
+
+func receiptID(t *testing.T, r []byte) string {
+	t.Helper()
+	st, err := receipts.Decode(r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return st.ID
+}
+
+// keptGiven is the kept line of a part its giver kept: the message and the receipt.
+func keptGiven(t *testing.T, message, receipt []byte) []byte {
+	t.Helper()
+	b, _ := json.Marshal(map[string]any{"message": base64.StdEncoding.EncodeToString(message), "receipt": json.RawMessage(receipt)})
+	c, err := canonical.Form(b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return c
+}
+
+// keptFetched is the kept line of a part its receiver fetched, as its delivery holds it.
+func keptFetched(t *testing.T, receipt []byte, kind string, salt []byte, text string) []byte {
+	t.Helper()
+	b, _ := json.Marshal(map[string]any{"kind": kind, "messageId": "m-1", "receipt": json.RawMessage(receipt),
+		"receiptId": receiptID(t, receipt), "salt": hex.EncodeToString(salt), "text": text})
+	c, err := canonical.Form(b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return c
+}
+
+// TestAKeptPartIsJoinedByWhatItsReceiptSigned logs one pass with one kept line at a time. A part its
+// giver kept fills the row only when its message's typed hash is the receipt's envelope hash, and a
+// part its receiver fetched only when its salt and body make the receipt's digest and its kind is
+// the subject's name. A kept line that claims the receipt and is not covered by it, or that claims a
+// receipt the journal does not hold, fills no cell, and the log names the receipt it claims (section
+// 12, log-2).
+func TestAKeptPartIsJoinedByWhatItsReceiptSigned(t *testing.T) {
+	t.Parallel()
+	med := joinKey(t, "mediator")
+	from, to := joinKey(t, "giver").Reference(), joinKey(t, "receiver").Reference()
+	given := givePart(t, "n-1", to, "note", "ops", "The note.")
+	r := passReceipt(t, med, given, "note", from, to, 1, "", "accord", "card")
+	id := receiptID(t, r)
+	edited := givePart(t, "n-1", to, "note", "ops", "The other note.")
+	other := passReceipt(t, med, given, "note", from, to, 2, id, "accord", "card")
+	left := func(of string) []string {
+		return []string{"a kept part of receipt " + of + " is covered by no receipt; left out"}
+	}
+	cases := []struct {
+		name        string
+		line        []byte
+		topic, text string
+		notes       []string
+	}{
+		{"the given message", keptGiven(t, given.message, r), "ops", "The note.", nil},
+		{"an edited message", keptGiven(t, edited.message, r), "", "", left(id)},
+		{"the fetched part", keptFetched(t, r, "note", given.salt, "The note."), "", "The note.", nil},
+		{"a fetched part with another text", keptFetched(t, r, "note", given.salt, "The other note."), "", "", left(id)},
+		{"a fetched part of another kind", keptFetched(t, r, "draft", given.salt, "The note."), "", "", left(id)},
+		{"a receipt the journal does not hold", keptFetched(t, other, "note", given.salt, "The note."), "", "", left(receiptID(t, other))},
+	}
+	for _, c := range cases {
+		var notes []string
+		l, err := BuildAll(med.Reference(), [][]byte{r}, [][]byte{c.line}, nil, func(s string) { notes = append(notes, s) })
+		if err != nil || len(l.Rows) != 1 {
+			t.Fatalf("%s: %d rows, %v", c.name, len(l.Rows), err)
+		}
+		want := Row{Kind: "note", Receipts: []string{id}, At: "2026-11-12T09:00:00Z", From: from, To: to, Word: "pass",
+			Reason: "ok", Topic: c.topic, Text: c.text}
+		if !reflect.DeepEqual(l.Rows[0], want) {
+			t.Fatalf("%s: the row is %+v, want %+v", c.name, l.Rows[0], want)
+		}
+		if !reflect.DeepEqual(notes, c.notes) {
+			t.Fatalf("%s: notes %q, want %q", c.name, notes, c.notes)
+		}
+	}
+}
+
+// TestALogOfTwoAccordsOrTwoCardsHasNoRow builds the log of two receipts that each verify, the second
+// of another Accord, then of another card: no row is made, and the error names the second receipt
+// (section 12).
+func TestALogOfTwoAccordsOrTwoCardsHasNoRow(t *testing.T) {
+	t.Parallel()
+	med := joinKey(t, "mediator")
+	from, to := joinKey(t, "giver").Reference(), joinKey(t, "receiver").Reference()
+	p := givePart(t, "n-1", to, "note", "", "The note.")
+	r := passReceipt(t, med, p, "note", from, to, 1, "", "accord", "card")
+	for _, c := range []struct {
+		accord, card string
+		want         Error
+	}{
+		{"another accord", "card", Error{Code: CodeAccord, Index: 1}},
+		{"accord", "another card", Error{Code: CodeCard, Index: 1}},
+	} {
+		second := passReceipt(t, med, p, "note", from, to, 2, receiptID(t, r), c.accord, c.card)
+		l, err := BuildAll(med.Reference(), [][]byte{r, second}, nil, nil, func(string) {})
+		e, ok := err.(*Error)
+		if !ok || *e != c.want || !reflect.DeepEqual(l, Log{}) {
+			t.Fatalf("%s, %s: got %+v, %v, want %+v", c.accord, c.card, l, err, c.want)
+		}
+	}
+}
+
+// TestALogOfAnotherKeysReceiptsHasNoRow builds the log, under the mediator's reference, of a receipt
+// another key signed and names in its keyid: it does not verify, so no row is made (section 12).
+func TestALogOfAnotherKeysReceiptsHasNoRow(t *testing.T) {
+	t.Parallel()
+	med, forger := joinKey(t, "mediator"), joinKey(t, "forger")
+	from, to := joinKey(t, "giver").Reference(), joinKey(t, "receiver").Reference()
+	p := givePart(t, "n-1", to, "note", "ops", "The note.")
+	r := passReceipt(t, forger, p, "note", from, to, 1, "", "accord", "card")
+	l, err := BuildAll(med.Reference(), [][]byte{r}, [][]byte{keptGiven(t, p.message, r)}, nil, func(string) {})
+	e, ok := err.(*Error)
+	if want := (Error{Code: CodeVerify, Core: "signature", Index: 0}); !ok || *e != want || !reflect.DeepEqual(l, Log{}) {
+		t.Fatalf("got %+v, %v, want %+v", l, err, want)
+	}
+}
