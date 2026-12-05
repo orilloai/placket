@@ -137,11 +137,11 @@ func TestOnlyTheAnswerersCrossedCommentIsTheRows(t *testing.T) {
 	q := strings.TrimSpace(r.stdout[strings.LastIndex(strings.TrimSuffix(r.stdout, "\n"), "\n")+1:])
 	must(t, a.as("judge", "answer", "--question", q)...)
 	r = run(t, env(), a.as("aide", "give", "--to", a.refs["poser"], "--kind", "comment", "--text", "From the aide.", "--re", q, "--keep")...)
-	if r.code != 0 || !strings.HasPrefix(r.stderr, "pass ok ") {
+	if r.code != 0 || !strings.HasPrefix(r.stderr, notVerified+"pass ok ") {
 		t.Fatalf("the aide's comment: %v", r)
 	}
 	r = run(t, env(), a.as("judge", "give", "--to", a.refs["poser"], "--kind", "comment", "--text", "From the judge.", "--re", q, "--keep")...)
-	if r.code != 1 || !strings.HasPrefix(r.stderr, "block ") {
+	if r.code != 1 || !strings.HasPrefix(r.stderr, notVerified+"block ") {
 		t.Fatalf("the judge's comment: %v", r)
 	}
 	for _, who := range []string{"aide", "judge"} {
@@ -170,7 +170,7 @@ func TestOnlyTheAnswerersCrossedCommentIsTheRows(t *testing.T) {
 	}
 	q = last(r.stdout)
 	must(t, b.as("rules", "answer", "--question", q)...)
-	if r := must(t, b.as("rules", "give", "--to", b.refs["hears"], "--kind", "comment", "--text", "To the receiver.", "--re", q, "--keep")...); !strings.HasPrefix(r.stderr, "pass ok ") {
+	if r := must(t, b.as("rules", "give", "--to", b.refs["hears"], "--kind", "comment", "--text", "To the receiver.", "--re", q, "--keep")...); !strings.HasPrefix(r.stderr, notVerified+"pass ok ") {
 		t.Fatalf("the comment to the receiver: %v", r)
 	}
 	rows, stderr := logOf(t, b, b.state("asks"), b.state("rules"))

@@ -309,7 +309,7 @@ func TestClosedQuestionsAndResult(t *testing.T) {
 	if r := must(t, a.as("decider", "questions", "--json")...); r.stdout != `{"exit":0,"questions":[]}`+"\n" {
 		t.Fatalf("questions: %v", r)
 	}
-	if r := run(t, env(), a.as("proposer", "result", "--question", q)...); r.code != 0 || !strings.HasPrefix(r.lines()[0], "accepted") {
+	if r := run(t, env(), a.as("proposer", "result", "--question", q)...); r.code != 0 || r.lines()[0] != cli.LineNotVerified || !strings.HasPrefix(r.lines()[1], "accepted") {
 		t.Fatalf("result: %v", r)
 	}
 	if r := run(t, env(), a.as("proposer", "result", "--question", open, "--json")...); !strings.Contains(r.stdout, `"word":"closed"`) {

@@ -44,7 +44,7 @@ func TestCommandsAtOnce(t *testing.T) {
 		}
 	}
 	for i, c := range procs {
-		if err := c.Wait(); err != nil || !strings.HasPrefix(outs[i].String(), "pass ok ") {
+		if err := c.Wait(); err != nil || !strings.HasPrefix(outs[i].String(), notVerified+"pass ok ") {
 			t.Fatalf("give process %d: %v\n%s", i, err, outs[i])
 		}
 	}
@@ -147,7 +147,7 @@ func TestAWindowKilled(t *testing.T) {
 		t.Fatalf("%d receipts after the restart, %d before", len(lines), before)
 	}
 	r := run(t, env(), a.as("proposer", "result", "--question", open)...)
-	if r.code != 1 || !regexp.MustCompile(`^undeliverable `+receiptID+`\n$`).MatchString(r.stderr) {
+	if r.code != 1 || !regexp.MustCompile(`^not verified\nundeliverable `+receiptID+`\n$`).MatchString(r.stderr) {
 		t.Fatalf("result: %v", r)
 	}
 	if r := run(t, env(), a.as("decider", "answer", "--question", open)...); r.code != 2 || r.stderr != "rejected no-open-question\n" {
