@@ -61,6 +61,10 @@ func (r result) String() string {
 	return fmt.Sprintf("exit %d\nstdout: %s\nstderr: %s", r.code, r.stdout, r.stderr)
 }
 
+// notVerified is the line give, result and answer print on standard error before the first verdict
+// they print from the window's reply, which they do not verify (commands-2).
+const notVerified = cli.LineNotVerified + "\n"
+
 // lines is what a command printed on standard error, one line each.
 func (r result) lines() []string { return strings.Split(strings.TrimSuffix(r.stderr, "\n"), "\n") }
 

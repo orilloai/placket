@@ -51,7 +51,7 @@ func showCommand(r *run, args []string) int {
 	by, _ := member(predicateOf(b), "by")
 	r.put("by", json.RawMessage(by))
 	for name, v := range map[string]any{
-		"verified": false, memberReceiptID: st.ID, memberWord: word(p.Verdict), memberReason: p.Reason, "kind": st.Subject.Name,
+		memberVerified: false, memberReceiptID: st.ID, memberWord: word(p.Verdict), memberReason: p.Reason, "kind": st.Subject.Name,
 		"at": p.At, "from": p.From, "to": p.To, LabelModule: module, memberClaim: claim(p), memberNotClaimed: Scope, "shown": lines,
 	} {
 		r.put(name, v)
@@ -73,7 +73,7 @@ func (r *run) showClose(c receipts.Close, lines []string) int {
 		fmt.Fprintln(r.stdout, l)
 	}
 	for name, v := range map[string]any{
-		"verified": false, memberReceiptID: c.ID, "at": c.At, LabelModule: module, memberClaim: ClaimClose,
+		memberVerified: false, memberReceiptID: c.ID, "at": c.At, LabelModule: module, memberClaim: ClaimClose,
 		memberNotClaimed: Scope, "shown": lines,
 	} {
 		r.put(name, v)

@@ -178,12 +178,12 @@ func TestAResultHandsOverWhatItCannotRecord(t *testing.T) {
 			}
 			r := run(t, env(), a.as("proposer", "result", "--question", q)...)
 			l := r.lines()
-			want := 2
+			want := 3
 			if other {
-				want = 3
+				want = 4
 			}
-			if r.code != 3 || last(r.stdout) != c.body || len(l) != want || !strings.HasPrefix(l[0], "accepted sha256:") || l[want-1] != "error state delivered.jsonl" ||
-				other && !strings.HasPrefix(l[1], "delivery ") {
+			if r.code != 3 || last(r.stdout) != c.body || len(l) != want || l[0]+"\n" != notVerified || !strings.HasPrefix(l[1], "accepted sha256:") ||
+				l[want-1] != "error state delivered.jsonl" || other && !strings.HasPrefix(l[2], "delivery ") {
 				t.Fatalf("result: %v", r)
 			}
 		})

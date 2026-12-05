@@ -156,8 +156,9 @@ func TestTheCommandsReadTheReplyForItsForm(t *testing.T) {
 	a.start(t)
 	gave := must(t, a.as("p1", "give", "--to", a.refs["p2"], "--kind", "note", "--text", "a note")...)
 	receipt := json.RawMessage(strings.TrimSuffix(gave.stdout, "\n"))
-	f := strings.Fields(gave.stderr)
-	if len(f) != 3 || f[0] != "pass" || f[1] != "ok" {
+	rest, labelled := strings.CutPrefix(gave.stderr, notVerified)
+	f := strings.Fields(rest)
+	if !labelled || len(f) != 3 || f[0] != "pass" || f[1] != "ok" {
 		t.Fatalf("give: %v", gave)
 	}
 	id := f[2]
@@ -203,7 +204,7 @@ func TestTheCommandsReadTheReplyForItsForm(t *testing.T) {
 	shown["z"] = "\u009b2J\u202e"
 	w.set(t, map[string]any{"ok": true, "outcome": map[string]any{"verdict": "pass", "reason": "ok", "receiptId": id, "receipt": shown}})
 	r := run(t, terminal(), w.as(a, "p1", "give", "--to", a.refs["p2"], "--kind", "note", "--text", "x")...)
-	if r.code != 0 || r.stderr != "pass ok "+id+"\n" || !strings.HasSuffix(r.stdout, `,"z":"\u009b2J\u202e"}`+"\n") {
+	if r.code != 0 || r.stderr != notVerified+"pass ok "+id+"\n" || !strings.HasSuffix(r.stdout, `,"z":"\u009b2J\u202e"}`+"\n") {
 		t.Fatalf("a receipt with a member that holds a C1 control: %v", r)
 	}
 
@@ -241,11 +242,11 @@ func TestTheCommandsReadTheReplyForItsForm(t *testing.T) {
 		"outcome": map[string]any{"verdict": "pass", "reason": "ok", "receiptId": resID, "receipt": resReceipt},
 		"release": map[string]any{"verdict": "block", "reason": "no-match", "receiptId": relID, "receipt": relReceipt}})
 	r = run(t, env(), w.as(a, "p1", "answer", "--question", id)...)
-	if r.code != 1 || r.stderr != "pass ok "+resID+"\nblock no-match "+relID+"\n" {
+	if r.code != 1 || r.stderr != notVerified+"pass ok "+resID+"\nblock no-match "+relID+"\n" {
 		t.Fatalf("an answer whose release blocked: %v", r)
 	}
 	r = run(t, env(), w.as(a, "p1", "result", "--question", id)...)
-	if r.code != 1 || r.stderr != "accepted "+resID+" release blocked no-match\nnot fetched\n" {
+	if r.code != 1 || r.stderr != notVerified+"accepted "+resID+" release blocked no-match\nnot fetched\n" {
 		t.Fatalf("the result of an answer whose release blocked: %v", r)
 	}
 

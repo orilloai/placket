@@ -67,7 +67,7 @@ func TestLabelsStandInForTheFlags(t *testing.T) {
 	a.start(t)
 	e, _ := labelsEnv(t, a.entry("proposer", "merge"))
 	g := run(t, e, "give", "--label", "merge", "--to", a.refs["applier"], "--kind", "proposal", "--text", "Merge it.")
-	if g.code != 4 || !strings.HasPrefix(g.stderr, "ask maybe sha256:") {
+	if g.code != 4 || !strings.HasPrefix(g.stderr, notVerified+"ask maybe sha256:") {
 		t.Fatalf("give --label merge: %v", g)
 	}
 	if b, err := os.ReadFile(filepath.Join(a.state("proposer"), "envelopes.jsonl")); err != nil || strings.Count(string(b), "\n") != 1 {

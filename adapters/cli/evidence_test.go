@@ -28,7 +28,7 @@ func TestAGiveWhoseReplyWasLost(t *testing.T) {
 		t.Fatal(err)
 	}
 	r := run(t, env(), a.as("p1", "give", "--to", a.refs["p2"], "--kind", "note", "--text", "two")...)
-	if r.code != 0 || !strings.HasPrefix(r.stderr, "pass ok sha256:") {
+	if r.code != 0 || !strings.HasPrefix(r.stderr, notVerified+"pass ok sha256:") {
 		t.Fatalf("the give after a lost reply: %v", r)
 	}
 	if b, _ := os.ReadFile(filepath.Join(dir, "seq")); string(b) != "2\n" {

@@ -348,7 +348,7 @@ func TestAnswerWithNoRelease(t *testing.T) {
 	a.start(t)
 	q := a.openOne(t, "Rename total.")
 	r := must(t, a.as("decider", "answer", "--question", q, "--no-release", "--keep")...)
-	if len(r.lines()) != 1 || !strings.HasPrefix(r.stderr, "pass ok ") {
+	if len(r.lines()) != 2 || !strings.HasPrefix(r.stderr, notVerified+"pass ok ") {
 		t.Fatalf("answer --no-release: %v", r)
 	}
 	if got := a.drain(t, "applier"); len(got) != 0 {
