@@ -12,8 +12,13 @@
 # - patterns/github-merge/custody.md: the agent sits only on the second ruleset's bypass list, the
 #   first ruleset restricts creations, one applier serves one base branch, the forced command is
 #   restricted, the check runs on a pull request made for it and covers the Actions secrets, writing
-#   only a secret named at random that it deletes if the write passes, and step 1 says what is known
-#   of the Workflows permission;
+#   only a secret named at random that it deletes if the write passes, step 1 says what is known
+#   of the Workflows permission, and step 6 keeps every credential with merge or write power out of
+#   the Actions secrets and environments a branch the agent pushes can reach;
+# - the approve guide starts from `placket` on your PATH right after its introduction, as the merge
+#   and handoff guides do;
+# - SECURITY.md and the threat model's L37 say a judge config, its host included, is trusted like a
+#   credential destination, and not to run one another party handed you;
 # - each guide's "N words" heading counts the words it defines in bold;
 # - the handoff guide gives each Accord no mediator key of its own;
 # - docs/release.md's example module line shows the decision module's KernelVersion;
@@ -168,16 +173,16 @@ if step 3 | grep -qF 'restrict,command="placket mcp --label agent"'; then
 else
 	fail "$custody: step 3's authorized_keys line is not restrict,command=\"placket mcp --label agent\""
 fi
-if step 6 | grep -q 'pull request made for the check' && step 6 | grep -q 'Actions secrets'; then
+if step 7 | grep -q 'pull request made for the check' && step 7 | grep -q 'Actions secrets'; then
 	ok "$custody: the check merges a pull request made for it, and covers the Actions secrets"
 else
-	fail "$custody: step 6 does not try the merge on a pull request made for the check, or check the Actions secrets"
+	fail "$custody: step 7 does not try the merge on a pull request made for the check, or check the Actions secrets"
 fi
-# The Actions secrets command of step 6 is run, with a stand-in openssl and gh first on PATH: when
+# The Actions secrets command of step 7 is run, with a stand-in openssl and gh first on PATH: when
 # openssl fails or gives too few digits, gh is never called; when it gives 32 hex digits, gh sets a
 # secret named PLACKET_CUSTODY_CHECK_ and those digits, and deletes that same name only if the set
 # passed.
-step 6 | grep -o '`[^`]*gh secret set[^`]*`' | tr -d '`' >"$tmp/secrets.sh"
+step 7 | grep -o '`[^`]*gh secret set[^`]*`' | tr -d '`' >"$tmp/secrets.sh"
 mkdir "$tmp/stand-in"
 cat >"$tmp/stand-in/openssl" <<'STAND_IN'
 #!/bin/sh
@@ -203,7 +208,7 @@ secrets() {
 }
 name=PLACKET_CUSTODY_CHECK_0123456789abcdef0123456789abcdef
 if [ "$(wc -l <"$tmp/secrets.sh" | tr -d ' ')" != 1 ]; then
-	fail "$custody: step 6 has not one gh secret set command"
+	fail "$custody: step 7 has not one gh secret set command"
 else
 	bad=
 	for gives in fail nothing short; do
@@ -217,7 +222,7 @@ else
 	[ "$called" = "secret set $name --repo OWNER/NAME --body x|secret delete $name --repo OWNER/NAME|" ] ||
 		bad="$bad${bad:+; }with the set passed, gh was called: $called"
 	if [ -n "$bad" ]; then
-		fail "$custody: step 6's Actions secrets command does not set only a secret named at random, deleted if the set passes" "$bad"
+		fail "$custody: step 7's Actions secrets command does not set only a secret named at random, deleted if the set passes" "$bad"
 	else
 		ok "$custody: the Actions secrets check sets only a secret named at random, and deletes it if the set passes"
 	fi
@@ -236,6 +241,26 @@ elif printf '%s\n' "$one" | grep -q 'https://docs\.github\.com/'; then
 else
 	fail "$custody: step 1 names the Workflows permission with neither GitHub's docs nor \"not known\""
 fi
+
+# A workflow the agent pushes runs with the Actions secrets and environments its branch reaches, so
+# step 6 keeps every credential with merge or write power out of them.
+six=$(step 6)
+if printf '%s\n' "$six" | grep -q 'Actions secret' && printf '%s\n' "$six" | grep -q 'environment' &&
+	printf '%s\n' "$six" | grep -q 'merge or write power' && printf '%s\n' "$six" | grep -q 'branch the agent can push'; then
+	ok "$custody: step 6 keeps credentials with merge or write power out of the Actions secrets and environments the agent's branches reach"
+else
+	fail "$custody: step 6 does not keep credentials with merge or write power out of the Actions secrets and environments a branch the agent can push reaches"
+fi
+
+# The approve guide starts from placket on your PATH right after its introduction, before its first
+# heading, as the merge and handoff guides do.
+for f in docs/guides/approve.md docs/guides/merge.md docs/guides/handoff.md; do
+	if awk 'NR > 1 && /^## / { exit } /^This guide starts with `placket` on your `PATH`\./ { found = 1 } END { exit !found }' "$f"; then
+		ok "$f: starts from placket on your PATH before its first heading"
+	else
+		fail "$f: does not start from placket on your PATH before its first heading"
+	fi
+done
 
 # R18: each guide's "N words" heading counts its bold words.
 for f in docs/guides/*.md; do
@@ -294,6 +319,20 @@ if printf '%s\n' "$row" | grep -q "model" && printf '%s\n' "$row" | grep -q 'the
 else
 	fail "docs/security/threat-model.md: the judge provider's row does not name the model, the key and the fixed words a request carries"
 fi
+
+# A judge's key goes to whatever host its config names, so the config is trusted like a credential
+# destination, and a config another party handed over is not to be run.
+for t in SECURITY.md "docs/security/threat-model.md L37"; do
+	f=${t%% *}
+	case $t in *L37) text=$(grep -E '^- \*\*L37\.' "$f") ;; *) text=$(section "$f" '## What a judge sends') ;; esac
+	if printf '%s\n' "$text" | grep -q 'judge config, its host included' &&
+		printf '%s\n' "$text" | grep -q 'credential' &&
+		printf '%s\n' "$text" | grep -q 'do not run a judge config another party handed you'; then
+		ok "$t: a judge config, its host included, is trusted like a credential destination"
+	else
+		fail "$t: does not say a judge config, its host included, is trusted like a credential destination, not to be run when another party hands it over"
+	fi
+done
 
 # R25: one member can keep the close from being written. L22 is found by its label; the record's and
 # the guide's sentences by their own words.

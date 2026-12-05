@@ -329,3 +329,54 @@ func TestReleasedKeptALineChangedAndNothingKept(t *testing.T) {
 	}
 	matched(t, run(t, env(), "released", "--file", writeFile(t, b.dir, "f", []byte("not kept")), "--state", b.state("bob")), deliveredID(t, g))
 }
+
+// TestReleasedKeptALineWithTwoBodiesMatchesNothing copies the applier's directory and gives its
+// second kept part a second body beside its text, a data body or a raw one: that line is not a
+// delivery with one body, so it never matches, though its text alone would, and the parts beside it
+// still do (commands-7).
+//
+// keptCrossed's byID keeps the first receipt of each id among the receipts that passed to the key.
+// Keeping the last instead changes nothing a test can see: a receipt's id is the typed hash of its
+// statement, so two receipts of one id hold one statement, and the client writes each receipt it
+// fetches once, in canonical form, so delivered.jsonl holds no two receipts of one id that differ.
+func TestReleasedKeptALineWithTwoBodiesMatchesNothing(t *testing.T) {
+	t.Parallel()
+	k := newKeptAccord(t)
+	lines := keptLines(t, k.state("applier"))
+	if len(lines) != 3 {
+		t.Fatalf("kept %d lines", len(lines))
+	}
+	if _, has := lines[1]["text"]; !has {
+		t.Fatalf("the second kept part has no text: %v", lines[1])
+	}
+	for _, c := range []struct{ member, value string }{
+		{"data", `{"total":1250}`},
+		{"raw", quote("eyJ0b3RhbCI6IDEyNTB9")},
+	} {
+		dir := copyDir(t, k.state("applier"))
+		var kept []string
+		for i, l := range lines {
+			if i == 1 {
+				two := map[string]json.RawMessage{c.member: json.RawMessage(c.value)}
+				for n, v := range l {
+					two[n] = v
+				}
+				l = two
+			}
+			m, err := json.Marshal(l)
+			if err != nil {
+				t.Fatal(err)
+			}
+			kept = append(kept, string(m))
+		}
+		if err := os.WriteFile(filepath.Join(dir, state.FileKept), []byte(strings.Join(kept, "\n")+"\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		check := func(args ...string) result {
+			return run(t, env(), append([]string{"released", "--state", dir}, args...)...)
+		}
+		keptUnmatched(t, check("--re", k.q2), cli.LineNoKept)
+		keptUnmatched(t, check("--at", "/total", "--value", "1250", "--from", k.refs["decider"]), cli.LineNoKeptValue)
+		keptMatched(t, check("--every"), cli.ClaimReleasedKept, k.r1, k.r3)
+	}
+}
