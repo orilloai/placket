@@ -45,7 +45,7 @@ func TestACreateAndARemoveSyncTheDirectory(t *testing.T) {
 	}
 }
 
-// TestAnAppendWhoseSyncFailsIsAnError appends to a FIFO, whose sync the system refuses with EINVAL:
+// TestAnAppendWhoseSyncFailsIsAnError appends to a FIFO, whose sync the system refuses:
 // the append returns the sync's failure, so a write that may not survive a crash is never taken
 // for one that will (journal-synced).
 func TestAnAppendWhoseSyncFailsIsAnError(t *testing.T) {
@@ -63,7 +63,9 @@ func TestAnAppendWhoseSyncFailsIsAnError(t *testing.T) {
 	d := osDisk{syncDir: func(string) error { t.Fatal("an append to a file there synced the directory"); return nil }}
 	err = d.Append(p, []byte("a\n"))
 	var pe *fs.PathError
-	if !errors.As(err, &pe) || pe.Op != "sync" || pe.Path != p || pe.Err != syscall.EINVAL {
-		t.Fatalf("got %v, want the sync's EINVAL", err)
+	// The code the system gives is its own, EINVAL on Linux, so the test checks that the failure is
+	// the sync's, of this file.
+	if !errors.As(err, &pe) || pe.Op != "sync" || pe.Path != p || pe.Err == nil {
+		t.Fatalf("got %v, want the sync's failure", err)
 	}
 }
