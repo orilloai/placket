@@ -60,11 +60,11 @@ Checked by: the runner enforces it, in `make ci`'s step `runner-no-silent-pass`.
 
 ## `coverage-reported`
 
-Coverage is reported, never gated; the number in a pull request comes from CI.
+Coverage is reported, never gated; the number in a pull request comes from CI. One score is gated: in `core/signing`, `core/receipts` and `core/mediator`, the share of planted bugs, mutants, that a test catches never drops below each package's floor. A floor is set from the package's first measured score and lowered only by the maintainer's ruling. Elsewhere in the core the score is reported, never gated.
 
-Why: a gate invites tests written for the number.
+Why: a gate invites tests written for the number. Those three packages sign, check and decide, so a bug planted there that no test catches is a bug a verifier could ship.
 
-Checked by: `make ci` reports it, step `coverage-reported`.
+Checked by: `make ci` reports coverage, step `coverage-reported`, and gates the score, step `mutants` (`tools/mutants/mutants.sh`, with the floors in the `Makefile`). A push to `main` mutates the whole core; a pull request mutates only the files of those three packages it changes, and the whole package when it changes the package's tests.
 
 ## `schemas-hold`
 

@@ -23,12 +23,12 @@
 CHECKS = core-no-deps core-imports core-no-world core-no-panic specs-name-behaviour schemas-hold \
 	vectors-independent constants-once product-words-once claims-stop-at-crossing main-is-thin recipes-core-only root-module \
 	machine-rules-in-ci ci-stays-fast no-hidden-text agents-md-short docs-tree-holds
-TOOLCHAIN = vet lint vulnerabilities secrets race fuzz-seeds coverage-reported
+TOOLCHAIN = vet lint vulnerabilities secrets race fuzz-seeds coverage-reported mutants
 .PHONY: ci build guard $(CHECKS) modules $(TOOLCHAIN) tests runner-no-silent-pass scripts
 ci: build guard core-no-deps core-imports core-no-world core-no-panic specs-name-behaviour schemas-hold \
 	vectors-independent constants-once product-words-once claims-stop-at-crossing main-is-thin recipes-core-only root-module \
 	machine-rules-in-ci ci-stays-fast no-hidden-text agents-md-short docs-tree-holds modules vet lint vulnerabilities secrets tests race fuzz-seeds \
-	coverage-reported runner-no-silent-pass scripts
+	coverage-reported mutants runner-no-silent-pass scripts
 
 # ci-stays-fast, the marker: make ci exports PLACKET_IN_CI=1 to every step. A make whose goals include
 # ci, or that has no goal and so runs ci, stops here when the marker is already set, before any step and
@@ -217,6 +217,21 @@ coverage-reported: tests
 		if [ ! -s "$$p" ]; then awk "$$SHOWN" "$(TESTS)/$$k.out"; echo "$@: $$m: refused"; exit 1; fi; \
 		echo "$@: $$m:"; (cd "$$m" && go tool cover -func="$$p"); \
 	done <"$(TESTS)/modules"; echo "$@: ok" $(END)
+
+# mutants: plants bugs in the core with the mutation tool, Gremlins, pinned here, and counts how many a
+# test catches (tools/mutants/mutants.sh says how). Each of core/signing, core/receipts and
+# core/mediator must score at least its floor in MUTANT_FLOORS, set from its first measured score and
+# lowered only by the maintainer's ruling (docs/rules/tests.md#coverage-reported); every other package
+# of the core is reported. A push to main, as GitHub runs it, mutates the whole core; any other run
+# mutates only the gated packages' files changed since the merge base of BASE and HEAD, so a change
+# that touches none of them runs no mutant. MUTANTS=all or MUTANTS=changed picks one by hand.
+GREMLINS = github.com/go-gremlins/gremlins/cmd/gremlins@v0.7.0
+MUTANT_FLOORS = signing=100.00 receipts=98.25 mediator=98.71
+mutants: build
+	@$(START) set -e; $(OWN_WORK); \
+		GOBIN="$(WORK)/bin" go install $(GREMLINS) || { echo "$@: the mutation tool does not build"; exit 1; }; \
+		PLACKET_GREMLINS="$(WORK)/bin/gremlins" MUTANT_WORK="$(WORK)" MUTANT_FLOORS="$(MUTANT_FLOORS)" \
+			MUTANTS="$(MUTANTS)" BASE="$(BASE)" sh tools/mutants/mutants.sh $(END)
 
 # runner-no-silent-pass: the conformance runner over vectors/, as core/conformance's TestVectors. It
 # prints every vector's result, every open entry of the coverage list and a count, each line starting
