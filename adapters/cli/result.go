@@ -18,8 +18,8 @@ func init() {
 // closing is how give --wait and result learn how a question closed (wait-and-result-shared). It asks
 // the window for the question's result, holding no lock: with wait, the door holds the call up to
 // that many seconds while the question is open; with untilClosed, it asks again, each time with the
-// longest wait, until the question closes. When the question has closed it prints the log's word for
-// the closing and the closing receipt's id, with "release blocked <reason>" when the answer passed and
+// longest wait, until the question closes. When the question has closed it prints not verified, unless
+// the give before it did (commands-2), then the log's word for the closing and the closing receipt's id, with "release blocked <reason>" when the answer passed and
 // its release did not, and the receipts on standard output; and after an accept or a change that
 // passed, it fetches the answer or the version, under the lock, and prints its text. It exits 0 only
 // for an accept whose release passed. Open, it prints open and exits 4; a wait that is interrupted
@@ -68,6 +68,7 @@ func (s *session) closing(question string, wait int, untilClosed bool) int {
 			text += " " + LineReleaseBlocked + " " + rep.Release.Reason
 		}
 	}
+	s.r.notVerifiedOnce()
 	fmt.Fprintln(s.r.stderr, text)
 	line(s.r.stdout, s.r.screenJSON(rep.Outcome.Receipt))
 	s.r.put(memberClosing, map[string]any{memberWord: w, memberReceiptID: rep.Outcome.ReceiptID, memberReceipt: json.RawMessage(rep.Outcome.Receipt)})
@@ -151,6 +152,7 @@ const changeMessage = "change:"
 // asked closed, as give --wait says it. With --wait the door holds the call, at most N seconds and
 // with no lock held, while the question is open.
 func resultCommand(r *run, args []string) int {
+	r.unverified = true
 	fs := newFlags("result")
 	so := socketFlags(fs)
 	question := fs.text("question")

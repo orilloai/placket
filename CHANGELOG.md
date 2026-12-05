@@ -10,6 +10,7 @@ This file covers the tool and its Go API. Changes to the protocol's frozen forma
 
 ### Changed
 
+- `give`, `answer` and `result` print `not verified` on standard error, once, before the first verdict they print from the window's reply, as `show` does, and their `--json` objects hold `"verified":false`. They show the receipts the window returned without verifying them; `placket verify` checks the journal. Their verdicts, standard output and exit codes are unchanged.
 - The README links placket.tech's brief for an AI agent assessing placket for its person, near the top.
 
 ## [0.1.1] - 2026-11-24

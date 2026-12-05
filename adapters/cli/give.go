@@ -81,8 +81,10 @@ func (s *session) send(m client.Message, keep bool) (*mediator.Outcome, int) {
 
 // giveCommand is `give --to A --kind K (--text S | --file B --as text|raw|data) [--re R]
 // [--topic T] [--keep] [--wait]`, with the socket flags. With --wait it waits on the door, holding
-// no lock, until the question closes.
+// no lock, until the question closes. It prints not verified before the outcome: it shows the
+// receipt the door returned, and does not verify it (receipt-8, commands-2).
 func giveCommand(r *run, args []string) int {
+	r.unverified = true
 	fs := newFlags("give")
 	so := socketFlags(fs)
 	to, kind := fs.text("to"), fs.text("kind")
