@@ -44,7 +44,8 @@ copy() {
 # run <make arguments>: make the copy, run $setup in it, which is cleared, then `make mutants` with the
 # floors and the arguments given, and GitHub's event, ref and job as $event, $ref and $job say, which
 # are cleared: by default none, so a case runs as off GitHub even when this test runs on a push to
-# main. The output goes to $tmp/out and the exit status to $rc.
+# main. MUTANTS is cleared too, since a make run as `make ci MUTANTS=all` exports it. The output goes
+# to $tmp/out and the exit status to $rc.
 run() {
 	copy >"$tmp/out" 2>&1 || {
 		rc=2
@@ -59,7 +60,7 @@ run() {
 			return
 		}
 	fi
-	(cd "$tmp/repo" && GITHUB_EVENT_NAME=$event GITHUB_REF=$ref GITHUB_JOB=$job MAKEFLAGS= MAKELEVEL= \
+	(cd "$tmp/repo" && GITHUB_EVENT_NAME=$event GITHUB_REF=$ref GITHUB_JOB=$job MUTANTS= MAKEFLAGS= MAKELEVEL= \
 		make --no-print-directory mutants MUTANT_FLOORS="$floors" BASE=main "$@") >"$tmp/out" 2>&1
 	rc=$?
 	event=
