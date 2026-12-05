@@ -2,13 +2,13 @@
 
 An agent proposes the text of a file. You accept it, change it or decline it. The applier writes only what you accepted, or your changed version, to the file, and every step has a receipt you can verify. This is placket's first example, and the one to try first.
 
+This guide starts with `placket` on your `PATH`. The [install section of the README](../../README.md#install) says how to get it there. Nothing here needs a judge's key.
+
 ## What this setup does not stop
 
 `placket init approve` puts every key in one directory of your own account: your deciding key, `approve-person.key`, beside the agent's, the applier's and the mediator's. Any process that runs as you can read them all (threat model, L5). So, as set up here, the gate records and checks each decision, but it does not hold against an agent that runs commands in your account, as a Claude Code agent with a shell does: such an agent can read your key, answer its own proposal with `placket answer --label approve-person`, and run the applier. Use this setup to see the flow and to gate an agent that cannot run commands as you.
 
 For a gate that holds against the agent, run the agent in an operating system account of its own, and keep the window, your key and the applier in another account that the agent's cannot read, as step 3 of the [custody checklist](../../patterns/github-merge/custody.md) describes for a merge. The agent then reaches the window only through `placket mcp`.
-
-This guide starts with `placket` on your `PATH`. The [install section of the README](../../README.md#install) says how to get it there. Nothing here needs a judge's key.
 
 ## Six words
 
