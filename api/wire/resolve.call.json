@@ -48,7 +48,7 @@
           "additionalProperties": false,
           "properties": {
             "answer": {
-              "description": "The answer call, as the answerer signed it: a frozen format (spec/frozen-formats.md), carried as an object of its canonical bytes.",
+              "description": "The answer call, as the answerer signed it: a frozen format (spec/frozen-formats.md), carried as an object of its canonical bytes. The door refuses any other spelling of it, such as one with a space or its members in another order, as bad-call, and never rewrites it.",
               "type": "object"
             },
             "text": {

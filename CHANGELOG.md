@@ -12,6 +12,10 @@ This file covers the tool and its Go API. Changes to the protocol's frozen forma
 
 - The README links placket.tech's brief for an AI agent assessing placket for its person, near the top.
 
+### Fixed
+
+- The door refuses, with `bad-call`, a `resolve` call whose answer call is not in its canonical form, such as one with a space or its members in another order, before the mediator sees it. It no longer rewrites the answer call into its canonical bytes, so the mediator and the journal get the answer call's bytes exactly as they were sent. Placket's own command line and its MCP tools always send the canonical form and are not affected.
+
 ## [0.1.1] - 2026-11-24
 
 ### Changed
