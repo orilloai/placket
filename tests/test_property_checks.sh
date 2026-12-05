@@ -1,0 +1,343 @@
+#!/bin/sh
+# The property checks: every property the threat model states, and every rule AGENTS.md says is
+# always true, has a row in docs/security/property-checks.md that names the checks that would fail if
+# it stopped holding, and each check it names exists, passes, and fails under a planted fault.
+#
+# The page's first table has one row for each property of docs/security/threat-model.md, P1 to the
+# last, each once, and no other row; a row repeats its property's title, the bold words, exactly. Its
+# second table has one row for each bullet of AGENTS.md's "Always true, on every change", A1 to the
+# last, in order, and a row names every public name the bullet's last parentheses name. A row's checks
+# are words in backticks, separated by commas: a Go test as the directory of its package from the
+# repository root, a colon and its name, such as core/receipts:TestAForgedReceiptShowsAsARealOne; a
+# shell test, tests/test_<name>.sh; a vector file or directory under vectors/; or a step of make, such
+# as `make core-imports`. Each must exist. A row's verdict is "checked", or "partly checked: <why>",
+# or "not checked: <why>"; a row that is not "not checked" names at least one check.
+#
+# Each Go test a row names must pass when run alone, as the coverage tests run theirs. Then, in a copy
+# of the repository without .git, each fault of the list below is planted, its Go test is run alone,
+# and it must fail by its own verdict, not by a build that fails; the fault is taken out again. A
+# fault names one of its row's Go tests, its text must be found exactly once in its file, and every
+# row that is not "not checked" has at least one fault.
+set -u
+
+root=$(cd "$(dirname "$0")/.." && pwd)
+page=$root/docs/security/property-checks.md
+model=$root/docs/security/threat-model.md
+agents=$root/AGENTS.md
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+trap 'exit 1' INT TERM
+failed=0
+say() { echo "property checks: $*"; }
+bad() { say "FAIL: $*"; echo fail >>"$tmp/failed"; }
+refuse() {
+	say "refused: every stated property names checks that exist, pass and fail under a planted fault (docs/security/property-checks.md)"
+	exit 1
+}
+
+command -v jq >/dev/null 2>&1 || { say "FAIL: jq: not found"; exit 1; }
+for f in "$page" "$model" "$agents"; do
+	[ -f "$f" ] || { say "FAIL: ${f#"$root"/}: missing"; exit 1; }
+done
+
+# The planted faults, one a line: the row, the file, the text and its replacement, and the Go test of
+# the row that must fail with it, separated by tabs. Each is a change of logic that compiles and that
+# breaks what its row states.
+faults='P1	core/receipts/receipts.go	!ok || len(sig) != 64 || !signing.VerifyPayload(PayloadType, payload, sig, mediator)	!ok || len(sig) != 64	core/conformance:TestVectors
+P1	core/receipts/verify.go	entries, _, fail := chain(mediator, list, false)	entries, _, fail := chain(func() string { if len(list) > 0 { s := string(list[0]); for i := 0; i+81 <= len(s); i++ { if s[i:i+9] == "\"keyid\":\"" { return s[i+9 : i+81] } } }; return mediator }(), list, false)	core/receipts:TestAListWhollyAnotherMediatorsFailsAtItsFirstReceipt
+P2	core/receipts/verify.go	seq != prev.seq+1 || st.prev != any(prev.id)	seq != prev.seq+1	core/conformance:TestVectors
+P2	core/receipts/verify.go	pair := [2]string{st.Predicate.From, st.Predicate.To}	pair := [2]string{st.Predicate.From, ""}	core/conformance:TestVectors
+P3	core/receipts/verify.go	if !ids[id] {	if false {	core/conformance:TestVectors
+P3	adapters/client/client.go	if err := c.dir.AddEnvelope(seq, hash); err != nil {	if err := error(nil); err != nil {	adapters/cli:TestReconcileVerifyAndCancel
+P4	core/mediator/mediator.go	!shape.Only(eo, "seq", "hash", "sig") || !signing.Verify(envelope, signing.TypeEnvelope, caller)	!shape.Only(eo, "seq", "hash", "sig")	core/conformance:TestVectors
+P4	core/mediator/mediator.go	!shape.Only(x, "", "accord", "to", "re", "topic", "gate")	!shape.Only(x, "", "accord", "to", "re", "topic", "gate", "from")	core/conformance:TestVectors
+P5	core/mediator/mediator.go	if !ok || seq <= m.highest[caller] {	if !ok || seq < m.highest[caller] {	core/conformance:TestVectors
+P5	core/mediator/mediator.go	if eo["hash"] != any(h) {	if false {	core/conformance:TestVectors
+P6	core/mediator/mediator.go	return nil, &Rejection{Code: NotAMember}	return nil, nil	core/mediator:TestAStrangersBytesAreNotRead
+P6	core/mediator/questions.go	if !m.accord.Member(caller) {	if false {	core/mediator:TestAStrangersAnswerIsNotAMember
+P6	adapters/local/window.go	out, err := w.m.Give(c.Caller, c.Message, c.Envelope, judgment, at)	out, err := w.m.Give(c.Caller, c.Message, c.Envelope, judgment, at); if err != nil { _ = w.j.AddReceipts([][]byte{c.Envelope}) }	adapters/local:TestTheDoorPassesTheBytes
+P7	core/setup/setup.go	if !signing.Verify(b.bytes, signing.TypeBinding, b.principal) {	if false {	core/conformance:TestVectors
+P7	core/setup/setup.go	if b.mediator != mediator {	if false {	core/conformance:TestVectors
+P7	core/setup/setup.go	sum := sha256.Sum256(canon)	_ = canon; sum := sha256.Sum256(shape.Encode(top["declarations"]))	core/conformance:TestVectors
+P8	core/mediator/mediator.go	Accord: m.accord.ID(), Card: m.accord.Card(), Kind: receipts.KindCrossing,	Accord: m.accord.ID(), Card: m.accord.ID(), Kind: receipts.KindCrossing,	core/conformance:TestVectors
+P8	core/composition/composition.go	if t.Stance == setup.StanceNo {	if t.Stance == setup.StanceNo && false {	core/conformance:TestVectors
+P9	core/mediator/question.go	if !contains(m.answerers(q.roles), caller) {	if false && !contains(m.answerers(q.roles), caller) {	core/mediator:TestQuestionRowsInOrder
+P9	adapters/local/window.go	q, ok, err := w.m.Question(c.Caller, id)	q, ok, err := w.m.Question(w.cfg.Key.Reference(), id)	adapters/local:TestTheQuestionsReplyShowsWhatIsAsked
+P9	core/mediator/questions.go	if caller != q.asker || len(answerers) == 0 {	if len(answerers) == 0 {	core/mediator:TestResolveRows
+P9	core/mediator/questions.go	if q.id == id && at < q.deadline {	if q.id == id && at != q.deadline {	core/mediator:TestAnAnswerAtOrAfterTheDeadlineIsRefused
+P9	core/mediator/questions.go	if c.Release {	if true || c.Release {	core/mediator:TestAnAcceptWithoutReleaseQueuesOnlyTheAnswer
+P9	core/mediator/questions.go	if d.Verdict == composition.Pass {	if true {	core/mediator:TestABlockedAcceptReleasesNothing
+P9	core/receipts/verify.go	if q.answer == "" || q.released || i != q.closing+1 || p.By != q.decider {	if q.answer == "" || q.released || p.By != q.decider {	core/conformance:TestVectors
+P10	core/mediator/mediator.go	subject := receipts.Subject{Name: g.kind, Digest: g.digest}	subject := receipts.Subject{Name: g.kind, Digest: g.delivery["salt"].(string)}	core/conformance:TestVectors
+P10	core/receipts/receipts.go	h.Write(salt)	h.Write(nil)	core/conformance:TestVectors
+P10	core/internal/crossing/crossing.go	len(s) != 2*SaltBytes	len(s)%2 != 0	core/conform:TestASaltOfAnotherLengthOpensNoPart
+P10	adapters/export/export.go	if err != nil || len(salt) != mediator.SaltBytes {	if err != nil || len(salt) < mediator.SaltBytes {	adapters/export:TestAKeptPartNeedsA32ByteSalt
+P10	core/mediator/mediator.go	q := m.queues[caller]	for k := range m.queues { caller = k }; q := m.queues[caller]	core/mediator:TestADeliveryGoesToItsReceiverOnly
+P10	core/mediator/mediator.go	case composition.Pass:	case composition.Pass, composition.Block:	core/conformance:TestVectors
+P10	core/mediator/mediator.go	q[0] = queued{}	_ = q[0]	core/mediator:TestAFetchedDeliveryIsNotKept
+P11	core/canonical/canonical.go	if sorted {	if sorted || true {	core/conformance:TestVectors
+P11	core/canonical/canonical.go	if seen[name] {	if false && seen[name] {	core/conformance:TestVectors
+P11	core/canonical/canonical.go	if r == utf8.RuneError && n == 1 {	if false && r == utf8.RuneError && n == 1 {	core/conformance:TestVectors
+P11	core/canonical/canonical.go	if v > maxSafe {	if false && v > maxSafe {	core/conformance:TestVectors
+P11	core/signing/key.go	if bytes.Equal(public, s) {	if false && bytes.Equal(public, s) {	core/signing:TestSmallOrderKeysVerifyNoForgery
+P11	core/signing/key.go	if !belowP(y) {	if false && !belowP(y) {	core/signing:TestNonCanonicalKeysSignNothing
+P11	core/signing/signing.go	return objectType(t) || strings.HasPrefix(t, placketURIs)	return false	core/signing:TestPayloadSignaturesRefuseEveryPlacketURI
+P12	core/receipts/receipts.go	NotVerified,	"shown",	core/receipts:TestAForgedReceiptShowsAsARealOne
+P12	adapters/cli/show.go	module := fmt.Sprintf(ModuleLine, p.Card)	module := fmt.Sprintf(ModuleLine, p.Card); LineNotVerified := "checked"	adapters/cli:TestEveryPrintedStringStopsAtTheCrossing
+P12	adapters/cli/show.go	"verified": false, memberReceiptID: st.ID	"verified": true, memberReceiptID: st.ID	adapters/cli:TestJSONAShownReceiptAndAVerifiedJournal
+P12	adapters/cli/released.go	fmt.Fprintln(r.stderr, LineNotVerified)	fmt.Fprintln(r.stderr, "checked")	adapters/cli:TestReleasedAFileAndOneByteChanged
+P13	adapters/export/export.go	if h != s.Predicate.Envelope.Hash || p.kind != s.Subject.Name {	if _ = h; p.kind != s.Subject.Name {	adapters/export:TestAKeptPartIsJoinedByWhatItsReceiptSigned
+P13	adapters/export/export.go	case k.receipt != s.ID:	case false:	adapters/cli:TestLogAllJoinsByDigestAndByEnvelope
+P13	adapters/export/export.go	case accords[i] != accords[0]:	case false:	adapters/export:TestALogOfTwoAccordsOrTwoCardsHasNoRow
+P13	adapters/export/export.go	verified, err := receipts.Verify(mediatorRef, list)	verified, err := receipts.Verify(func() string { var e struct{ Signatures []struct{ Keyid string } }; if len(list) > 0 { _ = json.Unmarshal(list[0], &e) }; if len(e.Signatures) > 0 { return e.Signatures[0].Keyid }; return mediatorRef }(), list)	adapters/export:TestALogOfAnotherKeysReceiptsHasNoRow
+P13	adapters/export/export.go	if c, ok := calls[by.Answer]; ok && fits(c, *closing, q, lg.Accord) {	if _, ok := calls[by.Answer]; ok {	adapters/export:TestAnswerSignedFitsTheClosing
+P14	adapters/local/call.go	StaleSeconds  = 60	StaleSeconds  = 59	adapters/local:TestTheDoorChecksInOrder
+P14	adapters/local/call.go	ReplaySeconds = 120	ReplaySeconds = 60	adapters/local:TestANonceIsReplayedForTwoMinutes
+P14	adapters/local/window.go	if now.Sub(seen) > ReplaySeconds*time.Second {	if now.Sub(seen) > StaleSeconds*time.Second {	adapters/local:TestANonceIsReplayedForTwoMinutes
+P14	adapters/local/call.go	len(*m.Nonce) != 32	len(*m.Nonce) < 2	adapters/local:TestANonceIsExactlyThirtyTwoHexDigits
+P14	adapters/local/window.go	if d := t.Sub(now); d > StaleSeconds*time.Second	if _, seen := w.nonces[c.Nonce]; seen { return refuse(Replayed) }; if d := t.Sub(now); d > StaleSeconds*time.Second	adapters/local:TestASeenNonceIsTheLastCheck
+P14	adapters/local/window.go	if !c.Verified() {	if c.Accord != w.id { return refuse(WrongAccord) }; if !c.Verified() {	adapters/local:TestTheDoorChecksInOrder
+P14	adapters/local/local.go	const PayloadType = "application/vnd.placket.call+json"	const PayloadType = "application/vnd.placket.answer+json"	api:TestTheWireSchemasDescribeTheDoor
+P15	adapters/local/window.go	if err := w.j.AddReceipts([][]byte{out.Receipt}); err != nil {	if err := w.j.AddReceipts([][]byte{out.Receipt}); err != nil && len(out.Receipt) < 0 {	adapters/local:TestAJournalWriteThatFails
+P15	adapters/local/window.go	reply, err := w.handle(r)	reply, err := w.handle(r); err = nil	adapters/local:TestAJournalWriteThatFails
+P15	core/mediator/reload.go	verified, err := receipts.Verify(key.Reference(), list)	verified, _ := receipts.Verify(key.Reference(), list)	core/mediator:TestReloadRefusesEachFault
+P15	core/mediator/reload.go	for _, qi := range r.order {	for _, qi := range r.order[:0] {	core/mediator:TestReloadCarriesOn
+P15	adapters/journal/journal.go	if err := errors.Join(werr, serr, cerr); err != nil {	if err := errors.Join(werr, serr, cerr); err != nil || len(b) >= 0 {	adapters/journal:TestACreateAndARemoveSyncTheDirectory
+P15	adapters/journal/journal.go	if err := os.Remove(path); err != nil {	if err := os.Remove(path); err != nil || len(path) >= 0 {	adapters/journal:TestACreateAndARemoveSyncTheDirectory
+P15	adapters/journal/journal.go	if err := errors.Join(werr, serr, cerr); err != nil || !made {	_ = serr; if err := errors.Join(werr, cerr); err != nil || !made {	adapters/journal:TestAnAppendWhoseSyncFailsIsAnError
+P15	adapters/state/state.go	os.Rename(tmp, d.file(FileClose)) != nil || d.sync() != nil	os.Rename(tmp, d.file(FileClose)) != nil	adapters/state:TestAKeptCloseSyncsTheDirectory
+P16	core/receipts/verify.go	if q.answer == "" || q.released || i != q.closing+1 || p.By != q.decider {	if q.answer == "" || q.released || i != q.closing+1 {	core/receipts:TestByOfAReleaseIsItsClosings
+P16	core/receipts/receipts.go	return kind == KindCrossing && by.Decider == ByJudge && by.Judge == name	return kind == KindCrossing && by.Decider == ByJudge && (by.Judge == name || name != "")	core/receipts:TestByFitsTheReceipt
+P16	core/answer/answer.go	if err != nil || !bytes.Equal(c, b) {	if err != nil || false && !bytes.Equal(c, b) {	core/answer:TestReadRefusals
+P16	core/answer/answer.go	if _, ok := signing.ParseReference(call.From); !ok || !signing.Verify(b, TypeURI, call.From) {	if _, ok := signing.ParseReference(call.From); !ok {	core/mediator:TestResolveRows
+P16	core/conform/conform.go	return Unwitnessed	return Witnessed	core/conform:TestAWorkedJournalConforms
+P16	core/conform/conform.go	if err != nil || call.Accord != c.e.Accord || q == nil || call.Question != q.ask.ID {	if err != nil || call.Accord != c.e.Accord || q == nil {	core/conform:TestAWitnessRechecksTheQuestionTheDigestAndTheAction
+P16	core/conform/conform.go	if call.Action != want || call.Digest != s.Subject.Digest || call.From != p.From {	if call.Action != want || call.From != p.From {	core/conform:TestAWitnessRechecksTheQuestionTheDigestAndTheAction
+P16	core/conform/conform.go	if call.Action != want || call.Digest != s.Subject.Digest || call.From != p.From {	if call.Action != want || call.Digest != s.Subject.Digest {	core/conform:TestAContradictedCallIsNeverWitnessed
+P17	core/conform/conform.go	herr != nil || id != e.Accord ||	herr != nil || id == "" ||	core/conform:TestEachCode
+P17	core/conform/conform.go	sub, err := verify(a.Mediator(), e.Receipts, e.Subset)	sub, err := verify(func() string { if len(e.Receipts) > 0 { if s, err := receipts.Decode(e.Receipts[0]); err == nil { return s.Predicate.Mediator } }; return a.Mediator() }(), e.Receipts, e.Subset)	core/conform:TestReceiptsAreVerifiedUnderTheSetsMediatorNeverTheirOwn
+P17	adapters/cli/verify.go	(*accordFlag != "" && id != *accordFlag)	(*accordFlag != "" && id == "")	adapters/cli:TestVerifyByTheAccordID
+P17	core/conform/conform.go	return r, first	return r, &Error{Code: CodeBody, Index: -1}	core/conform:TestNeverNeedsABody
+P18	core/composition/composition.go	if allMaybe && len(rules[0].Judges) > 0 {	if (allMaybe || len(rules) > 0) && len(rules[0].Judges) > 0 {	core/mediator:TestJudgesOnlyWhereBothSidesAgree
+P18	core/composition/composition.go	if g.Name != j.Name || g.Use != setup.Decide {	if g.Name != j.Name {	core/composition:TestAdviseNeverDecides
+P18	adapters/local/window.go	c := w.judges[j.Name]	c := w.judges[js[len(js)-1].Name]	adapters/local:TestJudgesRunOnlyWhereAsked
+P18	adapters/judge/judge.go	if c.Use != setup.Decide {	if c.Use == "" {	adapters/judge:TestAdviseDecidesNothing
+P19	adapters/judge/jev/jev.go	return judge.Answer{}, &judge.Error{Code: judge.CodeStatus}	return judge.Answer{Verdict: "pass"}, nil	adapters/judge/jev:TestEveryFailureIsNone
+P19	adapters/judge/judge.go	case err != nil:	case err != nil && a.Verdict == "":	adapters/judge:TestAnAnswerBesideAnErrorIsNone
+P19	adapters/judge/judge.go	const Budget = 20 * time.Second	const Budget = 21 * time.Second	adapters/judge:TestTheBudgetIsTwentySeconds
+P19	adapters/judge/judge.go	const Budget = 20 * time.Second	const Budget = 19 * time.Second	adapters/local:TestTheWindowsBudgetIsTwentySeconds
+P19	adapters/judge/judge.go	rec := ask(ctx, c, r)	rec := ask(context.WithoutCancel(ctx), c, r)	adapters/judge:TestRunsJudgesShareOneBudget
+P19	adapters/judge/judge.go	actx, cancel := context.WithTimeout(ctx, budget)	actx, cancel := context.WithTimeout(ctx, 3*budget)	adapters/judge:TestEachAdviseRunHasItsOwnBudget
+P19	adapters/judge/judge.go	if rec.Outcome == outcomePass || rec.Outcome == outcomeBlock {	if rec.Outcome == outcomePass {	adapters/local:TestAPassOrBlockIsFinal
+P19	adapters/judge/judge.go	const MaxOutput = 64 << 10	const MaxOutput = 128 << 10	adapters/judge/jev:TestAReplyIsReadUpTo64KiB
+P19	adapters/judge/jev/jev.go	b, err := io.ReadAll(io.LimitReader(resp.Body, judge.MaxOutput+1))	b, err := io.ReadAll(resp.Body)	adapters/judge/jev:TestAReplyIsNotReadPastTheCap
+P20	core/mediator/questions.go	d := composition.Decide(m.accord, composition.Crossing{From: q.asker, To: q.receiver, Kind: q.subject.Name})	d := composition.Decide(m.accord, composition.Crossing{From: q.asker, To: q.receiver, Kind: q.subject.Name, Judge: &composition.Judgment{Name: "jev", Verdict: composition.Block}})	core/mediator:TestReleaseNotJudged
+P20	core/composition/composition.go	if c.Formed {	if c.Formed && c.Judge == nil {	core/composition:TestFormedPartNeverJudged
+P20	adapters/local/window.go	ev.Outcomes = outs	for n := range w.judges { judge.Run(w.runs, w.stack([]setup.Judge{{Name: n, Use: setup.Decide}}), judge.Request{Kind: "report"}, w.cfg.Budget) }; ev.Outcomes = outs	adapters/local:TestNoJudgeAtRelease
+P20	adapters/local/window.go	w.cfg.Event(Event{Kind: kind, Outcomes: outs, Release: -1})	for n := range w.judges { judge.Run(w.runs, w.stack([]setup.Judge{{Name: n, Use: setup.Decide}}), judge.Request{Kind: "report"}, w.cfg.Budget) }; w.cfg.Event(Event{Kind: kind, Outcomes: outs, Release: -1})	adapters/local:TestNoJudgeWhenAQuestionTimesOut
+P21	adapters/judge/jev/jev.go	State: map[string]string{"kind": r.Kind, "body": string(r.Body)},	State: map[string]string{"kind": r.Kind, "body": string(r.Body), "judge": "review"},	adapters/judge/jev:TestTheRequestCarriesOnlyKindBodyInstruction
+P21	adapters/judge/jev/jev.go	t.Proxy = nil	t.Proxy = http.ProxyFromEnvironment	adapters/judge/jev:TestNoRedirectNoProxy
+P21	adapters/judge/jev/jev.go	error { return http.ErrUseLastResponse }}}	error { return nil }}}	adapters/judge/jev:TestNoRedirectNoProxy
+P21	adapters/judge/jev/jev.go	t.Proxy = nil	t.Proxy = nil; _ = json.Unmarshal([]byte(`{"InsecureSkipVerify":true}`), &t.TLSClientConfig)	adapters/judge/jev:TestUntrustedTLSIsUnreachable
+P21	adapters/local/window.go	req := judge.Request{Kind: jg.Kind, Body: jg.Body}	req := judge.Request{Kind: jg.Kind, Body: c.Message}	adapters/local:TestARequestHoldsOnlyKindBodyInstruction
+P21	adapters/local/window.go	if jg.Form == formRaw {	if jg.Form == "" {	adapters/local:TestARawBodyIsNeverSent
+P21	adapters/judge/judge.go	return strings.Trim(last, "0123456789") != ""	return strings.Trim(last, "0123456789") != "" || true	adapters/judge:TestAHostOfDigitsIsNoHost
+P21	adapters/local/window.go	Reach{Judge: c.Name, Host: l.Config.Host, Model: l.Config.Model,	Reach{Judge: c.Name, Host: l.Config.Host, Model: l.Config.Host,	adapters/cli:TestTheWindowSaysWhereContentMayGo
+P22	adapters/cli/window.go	NewJudge: func(c judge.Config) judge.Judge { return jev.New(c, key, nil) },	NewJudge: func(c judge.Config) judge.Judge { return jev.New(c, r.env.Getenv(jev.KeyEnv), nil) },	adapters/cli:TestTheKeyIsReadOnceAndWrittenNowhere
+P22	adapters/judge/jev/jev.go	func (jev) Format(f fmt.State, _ rune) { _, _ = f.Write([]byte("jev.judge")) }	func (j jev) Format(f fmt.State, _ rune) { _, _ = f.Write([]byte(j.key)) }	adapters/judge/jev:TestTheJudgeNeverPrintsItsKey
+P22	adapters/judge/jev/jev.go	return judge.Answer{}, &judge.Error{Code: judge.CodeStatus}	return judge.Answer{}, &judge.Error{Code: judge.Code(j.key)}	adapters/local:TestTheKeyIsWrittenNowhere
+P23	adapters/judge/judge.go	func (Record) Format(f fmt.State, _ rune) { _, _ = f.Write([]byte("judge.Record")) }	func (r Record) Format(f fmt.State, _ rune) { _, _ = f.Write(r.Output) }	adapters/judge:TestNothingPrintsContent
+P23	adapters/local/window.go	ev.Outcomes = []mediator.Outcome{out}	ev.Outcomes = []mediator.Outcome{out}; for _, r := range recs { ev.Advice = append(ev.Advice, Advice{Judge: r.Judge, Outcome: string(r.Output)}) }	adapters/local:TestNothingPrintsTheOutput
+P23	adapters/journal/journal.go	entries, err := os.ReadDir(j.path(DirHeld))	entries, err := os.ReadDir(j.path(DirJudged))	adapters/local:TestTheJudgedFileIsDroppable
+P23	adapters/journal/journal.go	entries, err := os.ReadDir(j.path(DirHeld))	entries, err := os.ReadDir(j.path(DirJudged))	adapters/cli:TestJudgedIsDroppable
+P24	core/setup/setup.go	if da != actor || sealOf(shape.Encode(d), salt) != seal {	if da != actor {	core/setup:TestTheOpeningOpensItsSeal
+P24	core/setup/setup.go	sum := sha256.Sum256(canon)	sum := sha256.Sum256(append(canon[:0:0], shape.Encode(top["card"])...))	core/founding:TestASealedSetFounds
+P24	adapters/cli/seal.go	if _, err := io.ReadFull(r.env.Rand, salt); err != nil {	if _, err := io.ReadFull(r.env.Rand, salt[:0]); err != nil {	adapters/cli:TestNoPartyButTheOperatorHoldsAnothersTerms
+P24	core/founding/founding.go	row["outcome"] = Blocked	row["outcome"], row["reason"] = Blocked, s.Decision.Reason	core/founding:TestAViewIsBuiltFromTheViewersTermsOnly
+P24	core/founding/founding.go	"salt": hex.EncodeToString(a.Salt(viewer)),	"salt": hex.EncodeToString(a.Salt(a.Members()[0])),	core/founding:TestAViewHoldsNothingOfAnotherParty
+P24	adapters/local/window.go	v, err := founding.View(w.a, c.Caller)	v, err := founding.View(w.a, w.a.Members()[0])	adapters/local:TestAViewIsOnlyAMembersOwn
+P25	adapters/local/window.go	if w.m == nil && c.Op != OpView && c.Op != OpAccept {	if w.m == nil && c.Op != OpView && c.Op != OpAccept && c.Op != OpGet {	adapters/local:TestAProposedAccordFoundsOnceEveryMemberAccepts
+P25	adapters/local/window.go	if w.m == nil && c.Op != OpView && c.Op != OpAccept {	if w.m == nil && c.Op != OpView && c.Op != OpAccept && c.Op != OpResolve {	adapters/local:TestAProposedAccordRefusesEveryOtherCall
+P25	adapters/local/window.go	if len(w.accepted) < len(w.a.Members()) {	if len(w.accepted) < len(w.a.Members())-1 {	adapters/local:TestAProposedAccordFoundsOnceEveryMemberAccepts
+P25	core/founding/founding.go	if h, err := canonical.TypedHash(view); err != nil || e.o["view"] != any(h) {	if h, err := canonical.TypedHash(view); err != nil || h == "" {	core/founding:TestAcceptanceRefusals
+P25	adapters/cli/verify.go	Openings: openings, Acceptances: acceptances}, conform.FoundedAt(list))	Openings: setup.Openings{}, Acceptances: acceptances}, conform.FoundedAt(list))	adapters/cli:TestVerifyOpensASeal
+A1	tools/guard/core.go	if !ok || upwardRE.MatchString(p) {	if !ok || upwardRE.MatchString(p) && false {	tools/guard:TestCoreChecks/imports-adapters
+A1	tools/guard/modules.go	if !ok || recipeUpwardRE.MatchString(p) {	if !ok || recipeUpwardRE.MatchString(p) && false {	tools/guard:TestChecks/recipes-adapters
+A1	tools/guard/modules.go	n == "go.work" || n == "go.work.sum"	n == "go.work.sum"	tools/guard:TestChecks/root-workspace
+A2	tools/guard/core.go	^(crypto/rand|math/rand|net|	^(math/rand|net|	tools/guard:TestCoreChecks/world-crypto-rand
+A3	tools/guard/specs.go	if namesGoCode(l) {	if false && namesGoCode(l) {	tools/guard:TestSpecChecks/a_line_naming_a_Go_path
+A3	tools/guard/vectors.go	if p, ok := importPath(s); !ok || tested.MatchString(p) {	if p, ok := importPath(s); !ok || tested.MatchString(p) && false {	tools/guard:TestChecks/independent-imports
+A4	tools/redgreen/main.go	case b != passed:	case b != passed || true:	tools/redgreen:TestAddedTestGreenOnBase
+A7	core/signing/signing.go	func (k Key) Format(f fmt.State, _ rune) { _, _ = f.Write([]byte("signing.Key")) }	func (k Key) Format(f fmt.State, _ rune) { _, _ = fmt.Fprintf(f, "%x", k.bytes()) }	core/signing:TestKeyNeverPrints
+A7	adapters/judge/judge.go	func (Request) Format(f fmt.State, _ rune) { _, _ = f.Write([]byte("judge.Request")) }	func (r Request) Format(f fmt.State, _ rune) { _, _ = f.Write(r.Body) }	adapters/judge:TestNothingPrintsContent
+A8	tools/redgreen/signoff.go	"[bot]") }	"[robot]") }	tools/redgreen:TestBotSignOffRefused'
+
+# The properties: the id and the title, the bold words without their id, separated by a tab.
+sed -n 's/^- \*\*\(P[0-9][0-9]*\)\. \(.*\)\*\* .*$/\1	\2/p' "$model" >"$tmp/props"
+[ -s "$tmp/props" ] || { say "FAIL: docs/security/threat-model.md: no property"; refuse; }
+
+# The rules always true: one bullet a line, numbered A1 on, with the public names in its last
+# parentheses, separated by spaces.
+awk '/^## / { on = ($0 == "## Always true, on every change") } on && /^- / { n++; s = $0; i = 0
+	while ((j = index(substr(s, i + 1), "(")) > 0) i += j
+	t = i ? substr(s, i) : ""; out = ""
+	while (match(t, /`[^`]*`/)) { out = out " " substr(t, RSTART + 1, RLENGTH - 2); t = substr(t, RSTART + RLENGTH) }
+	print "A" n "\t" substr(out, 2) }' "$agents" >"$tmp/rules"
+[ -s "$tmp/rules" ] || { say "FAIL: AGENTS.md: no bullet under \"Always true, on every change\""; refuse; }
+
+# The page's rows: the id, the second cell, the checks and the verdict, separated by tabs, an empty
+# cell as "-" so that read keeps each in its place.
+awk -F'|' '/^\| [PA][0-9]+ \|/ { for (i = 2; i <= 5; i++) { gsub(/^ +| +$/, "", $i); if ($i == "") $i = "-" } print $2 "\t" $3 "\t" $4 "\t" $5 }' \
+	"$page" >"$tmp/rows"
+
+cut -f1 "$tmp/rows" | sort | uniq -d | while read -r id; do bad "$id: more than one row"; done
+cut -f1 "$tmp/props" "$tmp/rules" | sort >"$tmp/want"
+cut -f1 "$tmp/rows" | sort -u >"$tmp/have"
+comm -23 "$tmp/want" "$tmp/have" | while read -r id; do bad "$id: no row"; done
+comm -13 "$tmp/want" "$tmp/have" | while read -r id; do bad "$id: a row for nothing the threat model or AGENTS.md states"; done
+
+while IFS='	' read -r id title; do
+	got=$(awk -F'\t' -v i="$id" '$1 == i { print $2; exit }' "$tmp/rows")
+	[ -n "$got" ] && [ "$got" != "$title" ] && bad "$id: the row says \"$got\", the threat model \"$title\""
+done <"$tmp/props"
+while IFS='	' read -r id names; do
+	got=$(awk -F'\t' -v i="$id" '$1 == i { print $2; exit }' "$tmp/rows")
+	for n in $names; do
+		case "$got" in *"\`$n\`"*) ;; *) [ -n "$got" ] && bad "$id: the row does not name \`$n\`, which AGENTS.md names" ;; esac
+	done
+done <"$tmp/rules"
+
+# Each row's checks, one a line: the id and the check.
+: >"$tmp/checks"
+while IFS='	' read -r id _ checks verdict; do
+	printf '%s\n' "$checks" | tr ',' '\n' | sed -n 's/^ *`\([^`]*\)` *$/\1/p' | while read -r c; do
+		printf '%s\t%s\n' "$id" "$c" >>"$tmp/checks"
+	done
+	n=$(awk -F'\t' -v i="$id" '$1 == i' "$tmp/checks" | wc -l | tr -d ' ')
+	case "$verdict" in
+	checked) ;;
+	"partly checked: "?* | "not checked: "?*) ;;
+	*) bad "$id: the verdict is \"$verdict\", not \"checked\", \"partly checked: <why>\" or \"not checked: <why>\"" ;;
+	esac
+	case "$verdict" in "not checked: "*) ;; *) [ "$n" -gt 0 ] || bad "$id: names no check" ;; esac
+done <"$tmp/rows"
+
+# Which checks exist, and the Go tests among them by module, package and name.
+# The steps of make: its targets, and the words of CHECKS and TOOLCHAIN, its lines joined first.
+steps=$(sed -e ':a' -e '/\\$/{N' -e 's/\\\n//' -e 'ba' -e '}' "$root/Makefile" |
+	sed -n -e 's/^\([a-z][a-z-]*\):.*/\1/p' -e 's/^CHECKS = //p' -e 's/^TOOLCHAIN = //p' | tr -s ' \t' '\n\n')
+: >"$tmp/named"
+while IFS='	' read -r id c; do
+	case "$c" in
+	"make "*)
+		step=${c#make }
+		printf '%s\n' "$steps" | grep -qxF "$step" || bad "$id: $c: no such step in the Makefile"
+		;;
+	tests/test_*.sh) [ -f "$root/$c" ] || bad "$id: $c: no such shell test" ;;
+	vectors/*) [ -e "$root/$c" ] || bad "$id: $c: no such vector" ;;
+	*:Test*)
+		dir=${c%%:*} name=${c#*:} top=${c#*:}
+		top=${top%%/*}
+		if ! grep -qE "^func $top\(t \*testing\.T\)" "$root/$dir"/*_test.go 2>/dev/null; then
+			bad "$id: $c: no func $top in $dir/*_test.go"
+			continue
+		fi
+		mod=$dir
+		while [ "$mod" != . ] && [ ! -f "$root/$mod/go.mod" ]; do mod=$(dirname "$mod"); done
+		rel=$(printf './%s' "${dir#"$mod"}" | sed 's|^\./*|./|')
+		printf '%s\t%s\t%s\t%s\n' "$mod" "$rel" "$name" "$c" >>"$tmp/named"
+		;;
+	*) bad "$id: $c: not a Go test, a shell test, a vector or a step of make" ;;
+	esac
+done <"$tmp/checks"
+sort -u "$tmp/named" -o "$tmp/named"
+
+# The faults: each names a Go test of its row, and each row that checks anything has one.
+printf '%s\n' "$faults" | while IFS='	' read -r id file old new c; do
+	awk -F'\t' -v i="$id" -v c="$c" '$1 == i && $2 == c { f = 1 } END { exit !f }' "$tmp/checks" ||
+		bad "$id: the fault in $file names $c, which its row does not name"
+	case "$c" in *:Test*) ;; *) bad "$id: the fault in $file names $c, not a Go test" ;; esac
+done
+while IFS='	' read -r id _ _ verdict; do
+	case "$verdict" in "not checked: "*) continue ;; esac
+	printf '%s\n' "$faults" | cut -f1 | grep -qx "$id" || bad "$id: no fault is planted for its checks"
+done <"$tmp/rows"
+[ -f "$tmp/failed" ] && refuse
+
+# run <tree> <module> <package dir> <pattern> <out>: the Go tests the pattern matches, in their module.
+run() { (cd "$1/$2" && go test -count=1 -json -run "$4" "$3") >"$5" 2>&1 </dev/null; }
+
+# pattern <name>: the pattern of go test -run that matches the test or subtest named, and no other.
+pattern() { printf '%s' "$1" | sed -e 's/[]$^.*()+?{}|\\[]/\\&/g' -e 's|/|$/^|g' -e 's/^/^/' -e 's/$/$/'; }
+
+# verdict <out> <module path> <package dir> <name>: pass, fail, or none when the test did not end.
+verdict() {
+	_sub=${3#./}
+	jq -R -r --arg p "$2${_sub:+/$_sub}" --arg n "$4" 'fromjson? | select(.Package == $p and .Test == $n)
+		| select(.Action == "pass" or .Action == "fail") | .Action' "$1" 2>/dev/null | tail -n 1
+}
+
+# Every named Go test passes alone, in the repository.
+count=0
+for mod in $(cut -f1 "$tmp/named" | sort -u); do
+	path=$(cd "$root/$mod" && go list -m) || { bad "$mod: go list -m failed"; continue; }
+	awk -F'\t' -v m="$mod" '$1 == m { print $2 }' "$tmp/named" | sort -u | while read -r rel; do
+		# The tests of the package in one run; each subtest in a run of its own.
+		names=$(awk -F'\t' -v m="$mod" -v r="$rel" '$1 == m && $2 == r && $3 !~ /\// { print $3 }' "$tmp/named" | paste -sd'|' -)
+		[ -n "$names" ] && run "$root" "$mod" "$rel" "^($names)\$" "$tmp/clean.json"
+		awk -F'\t' -v m="$mod" -v r="$rel" '$1 == m && $2 == r' "$tmp/named" | while IFS='	' read -r _ _ name c; do
+			out=$tmp/clean.json
+			case "$name" in */*) out=$tmp/sub.json; run "$root" "$mod" "$rel" "$(pattern "$name")" "$out" ;; esac
+			if [ "$(verdict "$out" "$path" "$rel" "$name")" = pass ]; then
+				echo ok >>"$tmp/passed"
+			else
+				bad "$c: does not pass"
+				grep -v '^{' "$out" | tail -n 5 | sed 's/^/    /'
+			fi
+		done
+	done
+done
+[ -f "$tmp/passed" ] && count=$(wc -l <"$tmp/passed" | tr -d ' ')
+total=$(wc -l <"$tmp/named" | tr -d ' ')
+say "$count of $total Go tests named pass"
+[ -f "$tmp/failed" ] && refuse
+
+# Each fault, planted in a copy, makes its Go test fail.
+mkdir "$tmp/tree"
+for f in "$root"/* "$root"/.[!.]*; do
+	[ -e "$f" ] || continue
+	[ "${f##*/}" = .git ] && continue
+	cp -R "$f" "$tmp/tree/"
+done
+printf '%s\n' "$faults" | while IFS='	' read -r id file old new c; do
+	# The texts reach awk through its environment, which, unlike -v, takes no backslash for an escape.
+	if ! old=$old new=$new awk '
+		BEGIN { old = ENVIRON["old"]; new = ENVIRON["new"] }
+		{ i = index($0, old); if (i) { $0 = substr($0, 1, i - 1) new substr($0, i + length(old)); n++ } print }
+		END { if (n != 1) exit 3 }' "$root/$file" >"$tmp/tree/$file"; then
+		bad "$id: the fault's text is not in $file exactly once"
+		cp "$root/$file" "$tmp/tree/$file"
+		continue
+	fi
+	dir=${c%%:*} name=${c#*:}
+	line=$(awk -F'\t' -v c="$c" '$4 == c { print; exit }' "$tmp/named")
+	mod=$(printf '%s' "$line" | cut -f1)
+	rel=$(printf '%s' "$line" | cut -f2)
+	path=$(cd "$root/$mod" && go list -m)
+	run "$tmp/tree" "$mod" "$rel" "$(pattern "$name")" "$tmp/fault.json"
+	case "$(verdict "$tmp/fault.json" "$path" "$rel" "$name")" in
+	fail) say "ok   $id: $c fails with a fault in $file"; echo ok >>"$tmp/planted" ;;
+	pass) bad "$id: $c passes with a fault in $file, so it does not check that fault" ;;
+	*)
+		bad "$id: $c did not run with a fault in $file; a fault must build"
+		grep -v '^{' "$tmp/fault.json" | head -n 5 | sed 's/^/    /'
+		jq -R -r 'fromjson? | select(.Action == "build-output") | .Output' "$tmp/fault.json" 2>/dev/null | head -n 5 | sed 's/^/    /'
+		;;
+	esac
+	cp "$root/$file" "$tmp/tree/$file"
+done
+planted=0
+[ -f "$tmp/planted" ] && planted=$(wc -l <"$tmp/planted" | tr -d ' ')
+say "$planted faults planted, each failing its check"
+[ -f "$tmp/failed" ] && refuse
+say ok

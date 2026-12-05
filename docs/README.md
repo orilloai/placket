@@ -47,6 +47,7 @@ Start with a quickstart to see placket gate an agent's work and verify the recei
 ## Security
 
 - [Threat model](security/threat-model.md)
+- [Property checks](security/property-checks.md)
 - [Secure coding](security/secure-coding.md)
 
 Each page is a file of this repository, and placket.tech takes the order of its pages from this list. `make ci` checks that every page listed here exists and is listed under the section its path names, that every link on these pages resolves, and that every `placket` command line on them names a real command and real flags (`docs-tree-holds`, in `docs/rules/changes.md`).

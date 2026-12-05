@@ -11,6 +11,7 @@ This file covers the tool and its Go API. Changes to the protocol's frozen forma
 ### Changed
 
 - The README links placket.tech's brief for an AI agent assessing placket for its person, near the top.
+- `docs/security/property-checks.md` names, for each property of the threat model and each rule `AGENTS.md` says is always true, the checks that fail if it stops holding, with a verdict. `make ci` plants a fault for each and checks that its named test fails. Four properties are partly checked, P11, P15, P17 and P22, each with the reason; tests added beside it check the clauses no test checked before.
 
 ## [0.1.1] - 2026-11-24
 

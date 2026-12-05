@@ -34,7 +34,7 @@ Each actor below sits on one side of a trust boundary. The table in the STRIDE-l
 
 ## Security properties
 
-Each claim names the requirement ids of `spec/protocol.md` it rests on. Claims about the door and the journal rest on decision records and code, since those are not protocol formats.
+Each claim names the requirement ids of `spec/protocol.md` it rests on. Claims about the door and the journal rest on decision records and code, since those are not protocol formats. [Property checks](property-checks.md) names the checks that fail if each one stops holding.
 
 - **P1. A receipt cannot be edited or forged without the mediator's key.** Each receipt is a DSSE envelope signed by the mediator with Ed25519 over the canonical bytes of its statement. A verifier takes the mediator's reference from its caller, never from a receipt, so an edited receipt, or one signed again by another key, fails. Rests on receipt-1, receipt-6, signing-2.
 - **P2. A receipt removed from the middle of a chain is detected.** Receipts chain per ordered pair of parties by `seq` and `prev`, so a gap fails `chain` at the next receipt of that pair. Rests on receipt-5, receipt-6.
