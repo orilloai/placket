@@ -11,6 +11,7 @@ This file covers the tool and its Go API. Changes to the protocol's frozen forma
 ### Changed
 
 - The README links placket.tech's brief for an AI agent assessing placket for its person, near the top.
+- The window, the commands that keep a state directory, and `verify`, `log` and `reconcile` open every file of a journal or a state directory without following a symbolic link at its name. A link in place of one of those files, or in place of the journal's `held` or `judged` directory, is refused as tool error `file`, naming the file, as a file that is not a regular file already is. The directory itself may still be reached through a link.
 
 ## [0.1.1] - 2026-11-24
 

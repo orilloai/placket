@@ -170,7 +170,7 @@ func (s *Server) serve() ([]*served, error) {
 // opening (setup-contract-15, setup-contract-16), its from is the actor, and its view is the typed
 // hash of view, so a file swapped after state.Accepted read it is refused too.
 func acceptedBy(a *setup.Accord, dir string, view []byte, actor string) bool {
-	b, ok, err := lines.ReadAll(filepath.Join(dir, state.FileAcceptance), local.MaxCall)
+	b, ok, err := lines.ReadAllOwn(filepath.Join(dir, state.FileAcceptance), local.MaxCall)
 	if err != nil || !ok {
 		return false
 	}
