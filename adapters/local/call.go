@@ -1,6 +1,7 @@
 package local
 
 import (
+	"bytes"
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
@@ -217,9 +218,13 @@ func ParseCall(line []byte) (Call, DoorCode) {
 		if !strict.Decode(m.Args, &a) || len(a.Answer) == 0 || a.Answer[0] != '{' {
 			return Call{}, BadCall
 		}
-		if c.AnswerCall, err = canonical.Form(a.Answer); err != nil {
+		// The answer call is read as carried, never rewritten: a spelling that is not its own
+		// canonical form is refused here, as the answer's own reader would refuse it (maybe-11,
+		// door-passes-bytes, parse-strict).
+		if cb, err := canonical.Form(a.Answer); err != nil || !bytes.Equal(cb, a.Answer) {
 			return Call{}, BadCall
 		}
+		c.AnswerCall = a.Answer
 		if a.Text != nil {
 			c.Answer, c.HasAnswer = *a.Text, true
 		}

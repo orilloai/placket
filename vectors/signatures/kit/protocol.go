@@ -635,7 +635,13 @@ func (s *Scene) Refuse(at, question, action string, by *Key, text, salt, code st
 // RefuseCall adds a resolve step of the call, as the member by names, or as the call's from when by
 // is nil, given with text and salt for an accept or a change, rejected with code.
 func (s *Scene) RefuseCall(at string, call Obj, by *Key, text, salt, code string) {
-	step := Obj{"op": "resolve", "at": at, "callHex": HexOf(Canon(call)), "expect": Obj{"rejection": code}}
+	s.RefuseSpelled(at, call, Canon(call), by, text, salt, code)
+}
+
+// RefuseSpelled is RefuseCall with the call given as the bytes spelled, which may be a spelling of
+// the call other than its canonical bytes.
+func (s *Scene) RefuseSpelled(at string, call Obj, spelled []byte, by *Key, text, salt, code string) {
+	step := Obj{"op": "resolve", "at": at, "callHex": HexOf(spelled), "expect": Obj{"rejection": code}}
 	if by != nil {
 		step["by"] = by.Name
 	}
