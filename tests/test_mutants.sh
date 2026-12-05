@@ -1,6 +1,6 @@
 #!/bin/sh
 # The self-test of make ci's step mutants (tools/mutants/mutants.sh): a gated package scoring below
-# its floor refuses, a package outside them is only reported, and a run that is not a push to main
+# its floor refuses, a package outside them is only reported, and a run other than GitHub's job ci on a push to main
 # mutates only the gated packages' changed files.
 #
 # Each case makes a minimal copy: the Makefile, tools/mutants/ and the fixture tests/testdata/mutants/,
@@ -21,6 +21,7 @@ cases=0
 setup=
 event=
 ref=
+job=
 floors='signing=100.00 receipts=75.00'
 
 # copy: the minimal copy in $tmp/repo, its fixture committed on main with its tests named.
@@ -41,9 +42,9 @@ copy() {
 }
 
 # run <make arguments>: make the copy, run $setup in it, which is cleared, then `make mutants` with the
-# floors and the arguments given, and GitHub's event and ref as $event and $ref say, which are cleared:
-# by default none, so a case runs as off GitHub even when this test runs on a push to main. The output
-# goes to $tmp/out and the exit status to $rc.
+# floors and the arguments given, and GitHub's event, ref and job as $event, $ref and $job say, which
+# are cleared: by default none, so a case runs as off GitHub even when this test runs on a push to
+# main. The output goes to $tmp/out and the exit status to $rc.
 run() {
 	copy >"$tmp/out" 2>&1 || {
 		rc=2
@@ -58,11 +59,12 @@ run() {
 			return
 		}
 	fi
-	(cd "$tmp/repo" && GITHUB_EVENT_NAME=$event GITHUB_REF=$ref MAKEFLAGS= MAKELEVEL= \
+	(cd "$tmp/repo" && GITHUB_EVENT_NAME=$event GITHUB_REF=$ref GITHUB_JOB=$job MAKEFLAGS= MAKELEVEL= \
 		make --no-print-directory mutants MUTANT_FLOORS="$floors" BASE=main "$@") >"$tmp/out" 2>&1
 	rc=$?
 	event=
 	ref=
+	job=
 }
 
 # has <line>: the output holds exactly that line.
@@ -98,7 +100,7 @@ expect() {
 
 refused='mutants: refused: in each gated package, tests catch at least the share of planted bugs its floor names (docs/rules/tests.md#coverage-reported)'
 
-# The whole core, as a push to main runs it: each gated package at or above its floor passes, and a
+# The whole core, as the ci job on a push to main runs it: each gated package at or above its floor passes, and a
 # package outside them is reported, though no test reaches its mutant.
 name=all-at-floor
 cases=$((cases + 1))
@@ -111,13 +113,22 @@ if expect 0 'mutants: every package of the core, whole' \
 	echo "ok   $name: every package is mutated; the gated ones pass at their floors, and other is reported"
 fi
 
-# GitHub's push to main picks the whole core by itself.
+# GitHub's job ci on a push to main picks the whole core by itself.
 name=push-to-main
 cases=$((cases + 1))
-event=push ref=refs/heads/main
+event=push ref=refs/heads/main job=ci
 run
 if expect 0 'mutants: every package of the core, whole' 'mutants: ok'; then
-	echo "ok   $name: a push to main mutates the whole core"
+	echo "ok   $name: the ci job on a push to main mutates the whole core"
+fi
+
+# Another job on the same push, such as the release's, mutates only what changed.
+name=push-to-main-release
+cases=$((cases + 1))
+event=push ref=refs/heads/main job=release
+run
+if expect 0 "mutants: no file of core/signing core/receipts changed since $(cd "$tmp/repo" && git rev-parse --short main); no mutant run" 'mutants: ok'; then
+	echo "ok   $name: another job on a push to main mutates only what changed"
 fi
 
 # A test deleted from a gated package drops its score below the floor: the step refuses, naming each

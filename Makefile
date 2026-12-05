@@ -222,7 +222,7 @@ coverage-reported: tests
 # test catches (tools/mutants/mutants.sh says how). Each of core/signing, core/receipts and
 # core/mediator must score at least its floor in MUTANT_FLOORS, set from its first measured score and
 # lowered only by the maintainer's ruling (docs/rules/tests.md#coverage-reported); every other package
-# of the core is reported. A push to main, as GitHub runs it, mutates the whole core; any other run
+# of the core is reported. GitHub's job ci on a push to main mutates the whole core; any other run
 # mutates only the gated packages' files changed since the merge base of BASE and HEAD, so a change
 # that touches none of them runs no mutant. MUTANTS=all or MUTANTS=changed picks one by hand.
 GREMLINS = github.com/go-gremlins/gremlins/cmd/gremlins@v0.7.0

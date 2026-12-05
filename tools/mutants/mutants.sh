@@ -10,7 +10,9 @@
 # package of the core is reported, never gated.
 #
 # Which files it mutates is set by MUTANTS:
-# - all: every package of the core, whole. The default on a push to main, as GitHub runs it.
+# - all: every package of the core, whole. The default in GitHub's job ci on a push to main. The
+#   release job's make ci on the same push is a changed run, with nothing changed: the ci job has
+#   already mutated that commit.
 # - changed (any other run): only the gated packages' files that changed since the merge base of BASE
 #   and HEAD, committed or not. A changed test file or testdata/ file changes what the package's tests
 #   catch anywhere in it, so the whole package is mutated. When the changed files score below the
@@ -28,7 +30,11 @@ work=$MUTANT_WORK
 gremlins=$PLACKET_GREMLINS
 mode=${MUTANTS:-}
 if [ -z "$mode" ]; then
-	if [ "${GITHUB_EVENT_NAME:-}" = push ] && [ "${GITHUB_REF:-}" = refs/heads/main ]; then mode=all; else mode=changed; fi
+	if [ "${GITHUB_EVENT_NAME:-}" = push ] && [ "${GITHUB_REF:-}" = refs/heads/main ] && [ "${GITHUB_JOB:-}" = ci ]; then
+		mode=all
+	else
+		mode=changed
+	fi
 fi
 case $mode in all | changed) ;; *)
 	echo "$step: MUTANTS=$mode: not all or changed"
