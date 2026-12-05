@@ -39,14 +39,14 @@ In a usage, `<socket flags>` stands for `--key <file> --socket <path> --accord <
 | [`window close`](#window-close) | Close the Accord of a stopped window's journal: close each open question, write the close receipt last, and with `--socket` serve the closed Accord. |
 | [`view`](#view) | Ask the window for the key's own view of a proposed Accord, keep it in the state directory, and print it. |
 | [`accept`](#accept) | Sign the key's acceptance of the view its state directory keeps, hand it to the window, and say whether the Accord is now founded. |
-| [`give`](#give) | Give another member one part, and print the outcome: pass, block, or ask, with the question's id. |
+| [`give`](#give) | Give another member one part, and print the outcome: pass, block, or ask, with the question's id, after `not verified`, since it shows the receipt as the window returned it. |
 | [`questions`](#questions) | Print the open questions this key may answer, one JSON object per line. |
 | [`watch`](#watch) | Wait on the questions of one or more mediators and print each new question once, as it opens, with the lines that answer it; it never answers. |
-| [`answer`](#answer) | Accept a question, asking for release unless `--no-release`, and print the answer's outcome, then the release's. |
+| [`answer`](#answer) | Accept a question, asking for release unless `--no-release`, and print the answer's outcome, then the release's, after `not verified`, since it shows the receipts as the window returned them. |
 | [`change`](#change) | Answer a question with a changed version, which passes on and goes back to the asker, and print both outcomes. |
 | [`decline`](#decline) | Decline a question, then give the asker the comment, and say whether the comment crossed. |
 | [`cancel`](#cancel) | Cancel, as its asker, a question of the key's own, and print the outcome. |
-| [`result`](#result) | Print how a question the key asked closed, its release, and the answer or version it fetched, as `give --wait` does. |
+| [`result`](#result) | Print how a question the key asked closed, its release, and the answer or version it fetched, as `give --wait` does, after `not verified` once the question closed, since it shows the receipts as the window returned them. |
 | [`get`](#get) | Fetch the next delivery queued for the key, or every one with `--all`, and print its body or the file it was written to. |
 | [`mediators`](#mediators) | Print the labels config's entries, one JSON object per line, in the order the file lists them. |
 | [`mcp`](#mcp) | Serve the mediators of the labels given to an agent as MCP tools, on standard input and output, as one party's client. |
@@ -299,7 +299,7 @@ Exit codes: `0`, `2`, `3`.
 
 ## `give`
 
-Give another member one part, and print the outcome: pass, block, or ask, with the question's id.
+Give another member one part, and print the outcome: pass, block, or ask, with the question's id, after `not verified`, since it shows the receipt as the window returned it.
 
 Usage: `placket give <socket flags> --to <actor> --kind <kind> (--text <text> | --file <file> [--as <form>]) [--re <id>] [--topic <topic>] [--keep] [--wait]`
 
@@ -363,7 +363,7 @@ Exit codes: `0`, `2`, `3`.
 
 ## `answer`
 
-Accept a question, asking for release unless `--no-release`, and print the answer's outcome, then the release's.
+Accept a question, asking for release unless `--no-release`, and print the answer's outcome, then the release's, after `not verified`, since it shows the receipts as the window returned them.
 
 Usage: `placket answer <socket flags> --question <id> [--text <text>] [--no-release] [--keep]`
 
@@ -452,7 +452,7 @@ Exit codes: `0`, `2`, `3`.
 
 ## `result`
 
-Print how a question the key asked closed, its release, and the answer or version it fetched, as `give --wait` does.
+Print how a question the key asked closed, its release, and the answer or version it fetched, as `give --wait` does, after `not verified` once the question closed, since it shows the receipts as the window returned them.
 
 Usage: `placket result <socket flags> --question <id> [--wait <seconds>]`
 

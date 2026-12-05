@@ -17,8 +17,9 @@ func TestGetOutLosesNoDelivery(t *testing.T) {
 	a := newAccord(t, "p1", "p2")
 	a.start(t)
 	gave := must(t, a.as("p1", "give", "--to", a.refs["p2"], "--kind", "note", "--text", "a note")...)
-	f := strings.Fields(gave.stderr)
-	if len(f) != 3 || f[0] != "pass" {
+	rest, labelled := strings.CutPrefix(gave.stderr, notVerified)
+	f := strings.Fields(rest)
+	if !labelled || len(f) != 3 || f[0] != "pass" {
 		t.Fatalf("give: %v", gave)
 	}
 	id := f[2]

@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -113,5 +114,44 @@ func TestTheJournalKeepsEveryAcceptedCall(t *testing.T) {
 	start(t, w.window(t))
 	if rep := w.give(t, "proposer", "applier", "n-1", "note", "A note."); rep.Outcome == nil || rep.Outcome.Verdict != "pass" {
 		t.Fatalf("after the restart: %+v", rep)
+	}
+}
+
+// TestTheDoorRefusesAnAnswerCallNotInCanonicalForm answers a question with the decider's signed
+// accept, carried in spellings the canonical form reads as that call but are not its canonical
+// bytes, each in a well-signed resolve call: the door refuses each with bad-call before the mediator
+// sees it, so nothing is written and the nonce stays free. The call carried in canonical form, under
+// the same nonce, then closes the question, and the journal keeps its bytes (door-passes-bytes,
+// parse-strict, maybe-11).
+func TestTheDoorRefusesAnAnswerCallNotInCanonicalForm(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	start(t, w.window(t))
+	q := w.give(t, "proposer", "applier", "p-1", "proposal", "Rename total.").Outcome.ReceiptID
+	args := w.answerArgs(t, "decider", q, answer.Accepted, "accepted")
+	signed := []byte(args["answer"].(json.RawMessage))
+	good, err := local.SignCall(key(t, "decider"), local.OpResolve, w.accord, w.clock.Now(), bytes.Repeat([]byte{5}, 16), args)
+	if err != nil {
+		t.Fatal(err)
+	}
+	before := w.receipts(t)
+	files := snapshot(t, w.journal)
+	c := w.client(t, "decider")
+	for name, b := range misspelled(t, signed) {
+		rep, err := c.Send(bytes.Replace(good, signed, b, 1))
+		if err != nil || rep.Door != local.BadCall || rep.Rejection != "" || rep.Error != "" || rep.Outcome != nil {
+			t.Fatalf("%s: got door %q, rejection %q, error %q, %v", name, rep.Door, rep.Rejection, rep.Error, err)
+		}
+	}
+	if !bytes.Equal(w.receipts(t), before) || !reflect.DeepEqual(snapshot(t, w.journal), files) {
+		t.Fatal("a refused answer wrote to the journal")
+	}
+	rep, err := c.Send(good)
+	if err != nil || rep.Door != "" || rep.Outcome == nil || rep.Outcome.Verdict != "pass" {
+		t.Fatalf("the call in canonical form: got door %q, rejection %q, %v", rep.Door, rep.Rejection, err)
+	}
+	b, err := os.ReadFile(filepath.Join(w.journal, journal.FileAnswers))
+	if err != nil || !bytes.Equal(b, append(signed, '\n')) {
+		t.Fatalf("answers.jsonl holds %q, %v", b, err)
 	}
 }

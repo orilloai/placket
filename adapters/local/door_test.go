@@ -272,3 +272,59 @@ func FuzzVerifyAnswerCall(f *testing.F) {
 		}
 	})
 }
+
+// misspelled returns spellings of a signed answer call that the canonical form accepts as that call
+// but are not its canonical bytes: a space after its first brace, its sig member first, and a letter
+// of its action escaped. Each puts back the same canonical bytes, so the call that carries it is
+// signed over the same bytes as one that carries the call itself.
+func misspelled(t testing.TB, call []byte) map[string][]byte {
+	t.Helper()
+	i := bytes.LastIndex(call, []byte(`,"sig":`))
+	if i < 0 || call[0] != '{' || call[len(call)-1] != '}' {
+		t.Fatalf("not a signed call: %s", call)
+	}
+	s := string(call)
+	out := map[string][]byte{
+		"a space after its first brace":  []byte("{ " + s[1:]),
+		"its sig member first":           []byte("{" + s[i+1:len(s)-1] + "," + s[1:i] + "}"),
+		"a letter of its action escaped": []byte(strings.Replace(s, `"action":"a`, `"action":"\u0061`, 1)),
+	}
+	for name, b := range out {
+		c, err := canonical.Form(b)
+		if err != nil || !bytes.Equal(c, call) || bytes.Equal(b, call) {
+			t.Fatalf("%s: not another spelling of the call", name)
+		}
+	}
+	return out
+}
+
+// TestParseCallRefusesAnAnswerCallNotInCanonicalForm reads resolve calls that carry a signed answer
+// call spelled otherwise than its canonical bytes: each is bad-call, and none is rewritten into the
+// bytes the answerer signed. The call in canonical form is read as carried (door-passes-bytes,
+// parse-strict).
+func TestParseCallRefusesAnAnswerCallNotInCanonicalForm(t *testing.T) {
+	t.Parallel()
+	d := key(t, "decider")
+	salt := saltOf("a salt")
+	signed, err := answer.Sign(answer.Call{Accord: "sha256:" + strings.Repeat("0", 64), Question: "sha256:" + strings.Repeat("1", 64),
+		Action: answer.Accepted, Digest: strings.Repeat("2", 64), Release: true}, d)
+	if err != nil {
+		t.Fatal(err)
+	}
+	good, err := local.SignCall(d, local.OpResolve, "a", time.Date(2026, 11, 12, 9, 0, 0, 0, time.UTC), make([]byte, 16), local.ResolveArgs(signed, "accepted", salt))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c, code := local.ParseCall(good); code != "" || !bytes.Equal(c.AnswerCall, signed) || !c.Verified() {
+		t.Fatalf("the call in canonical form: got %q", code)
+	}
+	for name, b := range misspelled(t, signed) {
+		line := bytes.Replace(good, signed, b, 1)
+		if !bytes.Contains(line, b) {
+			t.Fatalf("%s: the call does not carry it", name)
+		}
+		if c, code := local.ParseCall(line); code != local.BadCall || c.AnswerCall != nil {
+			t.Fatalf("%s: got %q", name, code)
+		}
+	}
+}

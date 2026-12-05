@@ -159,7 +159,7 @@ expect "a section dated two days after today is refused" 1 "release: refused: 0.
 	--before "$before" --after "$after" --today 2026-11-29 --release-state none
 expect "a section dated two days before today is refused" 1 "release: refused: 0.1.0 is dated 2026-12-01, more than one day from 2026-12-03" \
 	--before "$before" --after "$after" --today 2026-12-03 --release-state none
-expect "a section dated across a month and a year is a release" 0 "release 0.1.0" \
+expect "a section dated across a month is a release" 0 "release 0.1.0" \
 	--before "$before" --after "$after" --today 2026-11-30 --release-state none
 expect "a release in a private repository is refused" 1 "release: refused: repository is private" \
 	--before "$before" --after "$after" --today 2026-12-01 --release-state none --private

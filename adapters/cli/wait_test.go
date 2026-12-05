@@ -37,7 +37,7 @@ func TestWaitAndResultEndAlike(t *testing.T) {
 	for _, c := range cases {
 		r := s.steps[c.step]
 		l := r.lines()
-		if r.code != c.code || len(l) != 2 || !strings.HasPrefix(l[0], "ask maybe sha256:") || !strings.HasPrefix(l[1], c.word+" sha256:") {
+		if r.code != c.code || len(l) != 3 || l[0] != strings.TrimSuffix(notVerified, "\n") || !strings.HasPrefix(l[1], "ask maybe sha256:") || !strings.HasPrefix(l[2], c.word+" sha256:") {
 			t.Fatalf("%s: %v", c.step, r)
 		}
 		if c.text != "" && last(r.stdout) != c.text {
@@ -49,7 +49,7 @@ func TestWaitAndResultEndAlike(t *testing.T) {
 	}
 	// The open proposal was closed by the restart: result reads the closing from the receipts.
 	r := run(t, env(), s.as("proposer", "result", "--question", s.open)...)
-	if r.code != 1 || !strings.HasPrefix(r.stderr, "undeliverable sha256:") {
+	if r.code != 1 || !strings.HasPrefix(r.stderr, notVerified+"undeliverable sha256:") {
 		t.Fatalf("result after the restart: %v", r)
 	}
 	// result, for a wait that died, and again after a restart: the same line, code and text.
@@ -66,7 +66,7 @@ func TestWaitAndResultEndAlike(t *testing.T) {
 	s.window.stop(t)
 	s.start(t)
 	again := run(t, env(), s.as("proposer", "result", "--question", q)...)
-	if first.code != 0 || again.code != 0 || first.lines()[0] != again.lines()[0] || !strings.HasPrefix(first.stderr, "accepted sha256:") ||
+	if first.code != 0 || again.code != 0 || first.lines()[1] != again.lines()[1] || !strings.HasPrefix(first.stderr, notVerified+"accepted sha256:") ||
 		last(first.stdout) != "Yes, add it." || last(again.stdout) != "Yes, add it." {
 		t.Fatalf("result:\n%v\nafter a restart:\n%v", first, again)
 	}
@@ -116,12 +116,12 @@ func TestTwoWaitsEachEndWithTheirOwn(t *testing.T) {
 	r1, r2 := w1.end(t), w2.end(t)
 	// The first wait may fetch the second's changed version before its own answer, and then prints it
 	// as get does.
-	first := regexp.MustCompile(`^ask maybe ` + q1 + `\naccepted ` + receiptID + `\n(delivery ` + receiptID + ` kind changed-version messageId change:` + q2 +
+	first := regexp.MustCompile(`^not verified\nask maybe ` + q1 + `\naccepted ` + receiptID + `\n(delivery ` + receiptID + ` kind changed-version messageId change:` + q2 +
 		` salt [0-9a-f]{64} re ` + q2 + `\n)?$`)
 	if r1.code != 0 || last(r1.stdout) != "One, yes." || !first.MatchString(r1.stderr) {
 		t.Fatalf("the first wait: %v", r1)
 	}
-	second := regexp.MustCompile(`^ask maybe ` + q2 + `\nchanged ` + receiptID + `\n$`)
+	second := regexp.MustCompile(`^not verified\nask maybe ` + q2 + `\nchanged ` + receiptID + `\n$`)
 	if r2.code != 1 || last(r2.stdout) != "Two, changed." || !second.MatchString(r2.stderr) {
 		t.Fatalf("the second wait: %v", r2)
 	}
