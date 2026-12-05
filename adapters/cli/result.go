@@ -18,10 +18,11 @@ func init() {
 // closing is how give --wait and result learn how a question closed (wait-and-result-shared). It asks
 // the window for the question's result, holding no lock: with wait, the door holds the call up to
 // that many seconds while the question is open; with untilClosed, it asks again, each time with the
-// longest wait, until the question closes. When the question has closed it prints not verified, unless
-// the give before it did (commands-2), then the log's word for the closing and the closing receipt's id, with "release blocked <reason>" when the answer passed and
-// its release did not, and the receipts on standard output; and after an accept or a change that
-// passed, it fetches the answer or the version, under the lock, and prints its text. It exits 0 only
+// longest wait, until the question closes. When the question has closed it prints not verified,
+// unless the give before it did (commands-2), then the log's word for the closing and the closing
+// receipt's id, with "release blocked <reason>" when the answer passed and its release did not, and
+// the receipts on standard output; and after an accept or a change that passed, it fetches the
+// answer or the version, under the lock, and prints its text. It exits 0 only
 // for an accept whose release passed. Open, it prints open and exits 4; a wait that is interrupted
 // prints the question's id and exits 4.
 func (s *session) closing(question string, wait int, untilClosed bool) int {
