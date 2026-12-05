@@ -69,3 +69,39 @@ func TestAStateFileOverItsCapIsTooLarge(t *testing.T) {
 		}
 	}
 }
+
+// TestALinkInPlaceOfAJournalOrStateFileIsFile points verify at a journal whose receipts.jsonl is a
+// symbolic link to a journal's receipts outside it, and gives as a key whose state directory's
+// envelopes.jsonl is a link to a file outside it with no final line feed: each is tool error file,
+// naming the file, prints nothing else, and leaves the file the link names as it was.
+func TestALinkInPlaceOfAJournalOrStateFileIsFile(t *testing.T) {
+	t.Parallel()
+	s := six(t)
+	journal := t.TempDir()
+	if err := os.Symlink(filepath.Join(s.journal(), "receipts.jsonl"), filepath.Join(journal, "receipts.jsonl")); err != nil {
+		t.Fatal(err)
+	}
+	if r := run(t, env(), "verify", "--mediator", s.refs["mediator"], "--receipts", journal); r.code != 3 || r.stdout != "" || r.stderr != "error file receipts.jsonl\n" {
+		t.Fatalf("verify through a link: %v", r)
+	}
+
+	a := newAccord(t, "p1", "p2")
+	dir := a.state("p2")
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "actor"), []byte(a.refs["p2"]+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	outside := writeFile(t, t.TempDir(), "outside", []byte("{}\n{\"cut\""))
+	if err := os.Symlink(outside, filepath.Join(dir, "envelopes.jsonl")); err != nil {
+		t.Fatal(err)
+	}
+	r := run(t, env(), a.as("p2", "give", "--to", a.refs["p1"], "--kind", "note", "--text", "a note")...)
+	if r.code != 3 || r.stdout != "" || r.stderr != "error file envelopes.jsonl\n" {
+		t.Fatalf("give through a link: %v", r)
+	}
+	if b, err := os.ReadFile(outside); err != nil || string(b) != "{}\n{\"cut\"" {
+		t.Fatalf("the file the link names holds %q, %v", b, err)
+	}
+}

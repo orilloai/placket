@@ -4,6 +4,11 @@
 // a regular file, so a FIFO or a device never holds a command, and each of its lines is read with a
 // cap. The file as a whole has none, since a journal grows for as long as its Accord runs. Private is
 // the rule a key file and an opening are both held to (keys-on-disk, setup-contract-13).
+//
+// Open, Read and ReadAll follow a symbolic link, as a key file named on the command line may be one.
+// OpenOwn, ReadOwn and ReadAllOwn are for a file of a directory placket keeps, a journal or a state
+// directory, whose own names never leave it: they never follow a link at the file's name, and
+// refuse it as not a regular file. The directory itself may be reached through a link.
 package lines
 
 import (
@@ -45,6 +50,21 @@ func Read(path string, max int) (File, error) {
 	if err != nil {
 		return File{}, err
 	}
+	return readLines(f, max)
+}
+
+// ReadOwn reads the file at path as Read does, but opened by OpenOwn: a symbolic link at path is
+// ErrNotRegular, never followed.
+func ReadOwn(path string, max int) (File, error) {
+	f, err := OpenOwn(path, os.O_RDONLY, 0)
+	if err != nil {
+		return File{}, err
+	}
+	return readLines(f, max)
+}
+
+// readLines reads f's lines as Read says, and closes it.
+func readLines(f *os.File, max int) (File, error) {
 	defer func() { _ = f.Close() }()
 	var out File
 	br := bufio.NewReader(f)
@@ -73,6 +93,21 @@ func ReadAll(path string, max int) (b []byte, ok bool, err error) {
 	if err != nil {
 		return nil, false, err
 	}
+	return readAll(f, max)
+}
+
+// ReadAllOwn reads the file at path as ReadAll does, but opened by OpenOwn: a symbolic link at path
+// is ErrNotRegular, never followed.
+func ReadAllOwn(path string, max int) (b []byte, ok bool, err error) {
+	f, err := OpenOwn(path, os.O_RDONLY, 0)
+	if err != nil {
+		return nil, false, err
+	}
+	return readAll(f, max)
+}
+
+// readAll reads f as ReadAll says, and closes it.
+func readAll(f *os.File, max int) (b []byte, ok bool, err error) {
 	defer func() { _ = f.Close() }()
 	b, err = io.ReadAll(io.LimitReader(f, int64(max)+1))
 	if err != nil {
@@ -114,6 +149,39 @@ func Open(path string) (*os.File, error) {
 		return nil, ErrNotRegular
 	}
 	return f, nil
+}
+
+// OpenOwn opens the file at path, a file of a directory placket keeps, with flag, and perm when flag
+// makes it, never following a symbolic link at path: the open itself refuses one, so no other file
+// takes the name between a check and the open. What was opened is then checked to be a regular
+// file. A link, dangling or not, or anything but a regular file, is ErrNotRegular, and a missing
+// path without os.O_CREATE matches fs.ErrNotExist. Where the open fails on a FIFO for want of a
+// reader or writer, the FIFO is never waited on.
+func OpenOwn(path string, flag int, perm fs.FileMode) (*os.File, error) {
+	// O_NONBLOCK: a FIFO at path is opened without waiting for its other end, or refused, and the
+	// check of the opened file below refuses it. A regular file ignores the flag.
+	f, err := openFile(path, flag|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, perm)
+	if err != nil {
+		if notRegularName(path) {
+			return nil, ErrNotRegular
+		}
+		return nil, err
+	}
+	fi, err := f.Stat()
+	if err != nil || !fi.Mode().IsRegular() {
+		_ = f.Close()
+		return nil, ErrNotRegular
+	}
+	return f, nil
+}
+
+// notRegularName reports whether path names something other than a regular file, without following
+// a link: what made an open fail as ErrNotRegular, rather than the system's error, which differs by
+// system (ELOOP or EMLINK for a link, ENXIO for a FIFO with no reader, EISDIR for a directory). It is
+// asked only after the open failed.
+func notRegularName(path string) bool {
+	fi, err := os.Lstat(path)
+	return err == nil && !fi.Mode().IsRegular()
 }
 
 // line reads one line of br: the line without its line feed, cut when it ended without one, long
