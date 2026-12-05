@@ -172,13 +172,13 @@ func one(receipt []byte, mediator string) (reading, *Close, Code) {
 // closeRows runs rows 8 and 9 of section 8 over the entries (close-4) and returns the first failure.
 // Row 9: no receipt follows a close. Row 8, over a whole list: a closed closing is followed only by
 // another, of the same at, or by a close; a close's at is that of the closed closings right before
-// it; its chains are exactly the last receipt of every chain before it, ordered by pair; and each of
-// its unfetched names a distinct receipt before it that queued a delivery to its to, one that
-// passed. Over a subset, row 8 reads only that each chain the subset holds ends at the seq and
-// receipt the close lists for it.
+// it; its chains are exactly the last receipt of every chain before it, ordered by pair; and its
+// unfetched is the deliveries still queued as a verifier can know them (unfetchedHolds). Over a
+// subset, row 8 reads only that each chain the subset holds ends at the seq and receipt the close
+// lists for it.
 func closeRows(entries []entry, subset bool) *Error {
 	last := map[[2]string]Final{}
-	queued := map[string]string{}
+	var queued []Unfetched
 	run, runAt, closed := false, "", false
 	fail := func(i int) *Error { return &Error{Code: CodeClose, Index: i} }
 	for i, e := range entries {
@@ -199,15 +199,8 @@ func closeRows(entries []entry, subset bool) *Error {
 				}
 				continue
 			}
-			if run && runAt != c.At || !sameFinals(c.Chains, finals(last)) {
+			if run && runAt != c.At || !sameFinals(c.Chains, finals(last)) || !unfetchedHolds(c.Unfetched, queued) {
 				return fail(i)
-			}
-			seen := map[string]bool{}
-			for _, u := range c.Unfetched {
-				if seen[u.Receipt] || queued[u.Receipt] != u.To {
-					return fail(i)
-				}
-				seen[u.Receipt] = true
 			}
 			continue
 		}
@@ -221,10 +214,48 @@ func closeRows(entries []entry, subset bool) *Error {
 		}
 		last[[2]string{p.From, p.To}] = Final{From: p.From, To: p.To, Seq: p.Seq, Receipt: e.s.ID}
 		if p.Verdict == pass {
-			queued[e.s.ID] = p.To
+			queued = append(queued, Unfetched{To: p.To, Receipt: e.s.ID})
 		}
 	}
 	return nil
+}
+
+// unfetchedHolds says whether a close's unfetched can be the deliveries still queued after the
+// receipts before it (close-4): each entry names a distinct receipt that passed to the entry's to;
+// the entries come in the order of those receipts, the order queued; and, since a member fetches in
+// the order queued (crossing-3), the entries for each member are the last deliveries queued to it.
+// A fetch writes no receipt, so how many of a member's deliveries were fetched is not read.
+func unfetchedHolds(unfetched, queued []Unfetched) bool {
+	at := make(map[string]int, len(queued))
+	for i, q := range queued {
+		at[q.Receipt] = i
+	}
+	// Strictly rising places in the queue: in the order queued, and no receipt twice.
+	named := make(map[int]bool, len(unfetched))
+	count := map[string]int{}
+	next := 0
+	for _, u := range unfetched {
+		i, ok := at[u.Receipt]
+		if !ok || i < next || queued[i].To != u.To {
+			return false
+		}
+		next = i + 1
+		named[i] = true
+		count[u.To]++
+	}
+	// From the end of the queue, each member's last deliveries are named, as many as the close lists
+	// for it.
+	for i := len(queued) - 1; i >= 0; i-- {
+		to := queued[i].To
+		if count[to] == 0 {
+			continue
+		}
+		if !named[i] {
+			return false
+		}
+		count[to]--
+	}
+	return true
 }
 
 // finals is the last receipt of each chain, ordered by pair: by from, then by to, in actor-reference
