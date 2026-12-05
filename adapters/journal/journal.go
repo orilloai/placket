@@ -715,8 +715,8 @@ func (j *Journal) AddAnswer(call []byte) error {
 // ReadAnswers reads the answer calls of the journal directory dir, one per whole line of
 // answers.jsonl, in file order, as verify and log read them. It takes no lock and writes nothing. A
 // directory with no answers.jsonl has none, and returns an empty list. A file that is not a regular
-// file, a symbolic link among them, or a line longer than maxLine, is CodeJournal naming the file; a last line with no line
-// feed is left out, with one line on stderr.
+// file, a symbolic link among them, or a line longer than maxLine, is CodeJournal naming the file;
+// a last line with no line feed is left out, with one line on stderr.
 func ReadAnswers(dir string, stderr io.Writer) ([][]byte, error) {
 	path := filepath.Join(dir, FileAnswers)
 	if _, err := os.Lstat(path); errors.Is(err, fs.ErrNotExist) {
@@ -745,8 +745,9 @@ func ReadAnswers(dir string, stderr io.Writer) ([][]byte, error) {
 // receipts.jsonl, in file order, as verify, reconcile and log read them. It takes no lock and
 // writes nothing. A directory with no receipts.jsonl is no journal: CodeJournal, naming the file,
 // since every window writes one when it founds, and so is one that is not a regular file or is a
-// symbolic link, where errors.Is also finds lines.ErrNotRegular. A line longer than maxLine is CodeJournal at that line.
-// A last line with no line feed is left out, with one line on stderr saying the file was cut there.
+// symbolic link, where errors.Is also finds lines.ErrNotRegular. A line longer than maxLine is
+// CodeJournal at that line. A last line with no line feed is left out, with one line on stderr
+// saying the file was cut there.
 func ReadReceipts(dir string, stderr io.Writer) ([][]byte, error) {
 	f, err := lines.ReadOwn(filepath.Join(dir, FileReceipts), maxLine)
 	if errors.Is(err, lines.ErrNotRegular) {
