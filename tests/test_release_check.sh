@@ -268,7 +268,11 @@ for t in 0.1.0 v0.1.0-rc.1 v0.1; do
 	(cd "$root" && PATH=$tmp/bin:$PATH sh "$check" --release "$t" "$dir") >"$out" 2>&1
 	if judge "a release tag $t, not vX.Y.Z, is a usage error" 2 \
 		"release-check: usage: release-check.sh --snapshot DIR | --release vX.Y.Z DIR"; then
-		if [ -e "$tmp/calls" ]; then
+		if [ "$(sed -n 1p "$out")" != "release-check: --snapshot is only for a snapshot built from this checkout; for a download, use --release" ]; then
+			echo "FAIL the usage for a release tag $t does not say --snapshot is only for a snapshot built here"
+			sed 's/^/    | /' "$out"
+			failed=1
+		elif [ -e "$tmp/calls" ]; then
 			echo "FAIL a release tag $t, not vX.Y.Z, calls cosign or gh"
 			sed 's/^/    | /' "$tmp/calls"
 			failed=1
