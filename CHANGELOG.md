@@ -10,6 +10,7 @@ This file covers the tool and its Go API. Changes to the protocol's frozen forma
 
 ### Changed
 
+- Verifying a whole list against its close (close-4) checks that the close's `unfetched` is in the order queued and that, for each member, it names the last deliveries queued to that member, with none queued after them left out. `placket verify` and the core's `receipts.Verify` refuse any other close with `close` at its index; a subset's verify still does not read `unfetched`.
 - The README links placket.tech's brief for an AI agent assessing placket for its person, near the top.
 
 ## [0.1.1] - 2026-11-24
