@@ -1966,9 +1966,10 @@ A command that is refused, or fails, has the members of its refusal beside what 
 | `view` | `view`, the member's own view; `hash`, its typed hash; `lines`, the lines it prints for a person |
 | `accept` | `acceptance`, the signed acceptance the window took; `founded`, whether the Accord is founded |
 | `window close` | Printed when it stops: `accord`; `close`, `{"receiptId","receipt"}`, the close receipt; and `closings`, the list of the outcomes of the closings it wrote, in order. With `--socket`, also the members `window` holds |
-| `give` | `outcome`; `question`, the ask's receipt id, when the outcome is an ask; with `--wait`, the members of `result` besides |
-| `result`, and `give --wait` | `question`; `closing`; `release`, an outcome, when the answer had a release; after an accepted or changed answer that passed, `fetched`, `true` when the answer or the version was found, `answer`, its delivery, when it was, and `deliveries`, the list of the other deliveries it fetched, empty when it fetched none. A question still open, and a wait that was interrupted, have the closing `{"word":"open"}` |
-| `answer`, `cancel` | `question`; `outcome`; `release`, when the answer had one |
+| `give` | `verified`, `false`, once it printed an outcome; `outcome`; `question`, the ask's receipt id, when the outcome is an ask; with `--wait`, the members of `result` besides |
+| `result`, and `give --wait` | `verified`, `false`, when the question closed; `question`; `closing`; `release`, an outcome, when the answer had a release; after an accepted or changed answer that passed, `fetched`, `true` when the answer or the version was found, `answer`, its delivery, when it was, and `deliveries`, the list of the other deliveries it fetched, empty when it fetched none. A question still open, and a wait that was interrupted, have the closing `{"word":"open"}` |
+| `answer` | `verified`, `false`, once it printed an outcome; `question`; `outcome`; `release`, when the answer had one |
+| `cancel` | `question`; `outcome`; `release`, when the answer had one |
 | `change` | As `answer`, and `comment` when a comment was given |
 | `decline` | `question`; `outcome`; `comment`, once the window took the decline |
 | `get` | `delivery`, when one was fetched; with `--out`, the delivery without its body, and `path`, the file the body was written to. With `--all`, in place of `delivery` and `path`, `deliveries`, the list of every delivery it fetched, in the order it fetched them, each as `get` without `--all` holds it; with `--out`, each without its body and with `path`, the file its body was written to, when it was written. `close`, `{"receiptId","receipt"}`, when the window handed out the Accord's close receipt (close-3) |
@@ -2017,7 +2018,7 @@ With `--json`, a command prints exactly one JSON object and a line feed on stand
 
 ### commands-2 Outcomes, questions and answers
 
-A give, an answer, a change, a decline, a cancel and a result say in their objects what they produced: each outcome with its product word, its reason and its receipt, the question's id under `question`, and a closing under its word. An ask's object holds the question's id under its own member, so a script never reads it out of the receipts. A comment's object says whether it crossed.
+A give, an answer, a change, a decline, a cancel and a result say in their objects what they produced: each outcome with its product word, its reason and its receipt, the question's id under `question`, and a closing under its word. An ask's object holds the question's id under its own member, so a script never reads it out of the receipts. A comment's object says whether it crossed. A give, an answer and a result print the verdicts of the receipts the window returned without verifying them, so each says so as `show` does (receipt-8): it prints `not verified` on standard error once, on the line before the first verdict it prints, and its object holds `verified`, `false`. A result whose question is still open, and a wait that was interrupted, print no verdict, and say neither.
 
 #### Scenario: an ask left open
 
@@ -2037,6 +2038,13 @@ A give, an answer, a change, a decline, a cancel and a result say in their objec
 - Given an open question
 - When its answerer declines it with a comment and `--json`
 - Then the object holds the outcome `block` with reason `declined`, and the comment `{"crossed":true,"outcome":...}` with the outcome `pass`
+
+#### Scenario: verdicts shown without verifying them
+
+- Given a give that passes, a give with `--wait` whose question is accepted, the answer that accepts it, and a `result` for a question still open
+- When each runs, without `--json` and with it
+- Then the give's, the wait's and the answer's standard error start with `not verified`, once, before the first verdict, and their objects hold `verified`, `false`
+- And the open `result` prints `open` alone on standard error, and its object holds no `verified`
 
 ### commands-3 What a command makes or fetches
 

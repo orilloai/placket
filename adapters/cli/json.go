@@ -39,6 +39,7 @@ const (
 	memberComment    = "comment"
 	memberCrossed    = "crossed"
 	memberClaim      = "claim"
+	memberVerified   = "verified"
 	memberNotClaimed = "notClaimed"
 	memberAccord     = "accord"
 	memberCard       = "card"

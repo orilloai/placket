@@ -337,8 +337,8 @@
     "scenarios": {"a give that passes": {"tests": ["adapters/cli:TestJSONAGiveThatPasses"]}, "a refused command": {"tests": ["adapters/cli:TestJSONARefusedCommand", "adapters/cli:TestJSONInEverySpellingOfTrue"]}, "a command's usage": {"tests": ["adapters/cli:TestHelpPrintsUsage", "adapters/cli:TestHelpOfPlacket"]}, "every result under every flag": {"tests": ["adapters/cli:TestJSONEveryResultUnderEveryFlag"]}}
   },
   "commands-2": {
-    "tests": ["adapters/cli:TestJSONADeclineAndItsComment", "adapters/cli:TestJSONAnAskLeftOpen", "adapters/cli:TestJSONWaitsThatEndWithAnAcceptAndAChange"],
-    "scenarios": {"an ask left open": {"tests": ["adapters/cli:TestJSONAnAskLeftOpen"]}, "waits that end with an accept and a change": {"tests": ["adapters/cli:TestJSONWaitsThatEndWithAnAcceptAndAChange"]}, "a decline and its comment": {"tests": ["adapters/cli:TestJSONADeclineAndItsComment"]}}
+    "tests": ["adapters/cli:TestJSONADeclineAndItsComment", "adapters/cli:TestJSONAnAskLeftOpen", "adapters/cli:TestJSONWaitsThatEndWithAnAcceptAndAChange", "adapters/cli:TestGiveSaysNotVerified", "adapters/cli:TestGiveWaitSaysNotVerifiedOnce", "adapters/cli:TestAnswerSaysNotVerified", "adapters/cli:TestResultSaysNotVerified"],
+    "scenarios": {"an ask left open": {"tests": ["adapters/cli:TestJSONAnAskLeftOpen"]}, "waits that end with an accept and a change": {"tests": ["adapters/cli:TestJSONWaitsThatEndWithAnAcceptAndAChange"]}, "a decline and its comment": {"tests": ["adapters/cli:TestJSONADeclineAndItsComment"]}, "verdicts shown without verifying them": {"tests": ["adapters/cli:TestGiveSaysNotVerified", "adapters/cli:TestGiveWaitSaysNotVerifiedOnce", "adapters/cli:TestAnswerSaysNotVerified", "adapters/cli:TestResultSaysNotVerified"]}}
   },
   "commands-3": {
     "tests": ["adapters/cli:TestJSONAFounding", "adapters/cli:TestJSONAWindowStops", "adapters/cli:TestJSONAnEmptyQueueAndADelivery", "adapters/cli:TestJSONEveryDeliveryAtOnce", "adapters/cli:TestJSONEveryDeliveryAtOnceIntoADirectory", "adapters/cli:TestBindForAPolicy", "adapters/cli:TestSealPrintsTheEntryAndWritesTheOpening", "adapters/cli:TestAcceptSignsTheKeptView"],

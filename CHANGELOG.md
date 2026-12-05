@@ -10,6 +10,7 @@ This file covers the tool and its Go API. Changes to the protocol's frozen forma
 
 ### Changed
 
+- `give`, `answer` and `result` print `not verified` on standard error, once, before the first verdict they print from the window's reply, as `show` does, and their `--json` objects hold `"verified":false`. They show the receipts the window returned without verifying them; `placket verify` checks the journal. Their verdicts, standard output and exit codes are unchanged.
 - The README links placket.tech's brief for an AI agent assessing placket for its person, near the top.
 - The merge pattern's custody checklist gains a step: no Actions secret or environment that a branch the agent can push reaches holds a credential with merge or write power. The check is now step 7.
 - `SECURITY.md` and the threat model (L37) say a judge config, its host included, is trusted like a credential destination, and not to run one another party handed you.

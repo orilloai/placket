@@ -114,8 +114,9 @@ func give(t *testing.T, a *accord, texts []string) []string {
 	t.Helper()
 	var ids []string
 	for _, s := range texts {
-		f := strings.Fields(must(t, a.as("p1", "give", "--to", a.refs["p2"], "--kind", "note", "--text", s)...).stderr)
-		if len(f) != 3 || f[0] != "pass" {
+		rest, labelled := strings.CutPrefix(must(t, a.as("p1", "give", "--to", a.refs["p2"], "--kind", "note", "--text", s)...).stderr, notVerified)
+		f := strings.Fields(rest)
+		if !labelled || len(f) != 3 || f[0] != "pass" {
 			t.Fatalf("give %s: %v", s, f)
 		}
 		ids = append(ids, f[2])

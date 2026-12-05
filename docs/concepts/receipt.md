@@ -27,7 +27,7 @@ claim: the mediator judged this part under the Accord's terms and queued it for 
 not claimed: what any party did with a part after it crossed; anything that did not go through this mediator; reworded or derived content; who was at a key.
 ```
 
-A receipt shown is not a receipt checked: `show` says `not verified`. `placket verify` checks a whole journal ([verify](../verify.md)). A receipt does not show that the mediator is honest, or that its clock is true ([what placket does not do](limits.md)).
+A receipt shown is not a receipt checked: `show` and `released` say `not verified`, and so do `give`, `answer` and `result` before the verdicts they print from the window's reply, with `"verified":false` in their `--json` objects. `placket verify` checks a whole journal ([verify](../verify.md)). A receipt does not show that the mediator is honest, or that its clock is true ([what placket does not do](limits.md)).
 
 ## Where receipts are kept
 

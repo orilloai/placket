@@ -142,6 +142,10 @@ type run struct {
 	// printed is set once the object is printed, by Run, or by a command that must know whether it
 	// was written, as get does.
 	printed bool
+	// unverified is set by a command that prints the verdicts of receipts the door returned without
+	// verifying them, give, result and answer, so that it says so (receipt-8, commands-2); labelled is
+	// set once it has.
+	unverified, labelled bool
 }
 
 type command func(r *run, args []string) int
@@ -459,6 +463,7 @@ func (r *run) config() (client.Config, error) { return client.ReadConfig(r.geten
 // passed, and the receipt on standard output, escaped on a terminal; and puts it under name.
 // ParseReply has read the reason and the id for their form.
 func (r *run) outcome(o *mediator.Outcome, release bool, name string) {
+	r.notVerifiedOnce()
 	w := word(o.Verdict)
 	if release && w == WordPass {
 		w = WordReleased
@@ -466,4 +471,16 @@ func (r *run) outcome(o *mediator.Outcome, release bool, name string) {
 	fmt.Fprintln(r.stderr, w+" "+o.Reason+" "+o.ReceiptID)
 	line(r.stdout, r.screenJSON(o.Receipt))
 	r.put(name, outcomeObject(o, w))
+}
+
+// notVerifiedOnce prints not verified on standard error, once, before the first verdict a command
+// that set unverified prints from the door's reply, and puts verified, false, in its object, as show
+// does (receipt-8, commands-2). Any other command prints nothing here.
+func (r *run) notVerifiedOnce() {
+	if !r.unverified || r.labelled {
+		return
+	}
+	r.labelled = true
+	fmt.Fprintln(r.stderr, LineNotVerified)
+	r.put(memberVerified, false)
 }
