@@ -4,6 +4,9 @@
 #   release-check.sh --snapshot DIR       a snapshot built from this checkout's HEAD
 #   release-check.sh --release vX.Y.Z DIR the release vX.Y.Z, as downloaded
 #
+# --snapshot is only for a snapshot you built from this checkout: it checks no signature and no
+# provenance, and runs DIR's binary. For anything downloaded, use --release.
+#
 # It prints one line per check and ends with "release-check: ok", or with
 # "release-check: refused: <file>: <reason>" and exit 1. With --release, it needs cosign and a
 # signed-in gh, and checks the signature and the provenance first: it opens no archive and runs no
@@ -36,6 +39,7 @@ identity=https://github.com/$workflow@refs/heads/main
 issuer=https://token.actions.githubusercontent.com
 
 usage() {
+	echo "release-check: --snapshot is only for a snapshot built from this checkout; for a download, use --release"
 	echo "release-check: usage: release-check.sh --snapshot DIR | --release vX.Y.Z DIR"
 	exit 2
 }

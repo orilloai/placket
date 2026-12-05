@@ -12,6 +12,10 @@ This file covers the tool and its Go API. Changes to the protocol's frozen forma
 
 - Verifying a whole list against its close (close-4) checks that the close's `unfetched` is in the order queued and that, for each member, it names the last deliveries queued to that member, with none queued after them left out. `placket verify` and the core's `receipts.Verify` refuse any other close with `close` at its index; a subset's verify still does not read `unfetched`.
 - The README links placket.tech's brief for an AI agent assessing placket for its person, near the top.
+- The merge pattern's custody checklist gains a step: no Actions secret or environment that a branch the agent can push reaches holds a credential with merge or write power. The check is now step 7.
+- `SECURITY.md` and the threat model (L37) say a judge config, its host included, is trusted like a credential destination, and not to run one another party handed you.
+- `scripts/release-check.sh` says, in its header and its usage, that `--snapshot` is only for a snapshot built from this checkout, and that a download takes `--release`.
+- The approve guide starts from `placket` on your `PATH` right after its introduction, as the merge and handoff guides do.
 
 ## [0.1.1] - 2026-11-24
 
