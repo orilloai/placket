@@ -3,7 +3,7 @@
 #
 # red-green-tests (pull requests, drafts included, and pushes to main): every test the change adds or
 #       changes fails at the merge base with main and passes at the head, and no test is removed or
-#       skipped unexplained (AGENTS.md, red-green-tests; docs/adr/0013-red-green-tests.md). It runs
+#       skipped unexplained (docs/adr/0004-how-a-change-is-checked.md). It runs
 #       tools/redgreen built from main's copy, never the branch's.
 # ci   (pull requests, drafts included, and pushes to main): `make ci` passes at the head. Required on main.
 name: loom
@@ -34,6 +34,8 @@ env:
 jobs:
   red-green-tests:
     runs-on: ubuntu-24.04
+    # The hard limit for a run (docs/rules/checks.md): a job that hangs fails instead of holding a runner.
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -77,9 +79,13 @@ jobs:
     # make ci runs its steps, its modules' tests and its shell tests side by side, so it needs four
     # processors: a standard runner has four in a public repository, and two in a private one.
     runs-on: ubuntu-24.04
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          # The whole history and its tags: with a shallow one, tests/test_patterns.sh cannot check
+          # that each tag patterns/README.md names is on HEAD's history, and skips it.
+          fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
@@ -98,3 +104,25 @@ jobs:
         with:
           path: ${{ env.GO_CACHE_PATHS }}
           key: go-${{ runner.os }}-${{ env.GO_VERSION }}-${{ github.sha }}
+  macos:
+    # darwin binaries ship, so the tests run where they run: every module's tests, with the race
+    # detector, on macOS. make ci's other steps are not platform-bound and run in the ci job.
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache: false
+      - name: Every module's tests pass on macOS
+        shell: bash
+        run: |
+          set -euo pipefail
+          # The modules make ci tests (Makefile, MODULES).
+          for m in $(find . -name go.mod -not -path './.git/*' -not -path '*/testdata/*' -exec dirname {} \; | sort); do
+            echo "== $m"
+            (cd "$m" && go test -race -count=1 ./...)
+          done
