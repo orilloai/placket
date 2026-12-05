@@ -2463,9 +2463,9 @@ A whole list that verifies and ends in its close is complete against that close;
 
 #### Scenario: deliveries a verifier cannot see fetched
 
-- Given a list with two deliveries to the applier, neither fetched, and its close listing both, only the later one, or neither
+- Given a list with two deliveries to the applier, and its close listing both, only the later one, or neither
 - When each is verified
-- Then each verifies
+- Then each verifies, as the close written after the applier fetched none, the first, or both
 
 #### Scenario: closings with reason closed at two times
 
