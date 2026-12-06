@@ -298,6 +298,34 @@ expect "a release whose go.mod requires another core in a block is refused" 1 \
 	"release: refused: go.mod requires core v0.1.0, not v0.2.0" \
 	--before "$before" --after "$after" --today 2026-12-01 --release-state none
 
+# go.mod read as Go reads it: a module path and version quoted, alone or in a block, are the same
+# requirement as bare ones; a path quoted with an escape in it is the path it spells.
+printf 'module "github.com/orilloai/placket"\n\ngo 1.27\n\nrequire "github.com/orilloai/placket/core" "v0.2.0"\n' >"$repo/go.mod"
+after=$(commit 'Release 0.2.0, the core quoted')
+expect "a release whose go.mod requires its core quoted is a release" 0 "release 0.2.0" \
+	--before "$before" --after "$after" --today 2026-12-01 --release-state none
+printf 'module github.com/orilloai/placket\n\ngo 1.27\n\nrequire (\n\t"github.com/orilloai/placket/\\x63ore" v0.2.0 // the core\n)\n' >"$repo/go.mod"
+after=$(commit 'Release 0.2.0, the core quoted in a block')
+expect "a release whose go.mod requires its core quoted in a block is a release" 0 "release 0.2.0" \
+	--before "$before" --after "$after" --today 2026-12-01 --release-state none
+printf 'module github.com/orilloai/placket\n\ngo 1.27\n\nrequire "github.com/orilloai/placket/core" "v0.1.0"\n' >"$repo/go.mod"
+after=$(commit 'Release 0.2.0, another core quoted')
+expect "a release whose go.mod requires another core quoted is refused" 1 \
+	"release: refused: go.mod requires core v0.1.0, not v0.2.0" \
+	--before "$before" --after "$after" --today 2026-12-01 --release-state none
+# Two requirements of the core: Go keeps both, and neither alone is the release's.
+printf 'module github.com/orilloai/placket\n\ngo 1.27\n\nrequire github.com/orilloai/placket/core v0.2.0\nrequire github.com/orilloai/placket/core v0.1.0\n' >"$repo/go.mod"
+after=$(commit 'Release 0.2.0, the core required twice')
+expect "a release whose go.mod requires its core twice is refused" 1 \
+	"release: refused: go.mod requires core v0.2.0 v0.1.0, not v0.2.0" \
+	--before "$before" --after "$after" --today 2026-12-01 --release-state none
+# A go.mod Go cannot parse is refused, not read as requiring no core.
+printf 'module github.com/orilloai/placket\n\nrequire `github.com/orilloai/placket/core` v0.2.0\n' >"$repo/go.mod"
+after=$(commit 'Release 0.2.0, a go.mod Go cannot parse')
+expect "a release whose go.mod Go cannot parse is refused" 1 \
+	"release: refused: cannot read go.mod with go mod edit" \
+	--before "$before" --after "$after" --today 2026-12-01 --release-state none
+
 # D6: the core the push holds. core/vX.Y.Z is tagged before the release pull request, so a change to
 # core/ that merges in between would leave the binary without it: such a push is refused, as a
 # release and as a resume, and so is one with no core tag of its version, or no core/.

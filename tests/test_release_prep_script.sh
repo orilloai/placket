@@ -3,10 +3,11 @@
 # core/vX.Y.Z at origin/main every release, and pushes a branch on which the root requires that core,
 # CHANGELOG.md's Unreleased entries are under X.Y.Z and the README's go get names it, then opens the
 # release pull request. It refuses, with nothing changed, a tree with changes, a version not above
-# the latest tags, a CHANGELOG.md with nothing under Unreleased, a README with no go get line, a
-# release branch already there, origin/main's checks not passed, a clone not checked out at
-# origin/main, and a major version Go cannot take of the core. A core tag left by an earlier run
-# for the same version is taken when its core/ is origin/main's, and refused otherwise.
+# the latest tags, a CHANGELOG.md with nothing under Unreleased or with a section of the version
+# already, a README with no go get line, a release branch already there, origin/main's checks not
+# passed, a clone not checked out at origin/main, and a major version Go cannot take of the core. A
+# core tag left by an earlier run for the same version is taken when its core/ is origin/main's, and
+# refused otherwise.
 #
 # Each case runs the script, as its own command, in a clone of a scratch repository whose origin is a
 # bare repository on disk, with Go reading the core from a module proxy in a directory and gh a
@@ -650,6 +651,13 @@ git -C "$origin" tag -d core/v0.11.0 >/dev/null
 git -C "$clone" tag -d core/v0.11.0 >/dev/null
 
 cp "$seed/CHANGELOG.md" "$tmp/changelog"
+# A version whose release pull request merged, its section in the changelog, and whose release
+# workflow stopped before it tagged v0.11.0: new entries under Unreleased since, and no tag of 0.11.0.
+printf '# Changelog\n\n## Unreleased\n\n### Fixed\n\n- Something since.\n\n## [0.11.0] - 2026-12-01\n\n### Changed\n\n- Something new.\n\n## [0.1.0] - 2026-11-24\n\n### Added\n\n- The first release.\n' >"$seed/CHANGELOG.md"
+seed_commit 'A section for 0.11.0, with no tag of it' >/dev/null
+sync
+refused "a version with a section in the changelog already is refused" 1 \
+	"release-prep: refused: CHANGELOG.md at origin/main already has a section for 0.11.0; release the next version" 0.11.0
 printf '# Changelog\n\n## Unreleased\n\n## [0.1.0] - 2026-11-24\n\n### Added\n\n- The first release.\n' >"$seed/CHANGELOG.md"
 seed_commit 'Nothing under Unreleased' >/dev/null
 sync
