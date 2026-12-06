@@ -25,9 +25,25 @@ if [ ! -s "$tmp/section.md" ]; then
 	echo "FAIL README.md has no section '## Use the core from Go'"
 	exit 1
 fi
-core=$(sed -n 's|^require github.com/orilloai/placket/core \(v[0-9][0-9]*\.[0-9][0-9]*\.[0-9][0-9]*\)$|\1|p' "$root/go.mod")
+# required_core <go.mod>: the version of the core the file requires, as Go reads it: a require line
+# alone or in a block, comments aside.
+required_core() {
+	(cd "$tmp" && GOWORK=off GOTOOLCHAIN=local go mod edit -json "$1") 2>"$tmp/out" |
+		jq -r '[.Require[]? | select(.Path == "github.com/orilloai/placket/core") | .Version] | if length == 1 then .[0] else "" end'
+}
+# Go reads the core's requirement in a require block, beside other modules and comments, as well as
+# on a require line of its own.
+printf 'module github.com/orilloai/placket\n\ngo 1.27\n\nrequire (\n\t// The core, at its tag.\n\tgithub.com/orilloai/placket/core v0.9.8 // the release'"'"'s\n\texample.com/other v1.0.0\n)\n' >"$tmp/block.mod"
+if [ "$(required_core "$tmp/block.mod")" = v0.9.8 ]; then
+	echo "ok   the core's requirement is read from a require block"
+else
+	fail "the core's requirement in a require block, want v0.9.8"
+fi
+rm -f "$tmp/out"
+core=$(required_core "$root/go.mod")
 if [ -z "$core" ]; then
-	echo "FAIL go.mod has no line 'require github.com/orilloai/placket/core vX.Y.Z'"
+	echo "FAIL go.mod does not require github.com/orilloai/placket/core once"
+	sed 's/^/    | /' "$tmp/out"
 	exit 1
 fi
 # The go get line is a line of its own, exactly, so a version that only begins with the one go.mod

@@ -4,7 +4,8 @@
 # CHANGELOG.md's Unreleased entries are under X.Y.Z and the README's go get names it, then opens the
 # release pull request. It refuses, with nothing changed, a tree with changes, a version not above
 # the latest tags, a CHANGELOG.md with nothing under Unreleased, a README with no go get line, a
-# release branch already there and origin/main's checks not passed. A core tag left by an earlier run
+# release branch already there, origin/main's checks not passed, a clone not checked out at
+# origin/main, and a major version Go cannot take of the core. A core tag left by an earlier run
 # for the same version is taken when its core/ is origin/main's, and refused otherwise.
 #
 # Each case runs the script, as its own command, in a clone of a scratch repository whose origin is a
@@ -300,6 +301,12 @@ released() {
 # pushed <version>: the line the script prints once origin holds the branch release-<version>.
 pushed() { echo "release-prep: pushed release-$1 at $(git -C "$origin" rev-parse -q --verify "refs/heads/release-$1"), a commit GitHub signed"; }
 
+# sync: the clone's main at origin's, as a fresh clone of main would be.
+sync() {
+	git -C "$clone" fetch -q origin
+	git -C "$clone" reset -q --hard origin/main
+}
+
 # back_to_main: the clone on main at origin's, and each release pull request abandoned, its branch
 # deleted on origin alone, as when it is closed on GitHub.
 back_to_main() {
@@ -331,7 +338,7 @@ back_to_main
 git -C "$clone" branch -q release-0.2.0 "$main"
 echo 'Notes.' >"$seed/NOTES.md"
 docs=$(seed_commit 'A change outside the core')
-git -C "$clone" fetch -q origin
+sync
 run 0.2.0 --date 2026-12-08
 expect "a second run for the same version, core/ unchanged, takes the core tag" 0 "release-prep: origin/main is $docs, and its checks ci and red-green-tests passed
 release-prep: core/v0.2.0 is already at $main, whose core/ is origin/main's, so this release takes it
@@ -347,6 +354,7 @@ git -C "$clone" branch -q -D release-0.2.0
 back_to_main
 printf 'package x\n\n// F is three.\nfunc F() int { return 3 }\n' >"$seed/core/x/x.go"
 three=$(seed_commit 'Another core change')
+sync
 refused "a second run for the same version, core/ changed, is refused" 1 \
 	"release-prep: refused: core/v0.2.0 is at $main, whose core/ differs from origin/main's; release the next version" 0.2.0
 publish v0.2.1 "$three"
@@ -454,10 +462,10 @@ $(pushed 0.6.0)
 release-prep: opened https://github.com/orilloai/placket/pull/7" &&
 	released "the run after an interrupt" 0.6.0 2026-12-10 "$three" "$three"
 
-# R8: a clone of one other branch alone, whose origin/main is an old commit that a fetch of its own
-# branches would not move: the script reads origin's main as it is now.
+# R8: a clone of one other branch alone, at origin's main, whose origin/main is an old commit that a
+# fetch of its own branches would not move: the script reads origin's main as it is now.
 back_to_main
-git -C "$origin" branch -q topic "$first"
+git -C "$origin" branch -q topic "$three"
 git clone -q --single-branch --branch topic "$origin" "$tmp/single"
 git -C "$tmp/single" update-ref refs/remotes/origin/main "$first"
 publish v0.7.0 "$three"
@@ -565,6 +573,26 @@ refused "a working tree with a file not committed is refused, whatever status.sh
 git -C "$clone" config --unset status.showUntrackedFiles
 rm "$clone/scratch.txt"
 
+# The clone checked out anywhere but origin's main: behind it, or on a branch of its own.
+git -C "$clone" checkout -q --detach "$first"
+refused "a clone checked out behind origin/main is refused" 1 \
+	"release-prep: refused: the clone is at $first, not origin/main's $three; run it in a fresh clone of main" 0.11.0
+git -C "$clone" checkout -q -b topic main
+echo 'Not reviewed.' >"$clone/NOTES.md"
+git -C "$clone" commit -q -am 'A change of the clone'"'"'s own'
+refused "a clone on a branch of its own is refused" 1 \
+	"release-prep: refused: the clone is at $(git -C "$clone" rev-parse HEAD), not origin/main's $three; run it in a fresh clone of main" 0.11.0
+git -C "$clone" checkout -q main
+git -C "$clone" branch -q -D topic
+
+# A major version Go cannot take of a core module path with no suffix such as /v2 tags nothing.
+refused "a major version 2 is refused" 1 \
+	"release-prep: refused: 2.0.0: Go takes only v0 and v1 of the core, whose module path has no major version suffix" 2.0.0
+refused "a major version 10 is refused" 1 \
+	"release-prep: refused: 10.0.0: Go takes only v0 and v1 of the core, whose module path has no major version suffix" 10.0.0
+same "a major version Go cannot take: no core tag of it here or on origin" '' \
+	"$(git -C "$clone" tag -l 'core/v2*' 'core/v10*'; git -C "$origin" tag -l 'core/v2*' 'core/v10*')"
+
 cp "$clone/.git/index" "$tmp/index"
 echo 'not an index' >"$clone/.git/index"
 run 0.11.0
@@ -624,11 +652,13 @@ git -C "$clone" tag -d core/v0.11.0 >/dev/null
 cp "$seed/CHANGELOG.md" "$tmp/changelog"
 printf '# Changelog\n\n## Unreleased\n\n## [0.1.0] - 2026-11-24\n\n### Added\n\n- The first release.\n' >"$seed/CHANGELOG.md"
 seed_commit 'Nothing under Unreleased' >/dev/null
+sync
 refused "a changelog with nothing under Unreleased is refused" 1 \
 	"release-prep: refused: CHANGELOG.md at origin/main has no entries under ## Unreleased" 0.11.0
 cp "$tmp/changelog" "$seed/CHANGELOG.md"
 printf '# placket\n' >"$seed/README.md"
 seed_commit 'No go get line' >/dev/null
+sync
 refused "a README with no go get line for the core is refused" 1 \
 	"release-prep: refused: README.md at origin/main has no line go get $core@vX.Y.Z" 0.11.0
 
