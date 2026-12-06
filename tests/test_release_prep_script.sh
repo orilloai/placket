@@ -9,8 +9,9 @@
 #
 # Each case runs the script, as its own command, in a clone of a scratch repository whose origin is a
 # bare repository on disk, with Go reading the core from a module proxy in a directory and gh a
-# stand-in that prints the workflow runs and jobs it is given and records the pull request it is
-# asked to open. Nothing reaches the network.
+# stand-in that prints the workflow runs and jobs it is given, makes the blobs, trees, commits and
+# branches it is asked for in origin as GitHub's API does, the commits signed unless GH_UNSIGNED is
+# set, and records the pull request it is asked to open. Nothing reaches the network.
 set -u
 
 root=$(cd "$(dirname "$0")/.." && pwd)
@@ -32,18 +33,20 @@ printf '[user]\n\tname = placket\n\temail = placket@example.invalid\n[commit]\n\
 GIT_CONFIG_GLOBAL=$tmp/gitconfig GIT_CONFIG_NOSYSTEM=1
 GOPROXY=file://$proxy GOSUMDB=off GOPRIVATE='' GONOPROXY='' GONOSUMDB='' GOMODCACHE=$tmp/modcache
 GOFLAGS=-modcacherw GOTOOLCHAIN=local GOWORK=off
-GH_LOG=$tmp/gh.log GH_RUNS=$tmp/runs.json GH_JOBS=$tmp/jobs.json GH_BODY=$tmp/body.md
+GH_LOG=$tmp/gh.log GH_RUNS=$tmp/runs.json GH_JOBS=$tmp/jobs.json GH_BODY=$tmp/body.md GH_ORIGIN=$origin
 REAL_GO=$(command -v go)
 PATH=$tmp/bin:$PATH
 export GIT_CONFIG_GLOBAL GIT_CONFIG_NOSYSTEM GOPROXY GOSUMDB GOPRIVATE GONOPROXY GONOSUMDB GOMODCACHE \
-	GOFLAGS GOTOOLCHAIN GOWORK GH_LOG GH_RUNS GH_JOBS GH_BODY REAL_GO PATH
+	GOFLAGS GOTOOLCHAIN GOWORK GH_LOG GH_RUNS GH_JOBS GH_BODY GH_ORIGIN REAL_GO PATH
 
 mkdir "$tmp/bin"
 cat >"$tmp/bin/gh" <<'EOF'
 #!/bin/sh
-# The stand-in for gh: api prints the workflow runs or a run's jobs, pr create writes its body to
-# GH_BODY and prints a pull request's URL; each call's arguments but the body are recorded, one to a
-# line, then "--".
+# The stand-in for gh: api prints the workflow runs or a run's jobs, or makes in GH_ORIGIN the blob,
+# tree, commit or branch its input asks for, as GitHub's git database API does, a commit's author
+# the App's and the commit verified unless GH_UNSIGNED is set; pr create writes its body to GH_BODY
+# and prints a pull request's URL. Each call's arguments but the body are recorded, one to a line,
+# then "--".
 prev=''
 for a; do
 	if [ "$prev" = --body ]; then
@@ -56,9 +59,46 @@ done
 echo -- >>"$GH_LOG"
 case $1 in
 api)
+	g="git -C $GH_ORIGIN"
 	case $2 in
 	*/runs/*/jobs*) [ -f "$GH_JOBS" ] && cat "$GH_JOBS" ;;
 	*/runs*) [ -f "$GH_RUNS" ] && cat "$GH_RUNS" ;;
+	*/git/blobs)
+		s=$(jq -j '.content | @base64d' | $g hash-object -w --stdin) || exit 1
+		jq -n --arg s "$s" '{sha: $s}'
+		;;
+	*/git/trees)
+		in=$(cat)
+		GIT_INDEX_FILE=$GH_ORIGIN/stand-in-index
+		export GIT_INDEX_FILE
+		$g read-tree "$(printf '%s' "$in" | jq -r .base_tree)" || exit 1
+		printf '%s' "$in" | jq -r '.tree[] | [.mode, .sha // "-", .path] | join(",")' | while IFS=, read -r m s p; do
+			if [ "$s" = - ]; then $g update-index --force-remove "$p"; else $g update-index --add --cacheinfo "$m,$s,$p"; fi
+		done
+		t=$($g write-tree) || exit 1
+		rm -f "$GIT_INDEX_FILE"
+		jq -n --arg s "$t" '{sha: $s}'
+		;;
+	*/git/commits)
+		in=$(cat)
+		c=$(printf '%s' "$in" | jq -j .message | GIT_AUTHOR_NAME='placket-app[bot]' GIT_AUTHOR_EMAIL=app@example.invalid \
+			$g commit-tree "$(printf '%s' "$in" | jq -r .tree)" -p "$(printf '%s' "$in" | jq -r '.parents[0]')") || exit 1
+		if [ -n "${GH_UNSIGNED:-}" ]; then
+			jq -n --arg s "$c" '{sha: $s, verification: {verified: false, reason: "unsigned"}}'
+		else
+			jq -n --arg s "$c" '{sha: $s, verification: {verified: true, reason: "valid"}}'
+		fi
+		;;
+	*/git/refs)
+		in=$(cat)
+		r=$(printf '%s' "$in" | jq -r .ref)
+		if $g rev-parse -q --verify "$r" >/dev/null; then
+			echo 'gh: Reference already exists (HTTP 422)' >&2
+			exit 1
+		fi
+		$g update-ref "$r" "$(printf '%s' "$in" | jq -r .sha)" || exit 1
+		jq -n --arg r "$r" '{ref: $r}'
+		;;
 	*) exit 1 ;;
 	esac
 	;;
@@ -227,10 +267,15 @@ released() {
 ## [$v] - $d/")" "$(git -C "$origin" show "$head:CHANGELOG.md")"
 	same "$name: the README's go get names core@v$v" "$(printf '# placket\n\n```sh\ngo get %s@v%s\n```' "$core" "$v")" \
 		"$(git -C "$origin" show "$head:README.md")"
-	same "$name: the checks are read from the loom workflow's run, and the pull request is opened from release-$v to main" \
+	same "$name: the release commit is the one GitHub's API made, its author the App's" 'placket-app[bot]' \
+		"$(git -C "$origin" log -1 --format=%an "$head")"
+	same "$name: the checks are read from the loom workflow's run, the commit is made through GitHub's API, and the pull request is opened from release-$v to main" \
 		"$(printf '%s\n' api "repos/orilloai/placket/actions/workflows/loom.yml/runs?head_sha=$base&event=push&branch=main&per_page=100" -- \
-			api "repos/orilloai/placket/actions/runs/10/jobs?per_page=100" -- \
-			pr create --repo orilloai/placket --base main --head "release-$v" --title "Release placket $v, built against core v$v" \
+			api "repos/orilloai/placket/actions/runs/10/jobs?per_page=100" --
+			for e in blobs blobs blobs blobs trees commits refs; do
+				printf '%s\n' api "repos/orilloai/placket/git/$e" -X POST -H 'Accept: application/vnd.github+json' --input - --
+			done
+			printf '%s\n' pr create --repo orilloai/placket --base main --head "release-$v" --title "Release placket $v, built against core v$v" \
 			--body BODY --)" "$(cat "$GH_LOG")"
 	same "$name: the pull request's body has the template's parts, in order" "$(printf '%s\n' '**Why**' '**Important points**' \
 		'**Risk**' '**How it was checked**' '**Reading map**' '- [ ] I answer for every line of this change and can explain it.' \
@@ -241,6 +286,9 @@ released() {
 	same "$name: the clone's checkout is not touched, and no worktree is left" main \
 		"$(git -C "$clone" symbolic-ref --short HEAD; git -C "$clone" status --porcelain; git -C "$clone" worktree list --porcelain | grep '^worktree ' | sed 1d)"
 }
+
+# pushed <version>: the line the script prints once origin holds the branch release-<version>.
+pushed() { echo "release-prep: pushed release-$1 at $(git -C "$origin" rev-parse -q --verify "refs/heads/release-$1"), a commit GitHub signed"; }
 
 # back_to_main: the clone on main at origin's, with no release branch here or on origin.
 back_to_main() {
@@ -263,7 +311,7 @@ run 0.2.0 --date 2026-12-07
 expect "a release tags the core and opens its pull request" 0 "release-prep: origin/main is $main, and its checks ci and red-green-tests passed
 release-prep: tagged core/v0.2.0 at $main and pushed it
 release-prep: release-0.2.0: the root requires core v0.2.0, CHANGELOG.md's Unreleased entries are under 0.2.0, dated 2026-12-07, and the README's go get names core@v0.2.0
-release-prep: pushed release-0.2.0
+$(pushed 0.2.0)
 release-prep: opened https://github.com/orilloai/placket/pull/7" &&
 	released "the first release" 0.2.0 2026-12-07 "$main" "$main"
 same "the clone keeps the branch release-0.2.0, at origin's" "$(git -C "$origin" rev-parse release-0.2.0)" \
@@ -279,7 +327,7 @@ run 0.2.0 --date 2026-12-08
 expect "a second run for the same version, core/ unchanged, takes the core tag" 0 "release-prep: origin/main is $docs, and its checks ci and red-green-tests passed
 release-prep: core/v0.2.0 is already at $main, whose core/ is origin/main's, so this release takes it
 release-prep: release-0.2.0: the root requires core v0.2.0, CHANGELOG.md's Unreleased entries are under 0.2.0, dated 2026-12-08, and the README's go get names core@v0.2.0
-release-prep: pushed release-0.2.0
+$(pushed 0.2.0)
 release-prep: opened https://github.com/orilloai/placket/pull/7" &&
 	released "the second run" 0.2.0 2026-12-08 "$main" "$docs"
 
@@ -295,7 +343,7 @@ run 0.2.1 --date 2026-12-08
 expect "the next version goes on" 0 "release-prep: origin/main is $three, and its checks ci and red-green-tests passed
 release-prep: tagged core/v0.2.1 at $three and pushed it
 release-prep: release-0.2.1: the root requires core v0.2.1, CHANGELOG.md's Unreleased entries are under 0.2.1, dated 2026-12-08, and the README's go get names core@v0.2.1
-release-prep: pushed release-0.2.1
+$(pushed 0.2.1)
 release-prep: opened https://github.com/orilloai/placket/pull/7" &&
 	released "the next version" 0.2.1 2026-12-08 "$three" "$three"
 
@@ -324,7 +372,7 @@ run 0.3.0 --date 2026-12-09
 expect "a run after a failed step takes the core tag" 0 "release-prep: origin/main is $three, and its checks ci and red-green-tests passed
 release-prep: core/v0.3.0 is already at $three, whose core/ is origin/main's, so this release takes it
 release-prep: release-0.3.0: the root requires core v0.3.0, CHANGELOG.md's Unreleased entries are under 0.3.0, dated 2026-12-09, and the README's go get names core@v0.3.0
-release-prep: pushed release-0.3.0
+$(pushed 0.3.0)
 release-prep: opened https://github.com/orilloai/placket/pull/7" &&
 	released "the run after a failed step" 0.3.0 2026-12-09 "$three" "$three"
 
@@ -339,7 +387,7 @@ unset GH_PR_FAIL
 expect "a pull request gh cannot open is left to open by hand" 1 "release-prep: origin/main is $three, and its checks ci and red-green-tests passed
 release-prep: tagged core/v0.4.0 at $three and pushed it
 release-prep: release-0.4.0: the root requires core v0.4.0, CHANGELOG.md's Unreleased entries are under 0.4.0, dated 2026-12-09, and the README's go get names core@v0.4.0
-release-prep: pushed release-0.4.0
+$(pushed 0.4.0)
     | could not create the pull request
 release-prep: failed: gh pr create: core/v0.4.0 and the branch release-0.4.0 are pushed; open the pull request by hand"
 same "a pull request gh cannot open: the clone is on main, clean, and the branch is kept" \
@@ -347,6 +395,31 @@ same "a pull request gh cannot open: the clone is on main, clean, and the branch
 	"$(git -C "$clone" symbolic-ref --short HEAD; git -C "$clone" status --porcelain
 		git -C "$clone" for-each-ref --format='%(refname)' 'refs/heads/release-*'
 		git -C "$origin" for-each-ref --format='%(refname)' 'refs/heads/release-*')"
+
+# R6: GitHub does not sign the commit it makes, as when gh is signed in as a person: no branch is
+# created on origin, the release branch is deleted, and a run once gh is an App's takes the core tag.
+back_to_main
+publish v0.5.0 "$three"
+GH_UNSIGNED=1
+export GH_UNSIGNED
+run 0.5.0 --date 2026-12-10
+unset GH_UNSIGNED
+same "a commit GitHub did not sign creates no branch" "1 release-prep: origin/main is $three, and its checks ci and red-green-tests passed
+release-prep: tagged core/v0.5.0 at $three and pushed it
+release-prep: release-0.5.0: the root requires core v0.5.0, CHANGELOG.md's Unreleased entries are under 0.5.0, dated 2026-12-10, and the README's go get names core@v0.5.0
+    | GitHub did not sign the commit SHA (reason: unsigned); gh must be signed in as a GitHub App
+release-prep: failed: gh api: core/v0.5.0 is pushed; run release-prep.sh 0.5.0 again once gh api can pass" \
+	"$rc $(sed 's/commit [0-9a-f]\{40\} /commit SHA /' "$out")"
+same "a commit GitHub did not sign: the clone is on main, with no release branch here or on origin" main \
+	"$(git -C "$clone" symbolic-ref --short HEAD; git -C "$clone" status --porcelain; git -C "$clone" for-each-ref 'refs/heads/release-*'
+		git -C "$origin" for-each-ref 'refs/heads/release-*'; git -C "$clone" worktree list --porcelain | grep '^worktree ' | sed 1d)"
+run 0.5.0 --date 2026-12-10
+expect "a run once GitHub signs takes the core tag" 0 "release-prep: origin/main is $three, and its checks ci and red-green-tests passed
+release-prep: core/v0.5.0 is already at $three, whose core/ is origin/main's, so this release takes it
+release-prep: release-0.5.0: the root requires core v0.5.0, CHANGELOG.md's Unreleased entries are under 0.5.0, dated 2026-12-10, and the README's go get names core@v0.5.0
+$(pushed 0.5.0)
+release-prep: opened https://github.com/orilloai/placket/pull/7" &&
+	released "the run once GitHub signs" 0.5.0 2026-12-10 "$three" "$three"
 
 # The refusals: each prints its one line and changes nothing. Versions compare by number.
 back_to_main

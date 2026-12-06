@@ -1,7 +1,8 @@
 #!/bin/sh
 # release-prep.sh: prepares a release of placket at version X.Y.Z (docs/release.md, "Cutting a
-# release"). The maintainer runs it, in their own clone of placket whose remote origin is GitHub's,
-# with git set up to sign as themselves, gh signed in, go and jq:
+# release"). Loom runs it when the maintainer asks for a release, in a clone of placket whose remote
+# origin is GitHub's, with gh signed in as its GitHub App, go and jq. The maintainer approves and
+# merges the pull request it opens; GitHub lets no one approve a pull request they opened:
 #
 #   release-prep.sh X.Y.Z [--date YYYY-MM-DD]
 #
@@ -20,8 +21,10 @@
 # 3. In a worktree of its own, on a new branch release-X.Y.Z from origin/main, it requires the core
 #    at vX.Y.Z in the root module (go get, then go mod tidy), moves CHANGELOG.md's Unreleased entries
 #    under "## [X.Y.Z] - DATE", DATE from --date or else today, and sets the README's go get line to
-#    core@vX.Y.Z. It commits that as the user's own git does, so with their signature, and pushes the
-#    branch. The clone's own checkout is never touched.
+#    core@vX.Y.Z, and commits that. It makes the same commit on GitHub through gh api, with no author
+#    and no signature, so GitHub signs it as the App; it checks the tree GitHub made is the commit's,
+#    and creates the branch on origin only once GitHub reports the commit verified. The clone's own
+#    checkout is never touched.
 # 4. It opens the release pull request with gh, its body in the shape of the pull request template.
 #
 # It prints one line per step, "release-prep: <what it did>", the last one the pull request's URL. A
@@ -219,10 +222,49 @@ awk -v h="## [$v] - $date" '{ print } $0 == "## Unreleased" && !done { print "";
 sed "s|go get $core@v[0-9][0-9]*\.[0-9][0-9]*\.[0-9][0-9]*|go get $core@v$v|" README.md >"$tmp/readme" &&
 	cat "$tmp/readme" >README.md || fail "README.md"
 title="Release placket $v, built against core v$v"
-{ git add CHANGELOG.md README.md go.mod go.sum && git commit -q -m "$title"; } >"$log" 2>&1 || fail "git commit"
+{ git add CHANGELOG.md README.md go.mod go.sum && git commit -q --no-gpg-sign -m "$title"; } >"$log" 2>&1 || fail "git commit"
 say "$branch: the root requires core v$v, CHANGELOG.md's Unreleased entries are under $v, dated $date, and the README's go get names core@v$v"
-git push -q -u origin "$branch" >"$log" 2>&1 || fail "git push"
-say "pushed $branch"
+
+# The commit is made again on GitHub, through its API, with no author and no signature, so GitHub
+# signs it as the App gh is signed in as: each changed file's blob, then the tree on origin/main's,
+# which must be the local commit's, then the commit, which GitHub must report verified, and only
+# then the branch. Nothing is pushed with git.
+api() { gh api "$1" -X POST -H 'Accept: application/vnd.github+json' --input - 2>"$log"; }
+: >"$tmp/entries"
+git diff-tree -r --no-renames --no-commit-id --raw "$sha" HEAD >"$tmp/diff" 2>"$log" || fail "git diff-tree"
+while read -r old mode _ blob status path; do
+	if [ "$status" = D ]; then
+		jq -cn --arg p "$path" --arg m "${old#:}" '{path: $p, mode: $m, type: "blob", sha: null}' >>"$tmp/entries"
+		continue
+	fi
+	got=$(git cat-file blob "$blob" | base64 | tr -d '\n' | jq -Rs '{content: ., encoding: "base64"}' |
+		api "repos/$repo/git/blobs" | jq -r '.sha // ""') || fail "gh api"
+	[ "$got" = "$blob" ] || { echo "GitHub made the blob of $path ${got:-nothing}, not $blob" >>"$log"; fail "gh api"; }
+	jq -cn --arg p "$path" --arg m "$mode" --arg s "$blob" '{path: $p, mode: $m, type: "blob", sha: $s}' >>"$tmp/entries"
+done <"$tmp/diff"
+want=$(git rev-parse "HEAD^{tree}")
+tree=$(jq -s --arg b "$(git rev-parse "$sha^{tree}")" '{base_tree: $b, tree: .}' "$tmp/entries" |
+	api "repos/$repo/git/trees" | jq -r '.sha // ""') || fail "gh api"
+[ "$tree" = "$want" ] || { echo "GitHub made the tree ${tree:-nothing}, not the release commit's $want" >>"$log"; fail "gh api"; }
+made=$(jq -n --arg m "$title" --arg t "$tree" --arg p "$sha" '{message: ($m + "\n"), tree: $t, parents: [$p]}' |
+	api "repos/$repo/git/commits" |
+	jq -r '[.sha // "-", (.verification.verified // false | tostring), .verification.reason // "none"] | join(" ")') || fail "gh api"
+new=${made%% *} reason=${made##* }
+case $new in '' | -) echo "GitHub made no commit" >>"$log"; fail "gh api" ;; esac
+case $made in
+"$new true "*) ;;
+*)
+	echo "GitHub did not sign the commit $new (reason: $reason); gh must be signed in as a GitHub App" >>"$log"
+	fail "gh api"
+	;;
+esac
+jq -n --arg r "refs/heads/$branch" --arg s "$new" '{ref: $r, sha: $s}' | api "repos/$repo/git/refs" >/dev/null || fail "gh api"
+git fetch -q origin "+refs/heads/$branch:refs/remotes/origin/$branch" >"$log" 2>&1 || fail "git fetch"
+[ "$(git rev-parse "refs/remotes/origin/$branch")" = "$new" ] ||
+	{ echo "origin's $branch is not at $new" >"$log"; fail "git fetch"; }
+{ git reset -q --keep "refs/remotes/origin/$branch" && git branch -q --set-upstream-to="origin/$branch"; } >"$log" 2>&1 ||
+	fail "git reset"
+say "pushed $branch at $new, a commit GitHub signed"
 cd "$top" || fail "git worktree remove"
 git worktree remove --force "$wt" >"$log" 2>&1 || fail "git worktree remove"
 
@@ -237,7 +279,7 @@ The core and the binary are released at one version. The core is tagged $tag at 
 
 - CHANGELOG.md's Unreleased entries move under $v, dated $date. That section is the release's notes, and release-detect refuses a merge more than a day from that date.
 - The root's go.mod requires the core at v$v, and the README's go get line names it. Nothing under core/ changes.
-- If a frozen format changed since the last release, mark it released in $v in spec/frozen-formats.md on this branch before merging.
+- If a frozen format changed since the last release, loom marks it released in $v in spec/frozen-formats.md on this branch before approval.
 
 **Risk**
 
@@ -245,7 +287,7 @@ Medium: merging it publishes v$v, and no v* tag can be moved or deleted. The cha
 
 **How it was checked**
 
-scripts/release-prep.sh built it from origin/main at $sha, once that commit's ci and red-green-tests had passed. This pull request's own checks run on it as on any other.
+scripts/release-prep.sh built it from origin/main at $sha, once that commit's ci and red-green-tests had passed, and made its commit through GitHub's API, which signed it. This pull request's own checks run on it as on any other.
 
 **Reading map**
 

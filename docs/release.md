@@ -136,26 +136,26 @@ done
 
 ### Cutting a release
 
-The core and the binary are released at one version: each release tags the core `core/vX.Y.Z` and the root `vX.Y.Z`, and the binary is built against that core. One command prepares a release, and one merge makes it. In a clone of your own, on any branch with no changes, with git set up to sign your commits, `gh` signed in, Go and `jq`:
+The core and the binary are released at one version: each release tags the core `core/vX.Y.Z` and the root `vX.Y.Z`, and the binary is built against that core. One command prepares a release, and one merge makes it. The maintainer asks for a release, and loom, the automation that opens the project's pull requests, runs the command in a clone on any branch with no changes, with `gh` signed in as its GitHub App, Go and `jq`:
 
 ```sh
 make release-prep VERSION=X.Y.Z
 ```
 
-`DATE=YYYY-MM-DD` dates the release section another day than today. It runs `scripts/release-prep.sh X.Y.Z`, which, in order:
+`DATE=YYYY-MM-DD` dates the release section another day than today. Loom runs it, not the maintainer, because `main` needs a code owner's approval given after the last push, and GitHub lets no one approve a pull request they opened: the maintainer, the only code owner, approves and merges the release pull request loom opens. Only loom and an admin may create a `core/v*` tag. It runs `scripts/release-prep.sh X.Y.Z`, which, in order:
 
 1. Fetches `origin`, and refuses, changing nothing, unless the working tree is clean; `X.Y.Z` is above the latest `vX.Y.Z` tag and the latest `core/vX.Y.Z` tag; `CHANGELOG.md` at `origin/main` has entries under `Unreleased`, and the README a line `go get github.com/orilloai/placket/core@vX.Y.Z`; no branch `release-X.Y.Z` is in the clone or on `origin`; and the jobs `ci` and `red-green-tests` of the `loom` workflow's run on the push of `origin/main` passed, as `gh` reads them. A `core/vX.Y.Z` tag in the clone that is not on `origin` as it is in the clone is refused too.
 2. Tags `origin/main` `core/vX.Y.Z`, annotated `placket core vX.Y.Z`, and pushes the tag. It does this every release, whether or not `core/` changed since the last core tag, so no one has to check. The tag can point at `origin/main` because the release pull request does not touch `core/`; it must exist before that pull request, since Go downloads only a tagged module version.
-3. In a worktree of its own, on a new branch, `release-X.Y.Z` from `origin/main`, runs `go get github.com/orilloai/placket/core@vX.Y.Z` and `go mod tidy` at the root, moves `CHANGELOG.md`'s `Unreleased` entries under `## [X.Y.Z] - YYYY-MM-DD`, and sets the README's `go get` line to `core@vX.Y.Z`. It commits that as your git does, so with your signature, which `main` requires, and pushes the branch. The clone's own checkout and its files are never touched.
+3. In a worktree of its own, on a new branch, `release-X.Y.Z` from `origin/main`, runs `go get github.com/orilloai/placket/core@vX.Y.Z` and `go mod tidy` at the root, moves `CHANGELOG.md`'s `Unreleased` entries under `## [X.Y.Z] - YYYY-MM-DD`, and sets the README's `go get` line to `core@vX.Y.Z`, and commits that. It makes the same commit on GitHub through `gh api`, with no author and no signature, so GitHub signs it as the App, which `main` requires. It checks that the tree GitHub made is the commit's, and creates the branch on `origin` only once GitHub reports the commit verified; nothing is pushed with git. The clone's own checkout and its files are never touched.
 4. Opens the release pull request with `gh`, its body in the shape of the pull request template, and prints its URL.
 
 The release pull request does three things only:
 
 - it moves `CHANGELOG.md`'s `Unreleased` section under the new version, `## [X.Y.Z] - YYYY-MM-DD`, dated the day it merges;
 - it bumps the root's `go.mod` to the core tag of the same version, `core/vX.Y.Z`, and the README's `go get` line with it;
-- it marks the formats in `spec/frozen-formats.md` released at that version. The script does not: when a format changed since the last release, add that to the branch before merging.
+- it marks the formats in `spec/frozen-formats.md` released at that version. The script does not: when a format changed since the last release, loom adds that to the branch before the maintainer approves, since a push by the maintainer would need another code owner's approval.
 
-A step that fails after the core tag is pushed prints the tool's output and what is left: the script removes its worktree, and deletes `release-X.Y.Z` unless it is already on `origin`. Run it again for the same version once the step can pass. When `release-X.Y.Z` was pushed but `gh` could not open the pull request, open it by hand.
+A step that fails after the core tag is pushed prints the tool's output and what is left: the script removes its worktree, and deletes `release-X.Y.Z` unless it is already on `origin`. Run it again for the same version once the step can pass: a commit GitHub did not sign, as when `gh` is signed in as a person, creates no branch, and the run after it takes the core tag. When `release-X.Y.Z` was pushed but `gh` could not open the pull request, loom opens it by hand, for the reason above.
 
 If a release pull request is abandoned after `core/vX.Y.Z` is pushed, the core tag stays, since no `core/v*` tag can be moved or deleted. Close the pull request and delete its branch: a run for the same version then takes `core/vX.Y.Z` as it is when its commit's `core/` is `origin/main`'s, and refuses when `core/` differs, and the release takes the next version.
 
