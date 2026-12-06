@@ -26,8 +26,7 @@
 # Each Go test a chosen fault names, or every Go test a row names when all are planted, must pass when
 # run alone, as the coverage tests run theirs. Then each chosen fault is planted in a copy of the
 # repository without .git, a copy of its own, CI_JOBS of them side by side, and its Go test, run alone
-# there, must fail by its own verdict, not by a build that fails. On a host that is not Linux, a Go
-# test whose file is built for Linux only is said to run elsewhere, and is not judged there.
+# there, must fail by its own verdict, not by a build that fails.
 # PLACKET_PROPERTY_CHECKS_LIST=1 prints the faults chosen, one a line, and runs no Go test.
 set -u
 
@@ -95,7 +94,7 @@ P11	core/signing/key.go	if !belowP(y) {	if false && !belowP(y) {	core/signing:Te
 P11	core/signing/signing.go	return objectType(t) || strings.HasPrefix(t, placketURIs)	return false	core/signing:TestPayloadSignaturesRefuseEveryPlacketURI
 P12	core/receipts/receipts.go	NotVerified,	"shown",	core/receipts:TestAForgedReceiptShowsAsARealOne
 P12	adapters/cli/show.go	module := fmt.Sprintf(ModuleLine, p.Card)	module := fmt.Sprintf(ModuleLine, p.Card); LineNotVerified := "checked"	adapters/cli:TestEveryPrintedStringStopsAtTheCrossing
-P12	adapters/cli/show.go	"verified": false, memberReceiptID: st.ID	"verified": true, memberReceiptID: st.ID	adapters/cli:TestJSONAShownReceiptAndAVerifiedJournal
+P12	adapters/cli/show.go	memberVerified: false, memberReceiptID: st.ID	memberVerified: true, memberReceiptID: st.ID	adapters/cli:TestJSONAShownReceiptAndAVerifiedJournal
 P12	adapters/cli/released.go	fmt.Fprintln(r.stderr, LineNotVerified)	fmt.Fprintln(r.stderr, "checked")	adapters/cli:TestReleasedAFileAndOneByteChanged
 P13	adapters/export/export.go	if h != s.Predicate.Envelope.Hash || p.kind != s.Subject.Name {	if _ = h; p.kind != s.Subject.Name {	adapters/export:TestAKeptPartIsJoinedByWhatItsReceiptSigned
 P13	adapters/export/export.go	case k.receipt != s.ID:	case false:	adapters/cli:TestLogAllJoinsByDigestAndByEnvelope
@@ -321,8 +320,9 @@ if [ "${PLACKET_PROPERTY_CHECKS_LIST:-}" = 1 ]; then
 fi
 [ -s "$tmp/chosen" ] || { say ok; exit 0; }
 
-# run <tree> <module> <package dir> <pattern> <out>: the Go tests the pattern matches, in their module.
-run() { (cd "$1/$2" && go test -count=1 -json -run "$4" "$3") >"$5" 2>&1 </dev/null; }
+# run <tree> <module> <package dir> <pattern> <out>: the Go tests the pattern matches, in their module,
+# at a lower priority, so that the tests of make ci that run beside them keep within their timeout.
+run() { (cd "$1/$2" && nice -n 10 go test -count=1 -json -run "$4" "$3") >"$5" 2>&1 </dev/null; }
 
 # pattern <name>: the pattern of go test -run that matches the test or subtest named, and no other.
 pattern() { printf '%s' "$1" | sed -e 's/[]$^.*()+?{}|\\[]/\\&/g' -e 's|/|$/^|g' -e 's/^/^/' -e 's/$/$/'; }
@@ -332,21 +332,6 @@ verdict() {
 	_sub=${3#./}
 	jq -R -r --arg p "$2${_sub:+/$_sub}" --arg n "$4" 'fromjson? | select(.Package == $p and .Test == $n)
 		| select(.Action == "pass" or .Action == "fail") | .Action' "$1" 2>/dev/null | tail -n 1
-}
-
-# elsewhere <out> <module> <module path> <package dir> <test file>: prints the build constraint of the
-# test file, and is true, when this host is not Linux, the file has a constraint, it is built for
-# Linux, where make ci runs on GitHub, and its package ran and passed without the test, so that the
-# file is not built here. A test file built nowhere is never excused, nor any on Linux.
-elsewhere() {
-	[ "$(go env GOOS)" != linux ] || return 1
-	_c=$(sed -n -e '/^package /q' -e 's|^//go:build ||p' "$root/$5" 2>/dev/null)
-	[ -n "$_c" ] || return 1
-	(cd "$root/$2" && GOOS=linux go list -f '{{join .TestGoFiles "\n"}}' "$4") 2>/dev/null | grep -qxF "${5##*/}" || return 1
-	_sub=${4#./}
-	[ "$(jq -R -r --arg p "$3${_sub:+/$_sub}" 'fromjson? | select(.Package == $p and .Test == null)
-		| select(.Action == "pass" or .Action == "fail") | .Action' "$1" 2>/dev/null | tail -n 1)" = pass ] || return 1
-	printf '%s' "$_c"
 }
 
 # The Go tests to run alone: those the chosen faults name, or every one a row names when all are
@@ -364,14 +349,11 @@ for mod in $(cut -f1 "$tmp/torun" | sort -u); do
 		# The tests of the package in one run; each subtest in a run of its own.
 		names=$(awk -F'\t' -v m="$mod" -v r="$rel" '$1 == m && $2 == r && $3 !~ /\// { print $3 }' "$tmp/torun" | paste -sd'|' -)
 		[ -n "$names" ] && run "$root" "$mod" "$rel" "^($names)\$" "$tmp/clean.json"
-		awk -F'\t' -v m="$mod" -v r="$rel" '$1 == m && $2 == r' "$tmp/torun" | while IFS='	' read -r _ _ name c tf; do
+		awk -F'\t' -v m="$mod" -v r="$rel" '$1 == m && $2 == r' "$tmp/torun" | while IFS='	' read -r _ _ name c _; do
 			out=$tmp/clean.json
 			case "$name" in */*) out=$tmp/sub.json; run "$root" "$mod" "$rel" "$(pattern "$name")" "$out" ;; esac
 			if [ "$(verdict "$out" "$path" "$rel" "$name")" = pass ]; then
 				echo ok >>"$tmp/passed"
-			elif cons=$(elsewhere "$out" "$mod" "$path" "$rel" "$tf"); then
-				say "$c: runs elsewhere: $tf builds only where //go:build $cons holds"
-				echo ok >>"$tmp/elsewhere.tests"
 			else
 				bad "$c: does not pass"
 				grep -v '^{' "$out" | tail -n 5 | sed 's/^/    /'
@@ -379,10 +361,9 @@ for mod in $(cut -f1 "$tmp/torun" | sort -u); do
 		done
 	done
 done
-count=0 others=
+count=0
 [ -f "$tmp/passed" ] && count=$(wc -l <"$tmp/passed" | tr -d ' ')
-[ -f "$tmp/elsewhere.tests" ] && others=", $(wc -l <"$tmp/elsewhere.tests" | tr -d ' ') run elsewhere"
-say "$count of $(wc -l <"$tmp/torun" | tr -d ' ') Go tests named pass$others"
+say "$count of $(wc -l <"$tmp/torun" | tr -d ' ') Go tests named pass"
 [ -f "$tmp/failed" ] && refuse
 
 # jobs: how many faults are planted side by side: CI_JOBS, as make ci takes it, or else the host's
@@ -405,12 +386,12 @@ copy() {
 	done
 }
 
-# plant <number> <slot> <row> <file> <check> <test file>: the fault of that number in $faults, planted
+# plant <number> <slot> <row> <file> <check>: the fault of that number in $faults, planted
 # in a copy of its own made at the slot's place, and its Go test run alone there. A slot's place is
 # the same for each fault it takes, so that Go's build cache serves the packages the fault leaves as
 # they are.
 plant() {
-	tree=$tmp/slot.$2 out=$tmp/res/$1.json id=$3 file=$4 c=$5 tf=$6
+	tree=$tmp/slot.$2 out=$tmp/res/$1.json id=$3 file=$4 c=$5
 	line=$(printf '%s\n' "$faults" | sed -n "$1p")
 	old=$(printf '%s\n' "$line" | cut -f3) new=$(printf '%s\n' "$line" | cut -f4)
 	copy "$tree" || { bad "$id: the repository could not be copied for the fault in $file"; return; }
@@ -425,11 +406,6 @@ plant() {
 	fail) say "ok   $id: $c fails with a fault in $file"; echo ok >>"$tmp/planted" ;;
 	pass) bad "$id: $c passes with a fault in $file, so it does not check that fault" ;;
 	*)
-		if cons=$(elsewhere "$out" "$mod" "$path" "$rel" "$tf"); then
-			say "$id: $c runs elsewhere, so its fault in $file is not judged here: $tf builds only where //go:build $cons holds"
-			echo ok >>"$tmp/elsewhere.faults"
-			return
-		fi
 		bad "$id: $c did not run with a fault in $file; a fault must build"
 		grep -v '^{' "$out" | head -n 5 | sed 's/^/    /'
 		jq -R -r 'fromjson? | select(.Action == "build-output") | .Output' "$out" 2>/dev/null | head -n 5 | sed 's/^/    /'
@@ -446,16 +422,15 @@ mkfifo "$tmp/slots"
 exec 9<>"$tmp/slots"
 s=0
 while [ "$s" -lt "$jobs" ]; do s=$((s + 1)); echo "$s" >&9; done
-while IFS='	' read -r n id file c tf; do
+while IFS='	' read -r n id file c _; do
 	read -r slot <&9
-	{ plant "$n" "$slot" "$id" "$file" "$c" "$tf" >"$tmp/res/$n.out" 2>&1 9>&-; echo "$slot" >&9; } &
+	{ plant "$n" "$slot" "$id" "$file" "$c" >"$tmp/res/$n.out" 2>&1 9>&-; echo "$slot" >&9; } &
 done <"$tmp/chosen"
 wait
 exec 9>&-
 while IFS='	' read -r n _; do cat "$tmp/res/$n.out"; done <"$tmp/chosen"
-planted=0 others=
+planted=0
 [ -f "$tmp/planted" ] && planted=$(wc -l <"$tmp/planted" | tr -d ' ')
-[ -f "$tmp/elsewhere.faults" ] && others=", $(wc -l <"$tmp/elsewhere.faults" | tr -d ' ') not judged here"
-say "$planted of $(wc -l <"$tmp/chosen" | tr -d ' ') faults planted, each failing its check$others"
+say "$planted of $(wc -l <"$tmp/chosen" | tr -d ' ') faults planted, each failing its check"
 [ -f "$tmp/failed" ] && refuse
 say ok

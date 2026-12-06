@@ -2,12 +2,9 @@ package journal
 
 import (
 	"errors"
-	"io/fs"
 	"os"
 	"path/filepath"
 	"reflect"
-	"runtime"
-	"syscall"
 	"testing"
 )
 
@@ -46,30 +43,21 @@ func TestACreateAndARemoveSyncTheDirectory(t *testing.T) {
 	}
 }
 
-// TestAnAppendWhoseSyncFailsIsAnError appends to a FIFO, whose sync Linux refuses:
-// the append returns the sync's failure, so a write that may not survive a crash is never taken
-// for one that will (journal-synced).
+// TestAnAppendWhoseSyncFailsIsAnError appends to a file that is not there and to one that is, each
+// with a sync that fails: the append returns the sync's failure, so a write that may not survive a
+// crash is never taken for one that will (journal-synced). Neither syncs the directory after it.
 func TestAnAppendWhoseSyncFailsIsAnError(t *testing.T) {
 	t.Parallel()
-	if runtime.GOOS != "linux" {
-		t.Skip("only Linux refuses a FIFO's sync; macOS takes it")
-	}
 	p := filepath.Join(t.TempDir(), FileReceipts)
-	if err := syscall.Mkfifo(p, 0o600); err != nil {
-		t.Fatal(err)
+	failed := errors.New("sync failed")
+	d := osDisk{
+		syncDir:  func(string) error { t.Error("an append whose sync failed synced the directory"); return nil },
+		syncFile: func(*os.File) error { return failed },
 	}
-	// A reader, so that opening the FIFO to write does not wait.
-	r, err := os.OpenFile(p, os.O_RDONLY|syscall.O_NONBLOCK, 0)
-	if err != nil {
-		t.Fatal(err)
+	if err := d.Append(p, []byte("a\n")); !errors.Is(err, failed) {
+		t.Fatalf("an append that made its file: got %v, want the sync's failure", err)
 	}
-	defer func() { _ = r.Close() }()
-	d := osDisk{syncDir: func(string) error { t.Fatal("an append to a file there synced the directory"); return nil }}
-	err = d.Append(p, []byte("a\n"))
-	var pe *fs.PathError
-	// The test checks that the failure is the sync's, of this file, and not its code, which is the
-	// system's own.
-	if !errors.As(err, &pe) || pe.Op != "sync" || pe.Path != p || pe.Err == nil {
-		t.Fatalf("got %v, want the sync's failure", err)
+	if err := d.Append(p, []byte("b\n")); !errors.Is(err, failed) {
+		t.Fatalf("an append to a file there: got %v, want the sync's failure", err)
 	}
 }

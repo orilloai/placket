@@ -132,9 +132,18 @@ type Disk interface {
 var OS Disk = osDisk{}
 
 // osDisk writes through the operating system. syncDir, when set, stands in for syncing a
-// directory, so a test can see which writes sync one.
+// directory, so a test can see which writes sync one; syncFile, when set, stands in for syncing an
+// appended file, so a test can see an append whose sync fails.
 type osDisk struct {
-	syncDir func(path string) error
+	syncDir  func(path string) error
+	syncFile func(f *os.File) error
+}
+
+func (d osDisk) file(f *os.File) error {
+	if d.syncFile != nil {
+		return d.syncFile(f)
+	}
+	return f.Sync()
 }
 
 func (d osDisk) dir(path string) error {
@@ -159,7 +168,7 @@ func (d osDisk) Append(path string, b []byte) error {
 		return err
 	}
 	_, werr := f.Write(b)
-	serr := f.Sync()
+	serr := d.file(f)
 	cerr := f.Close()
 	if err := errors.Join(werr, serr, cerr); err != nil || !made {
 		return err
