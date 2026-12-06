@@ -210,15 +210,24 @@ closecheck() {
 	done
 }
 
+# b64 <text> <out>: write to out the bytes the text encodes in padded standard base64. Fails for text
+# the decoder refuses, and for text that is not the one encoding of those bytes, as the verifier
+# refuses both: a decoder may write bytes before it refuses, so their count alone proves nothing.
+b64() {
+	printf '%s' "$1" | basenc --base64 -d >"$2" 2>/dev/null || return 1
+	[ "$(basenc --base64 -w0 "$2")" = "$1" ]
+}
+
 # sound <receipt JSON file> <reference>: the receipt's form leaves only its signed bytes or its signer
 # to be wrong: exactly its three members, two signature entries, the first naming the mediator, a
-# payload and a first signature that decode.
+# payload and a first signature of 64 bytes, both in base64 as b64 reads it.
 sound() {
 	jq -e --arg r "$2" '(keys == ["payload","payloadType","signatures"]) and (.payloadType == "application/vnd.in-toto+json")
 		and (.signatures | length == 2) and (.signatures[0] | keys == ["keyid","sig"]) and .signatures[0].keyid == $r
 		and (.payload | type == "string") and (.signatures[0].sig | type == "string")' "$1" >/dev/null 2>&1 || return 1
-	jq -r '.payload' "$1" | base64 -d >/dev/null 2>&1 || return 1
-	[ "$(jq -r '.signatures[0].sig' "$1" | base64 -d 2>/dev/null | wc -c | tr -d ' ')" = 64 ]
+	b64 "$(jq -r '.payload' "$1")" "$tmp/sound-payload" || return 1
+	b64 "$(jq -r '.signatures[0].sig' "$1")" "$tmp/sound-sig" || return 1
+	[ "$(wc -c <"$tmp/sound-sig" | tr -d ' ')" = 64 ]
 }
 
 # The verify vectors whose receipt is refused for its ML-DSA-87 signature alone, named by hand from the
@@ -232,7 +241,7 @@ mlonly="$mlonly signatures/receipt-ml-dsa-signature-under-the-context-of-0-1.jso
 # mlsound <receipt JSON file> <vector file>: the receipt's second entry is the ML-DSA-87 one in form,
 # so that only its signature's bytes can be wrong: exactly keyid and sig; keyid ml-dsa-87: and the
 # SHA-256, re-computed, of the key record's ML-DSA-87 public key of 2,592 bytes; sig 4,627 bytes in
-# base64; and the statement in $tmp/statement lists ed25519 and ml-dsa-87 as its algorithms.
+# base64 as b64 reads it; and the statement in $tmp/statement lists ed25519 and ml-dsa-87 as its algorithms.
 mlsound() {
 	_ml=$(jq -r '.mediatorKeys["ml-dsa-87"] // ""' "$2")
 	case "$_ml" in *[!0-9a-f]* | "") return 1 ;; esac
@@ -240,7 +249,8 @@ mlsound() {
 	printf '%s' "$_ml" | hex2bin >"$tmp/mlpub"
 	jq -e --arg k "ml-dsa-87:$(sha "$tmp/mlpub")" '(.signatures[1] | keys == ["keyid","sig"]) and .signatures[1].keyid == $k
 		and (.signatures[1].sig | type == "string")' "$1" >/dev/null 2>&1 || return 1
-	[ "$(jq -r '.signatures[1].sig' "$1" | base64 -d 2>/dev/null | wc -c | tr -d ' ')" = 4627 ] || return 1
+	b64 "$(jq -r '.signatures[1].sig' "$1")" "$tmp/mlsig" || return 1
+	[ "$(wc -c <"$tmp/mlsig" | tr -d ' ')" = 4627 ] || return 1
 	jq -e '.predicate.algorithms == ["ed25519","ml-dsa-87"]' "$tmp/statement" >/dev/null 2>&1
 }
 
