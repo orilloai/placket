@@ -1,6 +1,6 @@
 {
   "vector": "signatures/declaration-verifies",
-  "spec": "0.1",
+  "spec": "0.2",
   "tests": "A declaration's signature verifies under its actor.",
   "operation": "verify-signature",
   "input": {
@@ -33,7 +33,7 @@
       }
     ]
   },
-  "typeUri": "https://placket.tech/declaration/0.1",
+  "typeUri": "https://placket.tech/declaration/0.2",
   "reference": "ed25519:810950cac0d0a30abe5ced6fdf42b93bb3da913b29d142a20ef043ca9691cd31",
   "expect": {
     "valid": true

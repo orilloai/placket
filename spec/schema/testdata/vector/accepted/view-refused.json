@@ -31,7 +31,7 @@
     }
   ],
   "operation": "view",
-  "spec": "0.1",
+  "spec": "0.2",
   "tests": "setup-contract-14, setup-contract-13: a view is built from every opening, and a founder holding one member's opening and not the other's is opening-missing",
   "vector": "view/an-opening-missing",
   "viewer": "ed25519:7cf35b36b9d57c62b9f3d5be2eb4d39147afa1b7625cd0032443523254df3bea"

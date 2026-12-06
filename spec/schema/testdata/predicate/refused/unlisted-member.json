@@ -15,5 +15,9 @@
   "seq": 1,
   "to": "ed25519:810950cac0d0a30abe5ced6fdf42b93bb3da913b29d142a20ef043ca9691cd31",
   "verdict": "escalate",
-  "result": "pass"
+  "result": "pass",
+  "algorithms": [
+    "ed25519",
+    "ml-dsa-87"
+  ]
 }

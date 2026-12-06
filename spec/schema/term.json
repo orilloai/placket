@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://placket.tech/schema/0.1/term.json",
+  "$id": "https://placket.tech/schema/0.2/term.json",
   "title": "Term",
   "description": "One side of what may cross (setup-contract-1, composition-1): a stance, a direction, the roles of the other side, the kinds it selects, and for a maybe the rule that resolves it, which may list the judges the term grants, in order, each to decide or to advise (composition-7). A term has no other member. That no two judges of one resolve share a name is a rule of the text a schema cannot state for objects that differ in use (setup-contract-1).",
   "type": "object",
