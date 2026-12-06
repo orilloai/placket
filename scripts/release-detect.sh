@@ -16,11 +16,12 @@
 #   release: refused: <reason>, exit 1
 #
 # A release or a resume is refused unless go.mod at the push requires the core,
-# github.com/orilloai/placket/core, at vX.Y.Z, the release's own version, and the tag core/vX.Y.Z is
-# at a commit whose core/ is the push's: the core and the binary are released at one version, and the
-# binary holds the core/ it was released with. For a release or a resume, --notes FILE gets the body
-# of the version's section. "The latest tag" is the greatest vX.Y.Z tag other than one at the push. A malformed argument prints
-# "release-detect: usage: ..." and exits 2.
+# github.com/orilloai/placket/core, at vX.Y.Z, the release's own version, as Go's go mod edit reads
+# it, and the tag core/vX.Y.Z is at a commit whose core/ is the push's: the core and the binary are
+# released at one version, and the binary holds the core/ it was released with. Reading go.mod takes
+# go and jq on the path. For a release or a resume, --notes FILE gets the body of the version's
+# section. "The latest tag" is the greatest vX.Y.Z tag other than one at the push. A malformed
+# argument prints "release-detect: usage: ..." and exits 2.
 set -u
 
 usage() {
@@ -113,15 +114,22 @@ write_notes() {
 
 # core_required <version>: refuses a push whose go.mod does not require the core at v<version>, or
 # whose core/ is not the one tagged core/v<version>, such as when a change to core/ merged after the
-# core tag and before the release. It reads go.mod's require lines, alone or in a block, with comments
-# left out.
+# core tag and before the release. Go's own parser reads go.mod (go mod edit -json, in a directory of
+# its own, so no module there picks a toolchain and nothing is fetched): a require line alone or in a
+# block, its path and version bare or quoted, comments aside.
 core_required() {
-	required=$(git show "$after:go.mod" 2>/dev/null | awk '
-		{ sub(/\/\/.*/, "") }
-		block && $1 == ")" { block = 0; next }
-		$1 == "require" && $2 == "(" { block = 1; next }
-		block && $1 == "github.com/orilloai/placket/core" { print $2 }
-		!block && $1 == "require" && $2 == "github.com/orilloai/placket/core" { print $3 }')
+	required=''
+	if git cat-file -e "$after:go.mod" 2>/dev/null; then
+		dir=$(mktemp -d) || refuse "cannot make a scratch directory"
+		git show "$after:go.mod" >"$dir/go.mod.push" &&
+			(cd "$dir" && GOWORK=off GOTOOLCHAIN=local GOFLAGS='' go mod edit -json go.mod.push) >"$dir/go.json" 2>/dev/null &&
+			required=$(jq -r '.Require[]? | select(.Path == "github.com/orilloai/placket/core") | .Version' "$dir/go.json") ||
+			{
+				rm -rf "$dir"
+				refuse "cannot read go.mod with go mod edit"
+			}
+		rm -rf "$dir"
+	fi
 	if [ "$required" != "v$1" ]; then
 		[ -n "$required" ] || refuse "go.mod does not require core v$1"
 		refuse "go.mod requires core $(echo $required), not v$1"

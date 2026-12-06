@@ -15,9 +15,9 @@
 #    working tree is clean, a file git does not track included; the clone is checked out at
 #    origin/main, so the script and the Makefile that ran it are main's own; X.Y.Z is above the
 #    latest vX.Y.Z tag and the latest core/vX.Y.Z tag; CHANGELOG.md has entries under Unreleased and
-#    the README a line go get github.com/orilloai/placket/core@vX.Y.Z, both at origin/main; no branch
-#    release-X.Y.Z is on origin; and the jobs ci and red-green-tests of the loom workflow's run on the
-#    push of origin/main passed, as gh reads them.
+#    no section for X.Y.Z, and the README a line go get github.com/orilloai/placket/core@vX.Y.Z, both
+#    at origin/main; no branch release-X.Y.Z is on origin; and the jobs ci and red-green-tests of the
+#    loom workflow's run on the push of origin/main passed, as gh reads them.
 #    A core/vX.Y.Z tag that is already on origin, left by an earlier run for X.Y.Z, is taken when its
 #    commit's core/ is origin/main's, and refused otherwise: no core tag can be moved, so the release
 #    then takes the next version; so is one that is not annotated "placket core vX.Y.Z". A
@@ -181,6 +181,11 @@ fi
 
 git show "$sha:CHANGELOG.md" 2>/dev/null | awk '/^## / { on = ($0 == "## Unreleased"); next } on && NF { found = 1 } END { exit !found }' ||
 	refuse "CHANGELOG.md at origin/main has no entries under ## Unreleased"
+# A version with a section in CHANGELOG.md already, as when its release pull request merged and the
+# release workflow stopped before it tagged vX.Y.Z, is not prepared again: release-detect reads a
+# push that adds a second section of a version it has seen as no release.
+git show "$sha:CHANGELOG.md" 2>/dev/null | awk -v h="## [$v]" 'index($0, h) == 1 { found = 1 } END { exit !found }' &&
+	refuse "CHANGELOG.md at origin/main already has a section for $v; release the next version"
 git show "$sha:README.md" 2>/dev/null | grep -q "go get $core@v[0-9][0-9]*\.[0-9][0-9]*\.[0-9][0-9]*" ||
 	refuse "README.md at origin/main has no line go get $core@vX.Y.Z"
 
@@ -260,11 +265,9 @@ git worktree add -q --detach "$wt" "$sha" >"$log" 2>&1 || fail "git worktree add
 cd "$wt" || fail "git worktree add"
 go get "$core@v$v" >"$log" 2>&1 || fail "go get"
 go mod tidy >"$log" 2>&1 || fail "go mod tidy"
-required=$(awk '{ sub(/\/\/.*/, "") }
-	block && $1 == ")" { block = 0; next }
-	$1 == "require" && $2 == "(" { block = 1; next }
-	block && $1 == c { print $2 }
-	!block && $1 == "require" && $2 == c { print $3 }' c="$core" go.mod)
+# go.mod as Go reads it: a require line alone or in a block, its path and version bare or quoted.
+go mod edit -json >"$tmp/go.json" 2>"$log" || fail "go.mod"
+required=$(jq -r --arg c "$core" '.Require[]? | select(.Path == $c) | .Version' "$tmp/go.json" 2>"$log") || fail "go.mod"
 [ "$required" = "v$v" ] || { echo "go.mod requires core $required" >"$log"; fail "go.mod"; }
 awk -v h="## [$v] - $date" '{ print } $0 == "## Unreleased" && !done { print ""; print h; done = 1 }' CHANGELOG.md >"$tmp/changelog" &&
 	cat "$tmp/changelog" >CHANGELOG.md || fail "CHANGELOG.md"
