@@ -355,4 +355,21 @@ nocore=$(commit 'Release 0.2.0, with no core')
 expect "a release with no core/ is refused" 1 "release: refused: the push has no core/" \
 	--before "$before" --after "$nocore" --today 2026-12-01 --release-state none
 
+# D7: a second section of a version. A release pull request for a version whose section merged with
+# no tag, as when its release stopped before it tagged, adds a second section of it: refused, not
+# taken for no release. A push that leaves a version's two sections as they were is not a release.
+fresh
+release_section 0.2.0 2026-12-01
+before=$(commit 'Release 0.2.0, its release stopped before the tag')
+printf '\n- Something since.\n' >>"$repo/CHANGELOG.md"
+release_section 0.2.0 2026-12-03
+after=$(commit 'Release 0.2.0 again')
+expect "a push that adds a second section of a version is refused" 1 \
+	"release: refused: CHANGELOG.md has a second section for 0.2.0" \
+	--before "$before" --after "$after" --today 2026-12-03 --release-state none
+printf 'A note.\n' >"$repo/NOTES.md"
+later=$(commit 'A change beside the two sections')
+expect "a push that leaves a version's two sections as they were is not a release push" 0 "not a release push" \
+	--before "$after" --after "$later" --today 2026-12-03 --release-state none
+
 exit $failed

@@ -15,6 +15,7 @@
 #   not a release push   no section was added, or the version is tagged here and published; exit 0
 #   release: refused: <reason>, exit 1
 #
+# A push that adds a second section of a version already in CHANGELOG.md is refused.
 # A release or a resume is refused unless go.mod at the push requires the core,
 # github.com/orilloai/placket/core, at vX.Y.Z, the release's own version, as Go's go mod edit reads
 # it, and the tag core/vX.Y.Z is at a commit whose core/ is the push's: the core and the binary are
@@ -163,6 +164,14 @@ if [ -n "$here" ]; then
 	echo "resume $here"
 	exit 0
 fi
+
+# A push that adds a second section of a version, as a release pull request for a version already
+# released or merged would, adds no new version, and is refused rather than taken for no release.
+twice=$(OLD=$(sections "$before") && export OLD && sections "$after" | awk '
+	BEGIN { n = split(ENVIRON["OLD"], l, "\n"); for (i = 1; i <= n; i++) { split(l[i], x, " "); old[x[1]]++ } }
+	{ count[$1]++ }
+	END { for (v in count) if (count[v] > 1 && count[v] > old[v] + 0) print v }' | sort | head -n 1)
+[ -z "$twice" ] || refuse "CHANGELOG.md has a second section for $twice"
 
 new=$(OLD=$(sections "$before") && export OLD && sections "$after" | awk '
 	BEGIN { n = split(ENVIRON["OLD"], l, "\n"); for (i = 1; i <= n; i++) { split(l[i], x, " "); old[x[1]] = 1 } }
