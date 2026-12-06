@@ -1,20 +1,23 @@
 #!/bin/sh
 # release-prep.sh: prepares a release of placket at version X.Y.Z (docs/release.md, "Cutting a
-# release"). Loom runs it when the maintainer asks for a release, in a clone of placket whose remote
-# origin is GitHub's, with gh signed in as its GitHub App, go and jq. The maintainer approves and
-# merges the pull request it opens; GitHub lets no one approve a pull request they opened:
+# release"). Loom runs it when the maintainer asks for a release, in a fresh clone of placket's main
+# whose remote origin is GitHub's, with gh signed in as its GitHub App, go and jq. The maintainer
+# approves and merges the pull request it opens; GitHub lets no one approve a pull request they
+# opened:
 #
 #   release-prep.sh X.Y.Z [--date YYYY-MM-DD]
 #
 # The core and the binary are released at one version, so every release tags the core, whether or
 # not core/ changed since its last tag. In order:
 #
-# 1. It fetches origin's main into origin/main, and the tags, and refuses, before it changes anything,
-#    unless the working tree is clean, a file git does not track included;
-#    X.Y.Z is above the latest vX.Y.Z tag and the latest core/vX.Y.Z tag; CHANGELOG.md has entries
-#    under Unreleased and the README a line go get github.com/orilloai/placket/core@vX.Y.Z, both at
-#    origin/main; no branch release-X.Y.Z is on origin; and the jobs ci and
-#    red-green-tests of the loom workflow's run on the push of origin/main passed, as gh reads them.
+# 1. It refuses a major version other than 0 or 1, which Go cannot take of the core. It fetches
+#    origin's main into origin/main, and the tags, and refuses, before it changes anything, unless the
+#    working tree is clean, a file git does not track included; the clone is checked out at
+#    origin/main, so the script and the Makefile that ran it are main's own; X.Y.Z is above the
+#    latest vX.Y.Z tag and the latest core/vX.Y.Z tag; CHANGELOG.md has entries under Unreleased and
+#    the README a line go get github.com/orilloai/placket/core@vX.Y.Z, both at origin/main; no branch
+#    release-X.Y.Z is on origin; and the jobs ci and red-green-tests of the loom workflow's run on the
+#    push of origin/main passed, as gh reads them.
 #    A core/vX.Y.Z tag that is already on origin, left by an earlier run for X.Y.Z, is taken when its
 #    commit's core/ is origin/main's, and refused otherwise: no core tag can be moved, so the release
 #    then takes the next version; so is one that is not annotated "placket core vX.Y.Z". A
@@ -87,6 +90,12 @@ oneline "$date" && printf '%s\n' "$date" | grep -Eqx '[0-9]{4}-[0-9]{2}-[0-9]{2}
 	split("31 28 31 30 31 30 31 31 30 31 30 31", n, " ")
 	if (y % 4 == 0 && (y % 100 != 0 || y % 400 == 0)) n[2] = 29
 	exit !(m >= 1 && m <= 12 && d >= 1 && d <= n[m]) }' || usage "--date YYYY-MM-DD"
+# The core's module path has no major version suffix such as /v2, so Go takes only its v0 and v1
+# versions: a core tag of any other major version could never be required, nor moved or deleted.
+case $version in
+0.* | 1.*) ;;
+*) refuse "$version: Go takes only v0 and v1 of the core, whose module path has no major version suffix" ;;
+esac
 v=$version
 branch=release-$v
 tag=core/v$v
@@ -125,7 +134,7 @@ above() {
 		exit 1 }'
 }
 
-# 1. The refusals, in order, before anything changes.
+# 1. The refusals, in order, before anything changes; the major version's is above.
 # Every file git does not track counts, whatever status.showUntrackedFiles says.
 status=$(git status --porcelain --untracked-files=all 2>"$log") || {
 	sed 's/^/    | /' "$log"
@@ -137,6 +146,9 @@ git fetch -q --tags origin '+refs/heads/main:refs/remotes/origin/main' >"$log" 2
 	refuse "cannot fetch main and the tags from origin"
 }
 sha=$(git rev-parse -q --verify 'refs/remotes/origin/main^{commit}') || refuse "origin/main: no such branch"
+# The script and the Makefile that ran it are origin's main's own: the clone is checked out there.
+head=$(git rev-parse -q --verify 'HEAD^{commit}') || head=none
+[ "$head" = "$sha" ] || refuse "the clone is at $head, not origin/main's $sha; run it in a fresh clone of main"
 
 latest=$(versions v | tail -n 1)
 if [ -n "$latest" ] && ! above "$v" "$latest"; then

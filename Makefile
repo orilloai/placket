@@ -273,13 +273,14 @@ judge-eval:
 	@[ -n "$(JUDGE)" ] || { echo "judge-eval: give JUDGE=<a judge's config>"; exit 2; }; \
 		go run ./cmd/judge-eval "$(JUDGE)" "$(CASES)"
 
-# release-prep: prepares the release VERSION, run by loom when the maintainer asks, with DATE for a
-# release section dated other than today: it tags the core core/vVERSION at origin/main, makes a
-# branch, its commit signed by GitHub, on which the root requires it and CHANGELOG.md's Unreleased
-# entries are under VERSION, and opens the release pull request (docs/release.md). Not a step of ci: tests/test_release_prep_script.sh
-# runs the same script in scripts, against a scratch repository. VERSION and DATE reach the script
-# as the text given, each read with value and single-quoted, and neither is exported; the script
-# checks them before it acts on them.
+# release-prep: prepares the release VERSION, run by loom in a fresh clone of main when the
+# maintainer asks, with DATE for a release section dated other than today: it tags the core
+# core/vVERSION at origin/main, makes a branch, its commit signed by GitHub, on which the root
+# requires it and CHANGELOG.md's Unreleased entries are under VERSION, and opens the release pull
+# request (docs/release.md). Not a step of ci: tests/test_release_prep_script.sh runs the same script
+# in scripts, against a scratch repository. VERSION and DATE reach the script as the text given, each
+# read with value and single-quoted, and neither is exported; the script checks them before it acts
+# on them.
 unexport VERSION DATE
 .PHONY: release-prep
 release-prep:
