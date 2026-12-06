@@ -211,6 +211,10 @@ func agentsMDShort(t *tree) []finding {
 		}
 		local := dir(rel) == rulesDir && rel != rulesIndexFile
 		for i, l := range splitLines(string(b)) {
+			// Each pattern holds its literal, so a line without it matches neither.
+			if !strings.Contains(l, ".md#") {
+				continue
+			}
 			for _, m := range ruleLinkRE.FindAllStringSubmatch(l, -1) {
 				resolve(rel, i+1, m[1], m[2])
 			}
