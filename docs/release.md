@@ -173,6 +173,8 @@ A run that failed is re-run from the Actions tab. It resumes at step 3: the tag 
 
 A push that release-detect refuses publishes nothing, and merging a fix to its section's date later does not help: that push adds no new section, so it is not a release push. To release the version after a refusal, for a date more than a day from the merge or a repository that was private, take it out and put it back: a pull request that moves the section's entries back under `Unreleased`, then a new release PR dated the day it merges. Or release the next version instead.
 
+A refusal because `core/` at the push differs from `core/vX.Y.Z`'s, as when a change to `core/` merged between the core tag and the release merge, leaves the version's number used up, since `core/vX.Y.Z` cannot move, and the version's notes under a section that will never be published. The merge has already emptied `Unreleased`, so `release-prep.sh` refuses the next version until entries come back. Bring them back first: a pull request that moves the refused section's entries back under `Unreleased` and drops its heading, with any entries that arrived since beside them. Then run `release-prep.sh` for the next version. Preparing the next version before that pull request merges would publish it with only the entries that arrived since, and leave the refused version's notes under a version that is never released.
+
 A `v*` tag pushed by hand starts nothing, and since no `v*` tag can be moved or deleted, its version number is used up: a release PR for it is refused as "a tag at another commit".
 
 A release can be withdrawn from GitHub, but its signature in the public transparency log and its provenance records stay.
