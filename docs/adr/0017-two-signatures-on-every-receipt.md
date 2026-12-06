@@ -58,11 +58,12 @@ Record 0005 says that a new protocol number changes every URI, the card's `spec`
 
 ### The core's names
 
-- `core/signing`: `URIRoot`, `TypeKeys`, `MLDSAContext`, `MLDSAPublicKeySize`, `MLDSASignatureSize`, `MuSigner`, `MLDSAKey`, `NewMLDSAKey`, `Pair`, `NewPair`, `Keys`, `ReadKeys`, and the codes `CodeSigner` and `CodeKeys`. `Pair.Record` makes the key record; `Pair.SignPayload` makes both signatures; `Keys.VerifyPayload` checks both.
-- `core/receipts`: `ClosePredicateType` stays, at `0.2`; `Algorithms`; `CodeVersion`; `CodeSigner`, a misuse code of `Build` and `BuildClose`, not of the protocol. `Build`, `BuildClose` take a `signing.Pair`; `Verify`, `VerifySubset` and `Reconcile` take the key record's bytes.
+- `core/signing`: `URIRoot`, `TypeKeys`, `MLDSAContext`, `MLDSAPublicKeySize`, `MLDSASignatureSize`, `MLDSAKeyIDPrefix`, `AlgorithmEd25519`, `AlgorithmMLDSA87`, `MuSigner`, `MLDSAKey`, `NewMLDSAKey`, `Pair`, `NewPair`, `Keys`, `ReadKeys`, and the code `CodeSigner`. `Pair.Record` makes the key record; `Pair.SignPayload` makes both signatures; `Pair.KeyID` and `Keys.KeyID` name the ML-DSA-87 key; `Keys.VerifyPayload` checks both signatures.
+- `core/receipts`: `PredicateType` and `ClosePredicateType` at `0.2`; `Algorithms`; `CodeVersion`; `CodeSigner`, a misuse code of `Build` and `BuildClose`, not of the protocol. `Build`, `BuildClose` take a `signing.Pair`; `Verify`, `VerifySubset` and `Reconcile` take the key record's bytes.
 - `core/setup`: `CodeMediatorKeys`; `Accord.Keys` returns the set's key record.
 - `core/mediator`: `Found`, `Reload` and `Close` take a `signing.Pair`; `CodeSigner` reports a signer that failed.
 - `core/conform`: `Evidence.Mediator` is the key record's bytes.
+- `adapters/keyfile`: `ParsePair` and `ReadPair`. `adapters/journal`: `Found` takes the key record, and `ParseAccord` returns it. `adapters/export`: `Build` and `BuildAll` take the key record.
 
 ## Consequences
 

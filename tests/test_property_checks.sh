@@ -53,7 +53,7 @@ done
 # The planted faults, one a line: the row, the file, the text and its replacement, and the Go test of
 # the row that must fail with it, separated by tabs. Each is a change of logic that compiles and that
 # breaks what its row states.
-faults='P1	core/receipts/receipts.go	if !keys.VerifyPayload(PayloadType, payload, ed, ml) {	if false {	core/conformance:TestVectors
+faults='P1	core/receipts/receipts.go	if !keys.VerifyPayload(PayloadType, payload, ed, ml) {	if len(ed)+len(ml) < 0 {	core/conformance:TestVectors
 P1	core/signing/pair.go	return equation(k.ed, message, ed) && verifyMLDSA(k.ml, message, ml)	return equation(k.ed, message, ed)	core/receipts:TestAReceiptShortOfASignatureFails
 P2	core/receipts/verify.go	seq != prev.seq+1 || st.prev != any(prev.id)	seq != prev.seq+1	core/conformance:TestVectors
 P2	core/receipts/verify.go	pair := [2]string{st.Predicate.From, st.Predicate.To}	pair := [2]string{st.Predicate.From, ""}	core/conformance:TestVectors
