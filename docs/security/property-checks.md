@@ -10,6 +10,8 @@ This page says which check proves each property the [threat model](threat-model.
 
 `make ci` runs that test. It fails when a property or a rule has no row here, when a row names a check that does not exist or does not pass, and when a planted fault leaves its check green.
 
+The rows and the checks they name are read on every run. The faults take longer, so a change plants only the faults it can affect: each fault in a file the change touches, or whose Go test is in one. A change to this page, the threat model or the test plants them all, and a change that touches none of their files plants none and says so. A push to `main` plants them all, as does a checkout with no `origin/main`, and so does `PLACKET_PROPERTY_CHECKS=all sh tests/test_property_checks.sh` anywhere. Each fault is planted in a copy of the repository of its own, as many side by side as `make ci` runs its steps.
+
 ## The properties of the threat model
 
 | Id | Property | Checked by | Verdict |

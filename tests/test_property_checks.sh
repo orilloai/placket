@@ -13,11 +13,22 @@
 # as `make core-imports`. Each must exist. A row's verdict is "checked", or "partly checked: <why>",
 # or "not checked: <why>"; a row that is not "not checked" names at least one check.
 #
-# Each Go test a row names must pass when run alone, as the coverage tests run theirs. Then, in a copy
-# of the repository without .git, each fault of the list below is planted, its Go test is run alone,
-# and it must fail by its own verdict, not by a build that fails; the fault is taken out again. A
-# fault names one of its row's Go tests, its text must be found exactly once in its file, and every
-# row that is not "not checked" has at least one fault.
+# A fault names one of its row's Go tests, its text must be found exactly once in its file, and every
+# row that is not "not checked" has at least one fault. All of that is checked on every run.
+#
+# Then the faults to plant are chosen. All of them when PLACKET_PROPERTY_CHECKS=all is set, when the
+# repository has no origin/main, or no merge base with it, and when HEAD is on origin/main, as on a
+# push to main. Otherwise the change is what the working tree holds against the merge base of HEAD and
+# origin/main: all of them when it touches this file, docs/security/property-checks.md or
+# docs/security/threat-model.md, and else each fault whose file it touches or whose Go test is in a
+# file it touches. A change that touches none plants none, and says so.
+#
+# Each Go test a chosen fault names, or every Go test a row names when all are planted, must pass when
+# run alone, as the coverage tests run theirs. Then each chosen fault is planted in a copy of the
+# repository without .git, a copy of its own, CI_JOBS of them side by side, and its Go test, run alone
+# there, must fail by its own verdict, not by a build that fails. On a host that is not Linux, a Go
+# test whose file is built for Linux only is said to run elsewhere, and is not judged there.
+# PLACKET_PROPERTY_CHECKS_LIST=1 prints the faults chosen, one a line, and runs no Go test.
 set -u
 
 root=$(cd "$(dirname "$0")/.." && pwd)
@@ -242,27 +253,73 @@ while IFS='	' read -r id c; do
 			bad "$id: $c: no func $top in $dir/*_test.go"
 			continue
 		fi
+		file=$(grep -lE "^func $top\(t \*testing\.T\)" "$root/$dir"/*_test.go | head -n 1)
 		mod=$dir
 		while [ "$mod" != . ] && [ ! -f "$root/$mod/go.mod" ]; do mod=$(dirname "$mod"); done
 		rel=$(printf './%s' "${dir#"$mod"}" | sed 's|^\./*|./|')
-		printf '%s\t%s\t%s\t%s\n' "$mod" "$rel" "$name" "$c" >>"$tmp/named"
+		printf '%s\t%s\t%s\t%s\t%s\n' "$mod" "$rel" "$name" "$c" "${file#"$root"/}" >>"$tmp/named"
 		;;
 	*) bad "$id: $c: not a Go test, a shell test, a vector or a step of make" ;;
 	esac
 done <"$tmp/checks"
 sort -u "$tmp/named" -o "$tmp/named"
 
-# The faults: each names a Go test of its row, and each row that checks anything has one.
-printf '%s\n' "$faults" | while IFS='	' read -r id file old new c; do
+# The faults, checked: each names a Go test of its row, its text is in its file exactly once, and each
+# row that checks anything has one. They are listed in $tmp/faults, one a line: the fault's number in
+# $faults, its row, its file, its check and the file of its Go test, separated by tabs.
+printf '%s\n' "$faults" | awk -F'\t' '{ print NR "\t" $0 }' | while IFS='	' read -r n id file old new c; do
 	awk -F'\t' -v i="$id" -v c="$c" '$1 == i && $2 == c { f = 1 } END { exit !f }' "$tmp/checks" ||
 		bad "$id: the fault in $file names $c, which its row does not name"
 	case "$c" in *:Test*) ;; *) bad "$id: the fault in $file names $c, not a Go test" ;; esac
+	# The texts reach awk through its environment, which, unlike -v, takes no backslash for an escape.
+	old=$old awk 'index($0, ENVIRON["old"]) { n++ } END { exit n != 1 }' "$root/$file" 2>/dev/null ||
+		bad "$id: the fault's text is not in $file exactly once"
+	tf=$(awk -F'\t' -v c="$c" '$4 == c { print $5; exit }' "$tmp/named")
+	printf '%s\t%s\t%s\t%s\t%s\n' "$n" "$id" "$file" "$c" "${tf:--}" >>"$tmp/faults"
 done
 while IFS='	' read -r id _ _ verdict; do
 	case "$verdict" in "not checked: "*) continue ;; esac
 	printf '%s\n' "$faults" | cut -f1 | grep -qx "$id" || bad "$id: no fault is planted for its checks"
 done <"$tmp/rows"
 [ -f "$tmp/failed" ] && refuse
+
+# The faults to plant, in $tmp/chosen, chosen as the top of this file says; $all says why when it is
+# all of them.
+total=$(wc -l <"$tmp/faults" | tr -d ' ')
+here() { git -C "$root" "$@" 2>/dev/null; }
+all=
+if [ "${PLACKET_PROPERTY_CHECKS:-}" = all ]; then
+	all="PLACKET_PROPERTY_CHECKS=all is set"
+elif [ "$(here rev-parse --show-toplevel)" != "$(cd "$root" && pwd -P)" ] ||
+	! here rev-parse -q --verify refs/remotes/origin/main >/dev/null; then
+	all="there is no origin/main to compare with"
+elif here merge-base --is-ancestor HEAD refs/remotes/origin/main; then
+	all="HEAD is on origin/main"
+elif ! base=$(here merge-base HEAD refs/remotes/origin/main); then
+	all="HEAD has no merge base with origin/main"
+elif ! here diff --no-renames --name-only "$base" -- >"$tmp/changed"; then
+	all="the change against the merge base with origin/main cannot be read"
+else
+	for f in tests/test_property_checks.sh docs/security/property-checks.md docs/security/threat-model.md; do
+		grep -qxF "$f" "$tmp/changed" && { all="the change touches $f"; break; }
+	done
+fi
+if [ -n "$all" ]; then
+	cp "$tmp/faults" "$tmp/chosen"
+	say "planting all $total faults: $all"
+elif [ -s "$tmp/changed" ] &&
+	awk -F'\t' 'NR == FNR { ch[$0] = 1; next } ($3 in ch) || ($5 in ch)' "$tmp/changed" "$tmp/faults" >"$tmp/chosen" &&
+	[ -s "$tmp/chosen" ]; then
+	say "planting $(wc -l <"$tmp/chosen" | tr -d ' ') of $total faults: each in a file the change touches, or naming a Go test in one"
+else
+	: >"$tmp/chosen"
+	say "planting none of $total faults: the change touches no file of a fault or of the Go test it names, nor this test, the property checks or the threat model"
+fi
+if [ "${PLACKET_PROPERTY_CHECKS_LIST:-}" = 1 ]; then
+	cut -f2- "$tmp/chosen"
+	exit 0
+fi
+[ -s "$tmp/chosen" ] || { say ok; exit 0; }
 
 # run <tree> <module> <package dir> <pattern> <out>: the Go tests the pattern matches, in their module.
 run() { (cd "$1/$2" && go test -count=1 -json -run "$4" "$3") >"$5" 2>&1 </dev/null; }
@@ -277,19 +334,44 @@ verdict() {
 		| select(.Action == "pass" or .Action == "fail") | .Action' "$1" 2>/dev/null | tail -n 1
 }
 
-# Every named Go test passes alone, in the repository.
-count=0
-for mod in $(cut -f1 "$tmp/named" | sort -u); do
+# elsewhere <out> <module> <module path> <package dir> <test file>: prints the build constraint of the
+# test file, and is true, when this host is not Linux, the file has a constraint, it is built for
+# Linux, where make ci runs on GitHub, and its package ran and passed without the test, so that the
+# file is not built here. A test file built nowhere is never excused, nor any on Linux.
+elsewhere() {
+	[ "$(go env GOOS)" != linux ] || return 1
+	_c=$(sed -n -e '/^package /q' -e 's|^//go:build ||p' "$root/$5" 2>/dev/null)
+	[ -n "$_c" ] || return 1
+	(cd "$root/$2" && GOOS=linux go list -f '{{join .TestGoFiles "\n"}}' "$4") 2>/dev/null | grep -qxF "${5##*/}" || return 1
+	_sub=${4#./}
+	[ "$(jq -R -r --arg p "$3${_sub:+/$_sub}" 'fromjson? | select(.Package == $p and .Test == null)
+		| select(.Action == "pass" or .Action == "fail") | .Action' "$1" 2>/dev/null | tail -n 1)" = pass ] || return 1
+	printf '%s' "$_c"
+}
+
+# The Go tests to run alone: those the chosen faults name, or every one a row names when all are
+# planted.
+if [ -n "$all" ]; then
+	cp "$tmp/named" "$tmp/torun"
+else
+	awk -F'\t' 'NR == FNR { c[$4] = 1; next } ($4 in c)' "$tmp/chosen" "$tmp/named" >"$tmp/torun"
+fi
+
+# Each of them passes alone, in the repository.
+for mod in $(cut -f1 "$tmp/torun" | sort -u); do
 	path=$(cd "$root/$mod" && go list -m) || { bad "$mod: go list -m failed"; continue; }
-	awk -F'\t' -v m="$mod" '$1 == m { print $2 }' "$tmp/named" | sort -u | while read -r rel; do
+	awk -F'\t' -v m="$mod" '$1 == m { print $2 }' "$tmp/torun" | sort -u | while read -r rel; do
 		# The tests of the package in one run; each subtest in a run of its own.
-		names=$(awk -F'\t' -v m="$mod" -v r="$rel" '$1 == m && $2 == r && $3 !~ /\// { print $3 }' "$tmp/named" | paste -sd'|' -)
+		names=$(awk -F'\t' -v m="$mod" -v r="$rel" '$1 == m && $2 == r && $3 !~ /\// { print $3 }' "$tmp/torun" | paste -sd'|' -)
 		[ -n "$names" ] && run "$root" "$mod" "$rel" "^($names)\$" "$tmp/clean.json"
-		awk -F'\t' -v m="$mod" -v r="$rel" '$1 == m && $2 == r' "$tmp/named" | while IFS='	' read -r _ _ name c; do
+		awk -F'\t' -v m="$mod" -v r="$rel" '$1 == m && $2 == r' "$tmp/torun" | while IFS='	' read -r _ _ name c tf; do
 			out=$tmp/clean.json
 			case "$name" in */*) out=$tmp/sub.json; run "$root" "$mod" "$rel" "$(pattern "$name")" "$out" ;; esac
 			if [ "$(verdict "$out" "$path" "$rel" "$name")" = pass ]; then
 				echo ok >>"$tmp/passed"
+			elif cons=$(elsewhere "$out" "$mod" "$path" "$rel" "$tf"); then
+				say "$c: runs elsewhere: $tf builds only where //go:build $cons holds"
+				echo ok >>"$tmp/elsewhere.tests"
 			else
 				bad "$c: does not pass"
 				grep -v '^{' "$out" | tail -n 5 | sed 's/^/    /'
@@ -297,47 +379,83 @@ for mod in $(cut -f1 "$tmp/named" | sort -u); do
 		done
 	done
 done
+count=0 others=
 [ -f "$tmp/passed" ] && count=$(wc -l <"$tmp/passed" | tr -d ' ')
-total=$(wc -l <"$tmp/named" | tr -d ' ')
-say "$count of $total Go tests named pass"
+[ -f "$tmp/elsewhere.tests" ] && others=", $(wc -l <"$tmp/elsewhere.tests" | tr -d ' ') run elsewhere"
+say "$count of $(wc -l <"$tmp/torun" | tr -d ' ') Go tests named pass$others"
 [ -f "$tmp/failed" ] && refuse
 
-# Each fault, planted in a copy, makes its Go test fail.
-mkdir "$tmp/tree"
-for f in "$root"/* "$root"/.[!.]*; do
-	[ -e "$f" ] || continue
-	[ "${f##*/}" = .git ] && continue
-	cp -R "$f" "$tmp/tree/"
-done
-printf '%s\n' "$faults" | while IFS='	' read -r id file old new c; do
-	# The texts reach awk through its environment, which, unlike -v, takes no backslash for an escape.
-	if ! old=$old new=$new awk '
-		BEGIN { old = ENVIRON["old"]; new = ENVIRON["new"] }
-		{ i = index($0, old); if (i) { $0 = substr($0, 1, i - 1) new substr($0, i + length(old)); n++ } print }
-		END { if (n != 1) exit 3 }' "$root/$file" >"$tmp/tree/$file"; then
-		bad "$id: the fault's text is not in $file exactly once"
-		cp "$root/$file" "$tmp/tree/$file"
-		continue
-	fi
-	dir=${c%%:*} name=${c#*:}
-	line=$(awk -F'\t' -v c="$c" '$4 == c { print; exit }' "$tmp/named")
-	mod=$(printf '%s' "$line" | cut -f1)
-	rel=$(printf '%s' "$line" | cut -f2)
+# jobs: how many faults are planted side by side: CI_JOBS, as make ci takes it, or else the host's
+# processor count, and at least 2.
+jobs=${CI_JOBS:-}
+case $jobs in
+'' | *[!0-9]* | 0)
+	jobs=$(getconf _NPROCESSORS_ONLN 2>/dev/null || echo 2)
+	[ "$jobs" -ge 2 ] 2>/dev/null || jobs=2
+	;;
+esac
+
+# copy <dir>: a copy of the repository without .git, made afresh at <dir>.
+copy() {
+	rm -rf "$1" && mkdir -p "$1" || return 1
+	for f in "$root"/* "$root"/.[!.]*; do
+		[ -e "$f" ] || continue
+		[ "${f##*/}" = .git ] && continue
+		cp -R "$f" "$1/" || return 1
+	done
+}
+
+# plant <number> <slot> <row> <file> <check> <test file>: the fault of that number in $faults, planted
+# in a copy of its own made at the slot's place, and its Go test run alone there. A slot's place is
+# the same for each fault it takes, so that Go's build cache serves the packages the fault leaves as
+# they are.
+plant() {
+	tree=$tmp/slot.$2 out=$tmp/res/$1.json id=$3 file=$4 c=$5 tf=$6
+	line=$(printf '%s\n' "$faults" | sed -n "$1p")
+	old=$(printf '%s\n' "$line" | cut -f3) new=$(printf '%s\n' "$line" | cut -f4)
+	copy "$tree" || { bad "$id: the repository could not be copied for the fault in $file"; return; }
+	old=$old new=$new awk 'BEGIN { old = ENVIRON["old"]; new = ENVIRON["new"] }
+		{ i = index($0, old); if (i) $0 = substr($0, 1, i - 1) new substr($0, i + length(old)); print }' \
+		"$root/$file" >"$tree/$file"
+	named=$(awk -F'\t' -v c="$c" '$4 == c { print; exit }' "$tmp/named")
+	mod=$(printf '%s' "$named" | cut -f1) rel=$(printf '%s' "$named" | cut -f2) name=${c#*:}
 	path=$(cd "$root/$mod" && go list -m)
-	run "$tmp/tree" "$mod" "$rel" "$(pattern "$name")" "$tmp/fault.json"
-	case "$(verdict "$tmp/fault.json" "$path" "$rel" "$name")" in
+	run "$tree" "$mod" "$rel" "$(pattern "$name")" "$out"
+	case "$(verdict "$out" "$path" "$rel" "$name")" in
 	fail) say "ok   $id: $c fails with a fault in $file"; echo ok >>"$tmp/planted" ;;
 	pass) bad "$id: $c passes with a fault in $file, so it does not check that fault" ;;
 	*)
+		if cons=$(elsewhere "$out" "$mod" "$path" "$rel" "$tf"); then
+			say "$id: $c runs elsewhere, so its fault in $file is not judged here: $tf builds only where //go:build $cons holds"
+			echo ok >>"$tmp/elsewhere.faults"
+			return
+		fi
 		bad "$id: $c did not run with a fault in $file; a fault must build"
-		grep -v '^{' "$tmp/fault.json" | head -n 5 | sed 's/^/    /'
-		jq -R -r 'fromjson? | select(.Action == "build-output") | .Output' "$tmp/fault.json" 2>/dev/null | head -n 5 | sed 's/^/    /'
+		grep -v '^{' "$out" | head -n 5 | sed 's/^/    /'
+		jq -R -r 'fromjson? | select(.Action == "build-output") | .Output' "$out" 2>/dev/null | head -n 5 | sed 's/^/    /'
 		;;
 	esac
-	cp "$root/$file" "$tmp/tree/$file"
-done
-planted=0
+}
+
+# Each chosen fault, planted in a copy of its own, makes its Go test fail. The faults go side by side,
+# $jobs at a time: a queue on descriptor 9 holds the free slots, a fault takes one before it starts
+# and gives it back when it ends, and each fault's lines are printed in the list's order once every
+# fault has ended.
+mkdir "$tmp/res"
+mkfifo "$tmp/slots"
+exec 9<>"$tmp/slots"
+s=0
+while [ "$s" -lt "$jobs" ]; do s=$((s + 1)); echo "$s" >&9; done
+while IFS='	' read -r n id file c tf; do
+	read -r slot <&9
+	{ plant "$n" "$slot" "$id" "$file" "$c" "$tf" >"$tmp/res/$n.out" 2>&1 9>&-; echo "$slot" >&9; } &
+done <"$tmp/chosen"
+wait
+exec 9>&-
+while IFS='	' read -r n _; do cat "$tmp/res/$n.out"; done <"$tmp/chosen"
+planted=0 others=
 [ -f "$tmp/planted" ] && planted=$(wc -l <"$tmp/planted" | tr -d ' ')
-say "$planted faults planted, each failing its check"
+[ -f "$tmp/elsewhere.faults" ] && others=", $(wc -l <"$tmp/elsewhere.faults" | tr -d ' ') not judged here"
+say "$planted of $(wc -l <"$tmp/chosen" | tr -d ' ') faults planted, each failing its check$others"
 [ -f "$tmp/failed" ] && refuse
 say ok
