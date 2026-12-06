@@ -224,10 +224,15 @@ func fence(l string) bool {
 }
 
 // headingAnchors are the anchors of a Markdown file's headings outside its fenced blocks, as GitHub
-// makes them, a heading's second and later twins with -1, -2 and on after the slug.
+// makes them, a heading's second and later twins with -1, -2 and on after the slug. A file's anchors
+// are read once, however many links name them.
 func headingAnchors(t *tree, rel string) map[string]bool {
+	if out, ok := t.anchors[rel]; ok {
+		return out
+	}
 	b, _ := t.read(rel)
 	out := map[string]bool{}
+	t.anchors[rel] = out
 	seen := map[string]int{}
 	fenced := false
 	for _, l := range splitLines(string(b)) {
@@ -235,8 +240,11 @@ func headingAnchors(t *tree, rel string) map[string]bool {
 			fenced = !fenced
 			continue
 		}
+		if fenced || !strings.HasPrefix(l, "#") {
+			continue
+		}
 		m := headingRE.FindStringSubmatch(l)
-		if fenced || m == nil {
+		if m == nil {
 			continue
 		}
 		s := slug(m[1])

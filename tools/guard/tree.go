@@ -17,11 +17,13 @@ import (
 )
 
 // A tree is the repository the rules read, rooted at a directory. Paths are relative to the root and
-// written with "/", as the rules print them. Each Go file is parsed once, however many rules read it.
+// written with "/", as the rules print them. Each Go file is parsed once, and each Markdown file's
+// headings are read once, however many rules or links read them.
 type tree struct {
 	root    string
 	parsed  map[string]*goFile
 	reads   map[string][]byte
+	anchors map[string]map[string]bool
 	listed  bool
 	entries []entry
 
@@ -39,7 +41,7 @@ type goFile struct {
 }
 
 func newTree(root string) *tree {
-	return &tree{root: root, parsed: map[string]*goFile{}, reads: map[string][]byte{}}
+	return &tree{root: root, parsed: map[string]*goFile{}, reads: map[string][]byte{}, anchors: map[string]map[string]bool{}}
 }
 
 func (t *tree) abs(rel string) string {

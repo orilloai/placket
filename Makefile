@@ -50,6 +50,11 @@ endif
 # together. Every step still runs once, and a step that reads another's output names it as a
 # prerequisite. `make ci CI_JOBS=1` runs them one by one.
 MAKEFLAGS += -j$(CI_JOBS) --output-sync=target
+# One step waits for another it does not read: in ci, mutants starts once tests has ended. Mutating
+# the whole core, as GitHub's job ci does on a push to main, keeps every processor busy for minutes,
+# and beside it the modules' test runs, with the race detector, ran past go test's time limit of ten
+# minutes. Run alone, `make mutants` still runs no test step first.
+mutants: tests
 endif
 
 # TURNS opens, on descriptor 9, a queue of $$turns turns in the directory given: a job of a step
@@ -161,7 +166,9 @@ secrets: build
 # every run has ended. -count=1 keeps a cached result from standing in for a run. Its output, coverage
 # profile and status go to $(WORK)/tests/, for race, fuzz-seeds and coverage-reported to read; each of them runs
 # it first, so run alone, each makes the run itself, and in ci it runs once. It prints one line per
-# module and fails only when a module's packages cannot be listed: the steps that read it judge it.
+# module, then one per package of it that go test timed, "tests: <module>: <package>: passed in <time>"
+# or "failed in", so that a package nearing go test's limit shows before it fails. It fails only when
+# a module's packages cannot be listed: the steps that read it judge it.
 TESTS = $(WORK)/tests
 tests: build
 	@$(START) set -e; $(OWN_WORK); rm -rf "$(TESTS)"; mkdir "$(TESTS)"; : >"$(TESTS)/modules"; : >"$(TESTS)/run"; \
@@ -178,6 +185,8 @@ tests: build
 		while read -r m k; do \
 			rc=$$(cat "$(TESTS)/$$k.rc"); echo "$$m $$k $$rc" >>"$(TESTS)/modules"; \
 			if [ "$$rc" -eq 0 ]; then echo "$@: $$m: passed"; else echo "$@: $$m: failed"; fi; \
+			awk -F '\t' -v p="$@: $$m: " '$$1 == "ok  " && NF >= 3 { print p $$2 ": passed in " $$3 } \
+				$$1 == "FAIL" && NF >= 3 { print p $$2 ": failed in " $$3 }' "$(TESTS)/$$k.out"; \
 		done <"$(TESTS)/run"; echo "$@: ok" $(END)
 
 # SHOWN is an awk program that prints a test run's output without the lines of tests that passed or
