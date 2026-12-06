@@ -76,9 +76,11 @@ func TestGetKeepsABodyItCannotWrite(t *testing.T) {
 
 // TestGetHandsOverABodyItCannotRecord fetches a note when the state directory cannot take
 // delivered.jsonl, then salts.jsonl, then, with --keep, kept.jsonl: the directory is made read-only
-// with the files before the one that fails already there. The body is printed on standard output,
-// the delivery's line and then error state naming the file on standard error, exit 3; with --json
-// the object holds the delivery and the error.
+// with the files named already there. With --keep, kept.jsonl fails with salts.jsonl there, and with
+// neither there, when the error names kept.jsonl, the first record that fails. The body is printed
+// on standard output, the delivery's line and then error state naming the file on standard error,
+// exit 3; with --json the object holds the delivery and the error. No salt is recorded: with
+// --keep, a delivery that cannot be kept gets no salt.
 func TestGetHandsOverABodyItCannotRecord(t *testing.T) {
 	t.Parallel()
 	for _, c := range []struct {
@@ -89,8 +91,13 @@ func TestGetHandsOverABodyItCannotRecord(t *testing.T) {
 		{"delivered.jsonl", nil, nil},
 		{"salts.jsonl", []string{"delivered.jsonl"}, nil},
 		{"kept.jsonl", []string{"delivered.jsonl", "salts.jsonl"}, []string{"--keep"}},
+		{"kept.jsonl", []string{"delivered.jsonl"}, []string{"--keep"}},
 	} {
-		t.Run(c.file, func(t *testing.T) {
+		name := c.file + " with nothing there"
+		if len(c.there) > 0 {
+			name = c.file + " with " + strings.Join(c.there, " and ") + " there"
+		}
+		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			a := newAccord(t, "p1", "p2")
 			a.start(t)
@@ -126,6 +133,9 @@ func TestGetHandsOverABodyItCannotRecord(t *testing.T) {
 			if err := json.Unmarshal([]byte(r.stdout), &o); err != nil || r.code != 3 || o.Exit != 3 || o.Delivery.ReceiptID != ids[1] ||
 				o.Delivery.Text != "two" || o.Error != "state" || len(o.Detail) != 1 || o.Detail[0] != c.file {
 				t.Fatalf("get --json: %v", r)
+			}
+			if b, err := os.ReadFile(filepath.Join(dir, "salts.jsonl")); err != nil && !errors.Is(err, os.ErrNotExist) || len(b) != 0 {
+				t.Fatalf("salts.jsonl holds %q, %v, want no salt", b, err)
 			}
 		})
 	}
