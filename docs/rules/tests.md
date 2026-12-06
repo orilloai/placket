@@ -64,7 +64,7 @@ Coverage is reported, never gated; the number in a pull request comes from CI. O
 
 Why: a gate invites tests written for the number. Those three packages sign, check and decide, so a bug planted there that no test catches is a bug a verifier could ship.
 
-Checked by: `make ci` reports coverage, step `coverage-reported`, and gates the score, step `mutants` (`tools/mutants/mutants.sh`, with the floors in the `Makefile`). GitHub's job `ci` on a push to `main` mutates the whole core; a pull request mutates only the files of those three packages it changes, and the whole package when it changes the package's tests.
+Checked by: `make ci` reports coverage, step `coverage-reported`, and gates the score, step `mutants` (`tools/mutants/mutants.sh`, with the floors in the `Makefile`). GitHub's job `ci` on a push to `main` mutates the whole core; a pull request mutates only the files of those three packages it changes, and the whole package when it changes the package's tests or removes or renames one of its files.
 
 ## `schemas-hold`
 

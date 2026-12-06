@@ -195,6 +195,28 @@ if expect 2 'mutants: core/receipts: its tests changed; the whole package' \
 	echo "ok   $name: a deleted test file mutates its whole package, and refuses"
 fi
 
+# A removed source file leaves no file of it to mutate, and takes what it held from the package: the
+# whole package is mutated and judged.
+name=changed-file-removed
+cases=$((cases + 1))
+setup='git rm -q core/receipts/q.go && git -c user.name=test -c user.email=test@example.com commit -q -m "remove a file"'
+run
+if expect 0 'mutants: core/receipts: q.go removed; the whole package' \
+	'mutants: core/receipts: 3 killed, 0 lived, 0 not covered, 0 timed out: 100.00%, floor 75.00%' 'mutants: ok' &&
+	! grep -q 'core/signing' "$tmp/out"; then
+	echo "ok   $name: a removed source file mutates its whole package"
+fi
+
+# A renamed source file is a removed one too: the whole package, and not the new name alone.
+name=changed-file-renamed
+cases=$((cases + 1))
+setup='git mv core/receipts/r.go core/receipts/r2.go && git -c user.name=test -c user.email=test@example.com commit -q -m "rename a file"'
+run
+if expect 0 'mutants: core/receipts: r.go removed; the whole package' \
+	'mutants: core/receipts: 3 killed, 0 lived, 1 not covered, 0 timed out: 75.00%, floor 75.00%' 'mutants: ok'; then
+	echo "ok   $name: a renamed source file mutates its whole package"
+fi
+
 # Without a merge base, every gated package is mutated whole, and no other.
 name=no-merge-base
 cases=$((cases + 1))

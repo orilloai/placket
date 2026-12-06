@@ -15,9 +15,11 @@
 #   already mutated that commit.
 # - changed (any other run): only the gated packages' files that changed since the merge base of BASE
 #   and HEAD, committed or not. A changed test file or testdata/ file changes what the package's tests
-#   catch anywhere in it, so the whole package is mutated. When the changed files score below the
-#   floor, the whole package is mutated and judged instead, since the floor is the package's. Where no
-#   gated file changed, no mutant runs. Without a merge base, every gated package is mutated whole.
+#   catch anywhere in it, so the whole package is mutated. A source file removed, or renamed, is gone
+#   with what it held, and no file of it is left to mutate, so the whole package is mutated then too.
+#   When the changed files score below the floor, the whole package is mutated and judged instead,
+#   since the floor is the package's. Where no gated file changed, no mutant runs. Without a merge
+#   base, every gated package is mutated whole.
 #
 # The environment: PLACKET_GREMLINS, the tool's binary; MUTANT_FLOORS, "<package>=<floor>" for each
 # gated package, the floor a percentage with two decimals; MUTANTS and BASE, as above; MUTANT_WORK, a
@@ -163,17 +165,25 @@ else
 		echo "$step: no merge base of ${BASE:-origin/main} and HEAD; every gated package, whole"
 		changed=
 	else
-		changed=$({ git diff --name-only "$base" -- core && git ls-files --others --exclude-standard -- core; } | sort -u)
+		changed=$({ git diff --no-renames --name-only "$base" -- core && git ls-files --others --exclude-standard -- core; } | sort -u)
 	fi
 	ran=0
 	for pkg in $gated; do
 		files=
 		whole=
+		removed=
 		if [ -z "$base" ]; then whole=1; fi
 		for f in $(printf '%s\n' "$changed" | grep "^core/$pkg/" || :); do
 			case ${f#core/"$pkg"/} in
 			*/* | *_test.go) whole=1 ;;
-			*.go) [ -e "$f" ] && files="$files ${f##*/}" ;;
+			*.go)
+				if [ -e "$f" ]; then
+					files="$files ${f##*/}"
+				else
+					whole=1
+					removed="$removed ${f##*/}"
+				fi
+				;;
 			esac
 		done
 		[ -n "$whole" ] || [ -n "$files" ] || continue
@@ -188,6 +198,8 @@ else
 				echo "$step: core/$pkg:$files: $(counts), floor $(percent "$fl")%"
 				continue
 			fi
+		elif [ -n "$removed" ]; then
+			echo "$step: core/$pkg:$removed removed; the whole package"
 		elif [ -n "$base" ]; then
 			echo "$step: core/$pkg: its tests changed; the whole package"
 		fi
