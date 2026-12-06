@@ -2,7 +2,8 @@
 # scripts/release-detect.sh says whether a push to main is a release (docs/release.md): a release when
 # the push adds one version section to CHANGELOG.md, a resume when that version's tag is at the push
 # and its release is missing or a draft, and otherwise not a release push, or a refusal with its
-# reason.
+# reason. A release or a resume is refused when the push's go.mod does not require the core at the
+# release's own version.
 #
 # Each case builds a small git repository at run time and runs the script in it, checking the exact
 # line it prints, its exit code and the notes it writes.
@@ -37,8 +38,9 @@ commit() {
 }
 
 # release_section <version> <date>: the changelog with the Unreleased section moved under <version>,
-# above the sections already there.
+# above the sections already there, and go.mod requiring the core at v<version>.
 release_section() {
+	printf 'module github.com/orilloai/placket\n\ngo 1.27\n\nrequire github.com/orilloai/placket/core v%s\n' "$1" >"$repo/go.mod"
 	{
 		printf '# Changelog\n\n## [Unreleased]\n\n## [%s] - %s\n\n### Added\n\n- Something new.\n- `placket version`.\n\n' "$1" "$2"
 		sed -n '/^## \[[0-9]/,$p' "$repo/CHANGELOG.md"
@@ -244,5 +246,52 @@ dated 2100-02-28 2100-03-01 0 "release 0.1.0" \
 	"a section dated the day before March 1 in a century year that is not a leap year is a release"
 dated 2000-02-28 2000-03-01 1 "release: refused: 0.1.0 is dated 2000-02-28, more than one day from 2000-03-01" \
 	"a section dated two days before March 1 in a century year that is a leap year is refused"
+
+# D5: the core the push's go.mod requires. A release builds the binary against the core of its own
+# version, so a push whose go.mod requires another core, or none, is refused, as a release and as a
+# resume.
+fresh
+before=$(g rev-parse HEAD)
+release_section 0.2.0 2026-12-01
+printf 'module github.com/orilloai/placket\n\ngo 1.27\n\nrequire github.com/orilloai/placket/core v0.1.0\n' >"$repo/go.mod"
+after=$(commit 'Release 0.2.0, against core v0.1.0')
+expect "a release whose go.mod requires another core is refused" 1 \
+	"release: refused: go.mod requires core v0.1.0, not v0.2.0" \
+	--before "$before" --after "$after" --today 2026-12-01 --release-state none
+g tag -a v0.2.0 -m v0.2.0 "$after"
+expect "a resume whose go.mod requires another core is refused" 1 \
+	"release: refused: go.mod requires core v0.1.0, not v0.2.0" \
+	--before "$before" --after "$after" --today 2026-12-01 --release-state draft
+g tag -d v0.2.0 >/dev/null
+
+printf 'module github.com/orilloai/placket\n\ngo 1.27\n\nrequire github.com/orilloai/placket/core v0.2.0-rc.1 // indirect\n' >"$repo/go.mod"
+after=$(commit 'Release 0.2.0, against a core pre-release')
+expect "a release whose go.mod requires a pre-release of its core is refused" 1 \
+	"release: refused: go.mod requires core v0.2.0-rc.1, not v0.2.0" \
+	--before "$before" --after "$after" --today 2026-12-01 --release-state none
+
+printf 'module github.com/orilloai/placket\n\ngo 1.27\n\nrequire example.com/other v0.2.0\n' >"$repo/go.mod"
+after=$(commit 'Release 0.2.0, with no core')
+expect "a release whose go.mod requires no core is refused" 1 \
+	"release: refused: go.mod does not require core v0.2.0" \
+	--before "$before" --after "$after" --today 2026-12-01 --release-state none
+
+g rm -q go.mod
+after=$(commit 'Release 0.2.0, with no go.mod')
+expect "a release with no go.mod is refused" 1 \
+	"release: refused: go.mod does not require core v0.2.0" \
+	--before "$before" --after "$after" --today 2026-12-01 --release-state none
+
+# The core in a require block, beside another module and a comment, is read as a lone require is;
+# a commented-out require is not.
+printf 'module github.com/orilloai/placket\n\ngo 1.27\n\n// require github.com/orilloai/placket/core v0.1.0\n\nrequire (\n\texample.com/other v0.1.0\n\tgithub.com/orilloai/placket/core v0.2.0 // the core\n)\n' >"$repo/go.mod"
+after=$(commit 'Release 0.2.0, the core in a block')
+expect "a release whose go.mod requires its core in a block is a release" 0 "release 0.2.0" \
+	--before "$before" --after "$after" --today 2026-12-01 --release-state none
+printf 'module github.com/orilloai/placket\n\ngo 1.27\n\nrequire (\n\tgithub.com/orilloai/placket/core v0.1.0\n)\n' >"$repo/go.mod"
+after=$(commit 'Release 0.2.0, another core in a block')
+expect "a release whose go.mod requires another core in a block is refused" 1 \
+	"release: refused: go.mod requires core v0.1.0, not v0.2.0" \
+	--before "$before" --after "$after" --today 2026-12-01 --release-state none
 
 exit $failed

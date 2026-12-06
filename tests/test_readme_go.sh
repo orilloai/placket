@@ -3,7 +3,8 @@
 # receipts vector's reference and receipts, it prints exactly the number the vector expects to
 # verify, and exits 0. It refuses a changed signature by naming the receipt, and an input the
 # canonical form refuses, such as a repeated name or a second value. The README's Go section gives
-# the go get line of a tagged core and says what the core's packages promise.
+# the go get line of the core at the tag the root's go.mod requires, the one a release ships with,
+# and says what the core's packages promise.
 set -u
 
 root=$(cd "$(dirname "$0")/.." && pwd)
@@ -24,7 +25,12 @@ if [ ! -s "$tmp/section.md" ]; then
 	echo "FAIL README.md has no section '## Use the core from Go'"
 	exit 1
 fi
-for want in 'go get github.com/orilloai/placket/core@v0.1.1' '0.x, may change' 'internal/'; do
+core=$(sed -n 's|^require github.com/orilloai/placket/core \(v[0-9][0-9]*\.[0-9][0-9]*\.[0-9][0-9]*\)$|\1|p' "$root/go.mod")
+if [ -z "$core" ]; then
+	echo "FAIL go.mod has no line 'require github.com/orilloai/placket/core vX.Y.Z'"
+	exit 1
+fi
+for want in "go get github.com/orilloai/placket/core@$core" '0.x, may change' 'internal/'; do
 	if grep -qF "$want" "$tmp/section.md"; then
 		echo "ok   the Go section says: $want"
 	else
@@ -39,7 +45,7 @@ if [ "$(grep -c '^```go$' "$tmp/section.md")" -ne 1 ] || [ ! -s "$tmp/example/ma
 	echo "FAIL the Go section does not hold exactly one go block"
 	exit 1
 fi
-printf 'module example.com/verify\n\ngo 1.27\n\nrequire github.com/orilloai/placket/core v0.1.1\n\nreplace github.com/orilloai/placket/core => %s/core\n' "$root" >"$tmp/example/go.mod"
+printf 'module example.com/verify\n\ngo 1.27\n\nrequire github.com/orilloai/placket/core %s\n\nreplace github.com/orilloai/placket/core => %s/core\n' "$core" "$root" >"$tmp/example/go.mod"
 if ! (cd "$tmp/example" && GOWORK=off GOFLAGS=-mod=mod GOPROXY=off go build -o "$tmp/verify" .) >"$tmp/out" 2>&1; then
 	echo "FAIL the README's Go program does not build against the core in this tree"
 	sed 's/^/    | /' "$tmp/out"
