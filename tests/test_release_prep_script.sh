@@ -494,6 +494,49 @@ $(pushed 0.8.0)
 release-prep: opened https://github.com/orilloai/placket/pull/7" &&
 	released "the run after an interrupt while the core tag is pushed" 0.8.0 2026-12-10 "$three" "$three"
 
+# R10: a clone whose git pushes, with every push, each annotated tag that points into what it pushes
+# (push.followTags), and that holds such a tag of its own: the core tag reaches origin alone.
+back_to_main
+publish v0.8.1 "$three"
+git -C "$clone" config push.followTags true
+git -C "$clone" tag -a other -m "Another tag of the clone's own" origin/main
+run 0.8.1 --date 2026-12-10
+git -C "$clone" config --unset push.followTags
+expect "a release with push.followTags set" 0 "release-prep: origin/main is $three, and its checks ci and red-green-tests passed
+release-prep: tagged core/v0.8.1 at $three and pushed it
+release-prep: release-0.8.1: the root requires core v0.8.1, CHANGELOG.md's Unreleased entries are under 0.8.1, dated 2026-12-10, and the README's go get names core@v0.8.1
+$(pushed 0.8.1)
+release-prep: opened https://github.com/orilloai/placket/pull/7"
+same "a release with push.followTags set pushes the core tag alone, and leaves the clone's other tag in the clone" \
+	"$(printf 'core/v0.8.1\nother')" "$(git -C "$origin" tag -l core/v0.8.1 other; git -C "$clone" tag -l other)"
+git -C "$clone" tag -d other >/dev/null
+
+# R11: the script interrupted the moment git has made the core tag in the clone, before it pushes it:
+# the tag is not left in the clone, and a run for the same version tags the core and goes on.
+back_to_main
+publish v0.8.2 "$three"
+cat >"$clone/.git/hooks/reference-transaction" <<'EOF'
+#!/bin/sh
+# Once refs/tags/core/v0.8.2 is made, sends the script a TERM: $PPID is git, and git's parent the script.
+[ "$1" = committed ] || exit 0
+awk '$3 == "refs/tags/core/v0.8.2" && $2 !~ /^0+$/ { made = 1 } END { exit !made }' || exit 0
+kill -TERM "$(ps -o ppid= -p "$PPID" | tr -d " ")"
+EOF
+chmod +x "$clone/.git/hooks/reference-transaction"
+run 0.8.2 --date 2026-12-10
+rm "$clone/.git/hooks/reference-transaction"
+expect "an interrupt once the core tag is made in the clone" 1 "release-prep: origin/main is $three, and its checks ci and red-green-tests passed
+release-prep: interrupted"
+same "an interrupt once the core tag is made in the clone: no core/v0.8.2 here or on origin" '' \
+	"$(git -C "$clone" tag -l core/v0.8.2; git -C "$origin" tag -l core/v0.8.2)"
+run 0.8.2 --date 2026-12-10
+expect "a run after an interrupt once the core tag is made tags the core" 0 "release-prep: origin/main is $three, and its checks ci and red-green-tests passed
+release-prep: tagged core/v0.8.2 at $three and pushed it
+release-prep: release-0.8.2: the root requires core v0.8.2, CHANGELOG.md's Unreleased entries are under 0.8.2, dated 2026-12-10, and the README's go get names core@v0.8.2
+$(pushed 0.8.2)
+release-prep: opened https://github.com/orilloai/placket/pull/7" &&
+	released "the run after an interrupt once the core tag is made" 0.8.2 2026-12-10 "$three" "$three"
+
 # The refusals: each prints its one line and changes nothing. Versions compare by number.
 back_to_main
 git -C "$seed" tag -a core/v0.10.0 -m "placket core v0.10.0" "$first"
@@ -515,6 +558,11 @@ git -C "$clone" checkout -q -- NOTES.md
 echo 'Not committed.' >"$clone/scratch.txt"
 refused "a working tree with a file not committed is refused" 1 \
 	"release-prep: refused: the working tree has changes; commit or stash them first" 0.11.0
+# git status shows no file it does not track when status.showUntrackedFiles is no.
+git -C "$clone" config status.showUntrackedFiles no
+refused "a working tree with a file not committed is refused, whatever status.showUntrackedFiles says" 1 \
+	"release-prep: refused: the working tree has changes; commit or stash them first" 0.11.0
+git -C "$clone" config --unset status.showUntrackedFiles
 rm "$clone/scratch.txt"
 
 cp "$clone/.git/index" "$tmp/index"
@@ -601,6 +649,15 @@ refused "a day past the end of its month is a usage error" 2 "release-prep: usag
 refused "February 29 in a common year is a usage error" 2 "release-prep: usage: --date YYYY-MM-DD" 0.11.0 --date 2100-02-29
 refused "a thirteenth month is a usage error" 2 "release-prep: usage: --date YYYY-MM-DD" 0.11.0 --date 2026-13-01
 refused "a day zero is a usage error" 2 "release-prep: usage: --date YYYY-MM-DD" 0.11.0 --date 2026-12-00
+# A date or a version is one line and nothing else: a line before or after it, or a newline at its
+# end, is a usage error.
+nl='
+'
+refused "a date followed by an extra line is a usage error" 2 "release-prep: usage: --date YYYY-MM-DD" 0.11.0 --date "2026-12-09${nl}extra"
+refused "a date after an extra line is a usage error" 2 "release-prep: usage: --date YYYY-MM-DD" 0.11.0 --date "extra${nl}2026-12-09"
+refused "a date with a newline at its end is a usage error" 2 "release-prep: usage: --date YYYY-MM-DD" 0.11.0 --date "2026-12-09$nl"
+refused "a version followed by an extra line is a usage error" 2 "release-prep: usage: release-prep.sh X.Y.Z [--date YYYY-MM-DD]" \
+	"0.11.0${nl}extra" --date 2026-12-09
 # The make target gives VERSION and DATE to the script as they are: a value that holds shell syntax
 # is refused as a usage error, and runs nothing.
 # make_prep <name> <usage> <assignment>...: make release-prep with the assignments prints exactly the
