@@ -160,6 +160,8 @@ func refuse(why string) {
 
 Fed that vector, it prints `verified: 3`. Change one character of a receipt's signature and it exits 1, naming the first receipt that fails. It refuses an input the canonical form refuses, such as one with a repeated name or bytes after the object, and verifies nothing.
 
+`verified` means only that the receipts hold under the reference the program was given. Anyone can make a key, sign receipts with it, and put its reference beside them, so an input that agrees with itself does not show who the mediator was. Take the reference from your own trusted record of the mediator, obtained apart from the receipts you check, as the [threat model](docs/security/threat-model.md) and [verify](docs/verify.md) say. The example reads both from one input only to stay short.
+
 ## What a receipt claims
 
 Each receipt states one decision about one part, under one Accord: the part's salted digest and kind, the two keys, the Accord, the card that names the decision module, and a time. Whoever holds the body and its salt can show that a part is the one judged. `placket show` prints, for each receipt, the line of what it claims, and `placket verify` prints the claim of a verified journal:
