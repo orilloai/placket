@@ -314,6 +314,71 @@ func TestAFetchOwnThatCannotRecordASaltLeavesNothingUnkept(t *testing.T) {
 	}
 }
 
+// TestADeliveryThatCannotBeKeptGetsNoSalt fetches a note with client.Get, with keep, and with
+// client.FetchOwn, when the state directory cannot take kept.jsonl, made read-only with
+// delivered.jsonl and salts.jsonl already there: each returns the note and the state directory's
+// error naming kept.jsonl, salts.jsonl holds no salt, and FetchOwn's Unkept is the note's line, for
+// the caller to keep.
+func TestADeliveryThatCannotBeKeptGetsNoSalt(t *testing.T) {
+	t.Parallel()
+	for _, own := range []bool{false, true} {
+		name := "client.Get"
+		if own {
+			name = "client.FetchOwn"
+		}
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			w := newWorld(t)
+			if _, err := w.open(t, "proposer").Give(context.Background(), client.Message{To: w.refs["applier"], Kind: "note", Body: note("One.")}, false); err != nil {
+				t.Fatal(err)
+			}
+			a := w.open(t, "applier")
+			if err := a.Lock(); err != nil {
+				t.Fatal(err)
+			}
+			a.Unlock()
+			dir := a.Dir().Path()
+			for _, f := range []string{state.FileDelivered, state.FileSalts} {
+				if err := os.WriteFile(filepath.Join(dir, f), nil, 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if err := os.Chmod(dir, 0o500); err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = os.Chmod(dir, 0o700) })
+			var d *client.Delivery
+			var unkept []byte
+			var err error
+			if own {
+				var o client.Own
+				o, err = a.FetchOwn(context.Background(), "q-none", "r-none")
+				if len(o.Others) == 1 {
+					d = o.Others[0]
+				}
+				unkept = o.Unkept
+			} else {
+				var g client.Got
+				g, err = a.Get(context.Background(), 0, true)
+				d = g.Delivery
+			}
+			var se *state.Error
+			if !errors.As(err, &se) || se.Code != state.CodeState || se.File != state.FileKept {
+				t.Fatalf("%s: %v, want the state error of %s", name, err, state.FileKept)
+			}
+			if d == nil || d.Text == nil || *d.Text != "One." {
+				t.Fatalf("%s handed over %+v", name, d)
+			}
+			if own && len(unkept) == 0 {
+				t.Fatalf("%s left Unkept empty, for a delivery it did not keep", name)
+			}
+			if s, err := a.Dir().Salts(); err != nil || len(s) != 0 {
+				t.Fatalf("salts.jsonl: %+v, %v", s, err)
+			}
+		})
+	}
+}
+
 // TestKilledAfterPersisting is the process TestADeliveryIsPersistedBeforeItIsReturned kills: it
 // fetches, with keep, and kills itself once the delivery is persisted. Run on its own it does nothing.
 func TestKilledAfterPersisting(t *testing.T) {
