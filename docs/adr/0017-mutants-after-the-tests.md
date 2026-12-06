@@ -16,5 +16,6 @@ The checker's tests had not grown: on macOS, where nothing is mutated, they took
 
 ## Consequences
 
-- On a push to `main`, the whole core's mutants run after the modules' tests, with the processors mostly to themselves, so fewer of them time out. The job takes about as long as before, since the processors were already full: the run is still held to the workflow's limit of 30 minutes.
-- A step that slows the others enough to break their time limits shows only where it runs in full. A pull request that changes a gated package's tests mutates that whole package beside the shell tests.
+- On a push to `main`, the whole core's mutants run once the modules' tests have ended, with the processors mostly to themselves. The job is no shorter for it: the processors were already full, and the run is still held to the workflow's limit of 30 minutes. On a host of two processors, `make ci MUTANTS=all` took 23 minutes, 18 of them in `mutants` after the tests.
+- The checker's tests, with the race detector, take a quarter of their old time: 71 seconds where they took 314, on the same host of two processors.
+- A step slow enough to push another past its time limit shows only where it runs in full, here on a push to `main`. A pull request that changes no file of a gated package runs no mutant, and could not show it.
