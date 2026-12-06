@@ -7,9 +7,10 @@
 # release branch already there and origin/main's checks not passed. A core tag left by an earlier run
 # for the same version is taken when its core/ is origin/main's, and refused otherwise.
 #
-# Each case runs the script in a clone of a scratch repository whose origin is a bare repository on
-# disk, with Go reading the core from a module proxy in a directory and gh a stand-in that prints the
-# checks it is given and records the pull request it is asked to open. Nothing reaches the network.
+# Each case runs the script, as its own command, in a clone of a scratch repository whose origin is a
+# bare repository on disk, with Go reading the core from a module proxy in a directory and gh a
+# stand-in that prints the workflow runs and jobs it is given and records the pull request it is
+# asked to open. Nothing reaches the network.
 set -u
 
 root=$(cd "$(dirname "$0")/.." && pwd)
@@ -31,20 +32,36 @@ printf '[user]\n\tname = placket\n\temail = placket@example.invalid\n[commit]\n\
 GIT_CONFIG_GLOBAL=$tmp/gitconfig GIT_CONFIG_NOSYSTEM=1
 GOPROXY=file://$proxy GOSUMDB=off GOPRIVATE='' GONOPROXY='' GONOSUMDB='' GOMODCACHE=$tmp/modcache
 GOFLAGS=-modcacherw GOTOOLCHAIN=local GOWORK=off
-GH_LOG=$tmp/gh.log GH_CHECKS=$tmp/checks.json
+GH_LOG=$tmp/gh.log GH_RUNS=$tmp/runs.json GH_JOBS=$tmp/jobs.json GH_BODY=$tmp/body.md
+REAL_GO=$(command -v go)
 PATH=$tmp/bin:$PATH
 export GIT_CONFIG_GLOBAL GIT_CONFIG_NOSYSTEM GOPROXY GOSUMDB GOPRIVATE GONOPROXY GONOSUMDB GOMODCACHE \
-	GOFLAGS GOTOOLCHAIN GOWORK GH_LOG GH_CHECKS PATH
+	GOFLAGS GOTOOLCHAIN GOWORK GH_LOG GH_RUNS GH_JOBS GH_BODY REAL_GO PATH
 
 mkdir "$tmp/bin"
 cat >"$tmp/bin/gh" <<'EOF'
 #!/bin/sh
-# The stand-in for gh: api prints the checks file, pr create prints a pull request's URL; each call's
-# arguments are recorded, one to a line, then "--".
-printf '%s\n' "$@" >>"$GH_LOG"
+# The stand-in for gh: api prints the workflow runs or a run's jobs, pr create writes its body to
+# GH_BODY and prints a pull request's URL; each call's arguments but the body are recorded, one to a
+# line, then "--".
+prev=''
+for a; do
+	if [ "$prev" = --body ]; then
+		printf '%s\n' "$a" >"$GH_BODY"
+		a=BODY
+	fi
+	printf '%s\n' "$a" >>"$GH_LOG"
+	prev=$a
+done
 echo -- >>"$GH_LOG"
 case $1 in
-api) [ -f "$GH_CHECKS" ] && cat "$GH_CHECKS" ;;
+api)
+	case $2 in
+	*/runs/*/jobs*) [ -f "$GH_JOBS" ] && cat "$GH_JOBS" ;;
+	*/runs*) [ -f "$GH_RUNS" ] && cat "$GH_RUNS" ;;
+	*) exit 1 ;;
+	esac
+	;;
 pr)
 	if [ -n "${GH_PR_FAIL:-}" ]; then
 		echo 'could not create the pull request' >&2
@@ -55,17 +72,39 @@ pr)
 *) exit 1 ;;
 esac
 EOF
-chmod +x "$tmp/bin/gh"
+# The stand-in for go: the real one, after it adds a line to the file TOUCH names, if any, as a
+# person might edit a file of the clone while the script runs.
+cat >"$tmp/bin/go" <<'EOF'
+#!/bin/sh
+[ -z "${TOUCH:-}" ] || echo 'Edited while the script ran.' >>"$TOUCH"
+exec "$REAL_GO" "$@"
+EOF
+chmod +x "$tmp/bin/gh" "$tmp/bin/go"
 
-# checks <ci> <red-green-tests>: the checks gh reads for origin/main, each a conclusion, a status
-# other than completed, or "none" for no run of it. A later run of ci that failed stands before it.
-checks() {
-	jq -n --arg ci "$1" --arg rg "$2" '{check_runs: ([
-		{id: 1, name: "ci", status: "completed", conclusion: "failure"},
-		{id: 2, name: "macos", status: "completed", conclusion: "success"}]
+# checks <ci> <red-green-tests> [none]: the jobs gh reads for origin/main in each later run, each a
+# conclusion, a status other than completed, or "none" for no such job, in run 10 of the loom
+# workflow on the push of origin/main; with a third argument "none", there is no run 10. "checks
+# gone" leaves gh nothing to read. The runs gh lists hold others beside it, the jobs one of another
+# run, and an earlier ci job of run 10 failed.
+checks() { checks_are="$*"; }
+
+# write_checks <ci> <red-green-tests> [none]: writes what gh reads, as checks says, for origin's main.
+write_checks() {
+	rm -f "$GH_RUNS" "$GH_JOBS"
+	[ "$1" = gone ] && return 0
+	sha=$(git -C "$origin" rev-parse main)
+	jq -n --arg s "$sha" --arg run "${3:-}" '{repository: {full_name: "orilloai/placket"},
+		head_repository: {full_name: "orilloai/placket"}, head_branch: "main", head_sha: $s} as $r | {workflow_runs: ([
+		$r + {id: 12, path: ".github/workflows/release.yml", event: "push"},
+		$r + {id: 11, path: ".github/workflows/loom.yml", event: "pull_request"}]
+		+ if $run == "none" then [] else [$r + {id: 10, path: ".github/workflows/loom.yml", event: "push"}] end)}' >"$GH_RUNS"
+	jq -n --arg s "$sha" --arg ci "$1" --arg rg "$2" '{jobs: ([
+		{id: 1, run_id: 10, head_sha: $s, name: "ci", status: "completed", conclusion: "failure"},
+		{id: 2, run_id: 10, head_sha: $s, name: "macos", status: "completed", conclusion: "success"},
+		{id: 9, run_id: 11, head_sha: $s, name: "red-green-tests", status: "completed", conclusion: "success"}]
 		+ [{id: 3, name: "ci", c: $ci}, {id: 4, name: "red-green-tests", c: $rg} | select(.c != "none")
-			| if .c == "queued" or .c == "in_progress" then {id, name, status: .c, conclusion: null}
-				else {id, name, status: "completed", conclusion: .c} end])}' >"$GH_CHECKS"
+			| {id, run_id: 10, head_sha: $s, name} + if .c == "queued" or .c == "in_progress"
+				then {status: .c, conclusion: null} else {status: "completed", conclusion: .c} end])}' >"$GH_JOBS"
 }
 
 # publish <version> <commit>: the core at <commit> of the seed, in the proxy at <version>.
@@ -114,7 +153,9 @@ git clone -q "$origin" "$clone"
 # run <args>...: the script, run in the clone, its output in $out and its exit code in $rc.
 run() {
 	: >"$GH_LOG"
-	(cd "$clone" && sh "$prep" "$@") >"$out" 2>&1
+	# shellcheck disable=SC2086 # the words checks gave
+	write_checks $checks_are
+	(cd "$clone" && "$prep" "$@") >"$out" 2>&1
 	rc=$?
 }
 
@@ -186,12 +227,19 @@ released() {
 ## [$v] - $d/")" "$(git -C "$origin" show "$head:CHANGELOG.md")"
 	same "$name: the README's go get names core@v$v" "$(printf '# placket\n\n```sh\ngo get %s@v%s\n```' "$core" "$v")" \
 		"$(git -C "$origin" show "$head:README.md")"
-	same "$name: the pull request is opened from release-$v to main" "$(printf '%s\n' api \
-		"repos/orilloai/placket/commits/$base/check-runs?per_page=100" -- pr create --repo orilloai/placket --base main \
-		--head "release-$v" --title "Release placket $v, built against core v$v" --body \
-		"Releases placket $v. It moves CHANGELOG.md's Unreleased entries under $v, dated $d, and builds the binary against the core at core/v$v, tagged at $at. Merging it releases $v (docs/release.md)." \
-		'' "If a frozen format changed since the last release, mark it released in $v in spec/frozen-formats.md on this branch before merging." --)" \
-		"$(cat "$GH_LOG")"
+	same "$name: the checks are read from the loom workflow's run, and the pull request is opened from release-$v to main" \
+		"$(printf '%s\n' api "repos/orilloai/placket/actions/workflows/loom.yml/runs?head_sha=$base&event=push&branch=main&per_page=100" -- \
+			api "repos/orilloai/placket/actions/runs/10/jobs?per_page=100" -- \
+			pr create --repo orilloai/placket --base main --head "release-$v" --title "Release placket $v, built against core v$v" \
+			--body BODY --)" "$(cat "$GH_LOG")"
+	same "$name: the pull request's body has the template's parts, in order" "$(printf '%s\n' '**Why**' '**Important points**' \
+		'**Risk**' '**How it was checked**' '**Reading map**' '- [ ] I answer for every line of this change and can explain it.' \
+		'- [ ] My commits are signed off by me (`git commit -s`). For outside contributors.')" \
+		"$(grep -E '^(\*\*|- \[ \])' "$GH_BODY")"
+	same "$name: the pull request's body names the release, its date, its core tag and origin/main" 4 \
+		"$(grep -c -F -e "Releases placket $v." -e "tagged core/v$v at $at," -e "under $v, dated $d." -e "from origin/main at $base," "$GH_BODY")"
+	same "$name: the clone's checkout is not touched, and no worktree is left" main \
+		"$(git -C "$clone" symbolic-ref --short HEAD; git -C "$clone" status --porcelain; git -C "$clone" worktree list --porcelain | grep '^worktree ' | sed 1d)"
 }
 
 # back_to_main: the clone on main at origin's, with no release branch here or on origin.
@@ -218,7 +266,8 @@ release-prep: release-0.2.0: the root requires core v0.2.0, CHANGELOG.md's Unrel
 release-prep: pushed release-0.2.0
 release-prep: opened https://github.com/orilloai/placket/pull/7" &&
 	released "the first release" 0.2.0 2026-12-07 "$main" "$main"
-same "the clone is left on release-0.2.0" release-0.2.0 "$(git -C "$clone" symbolic-ref --short HEAD)"
+same "the clone keeps the branch release-0.2.0, at origin's" "$(git -C "$origin" rev-parse release-0.2.0)" \
+	"$(git -C "$clone" rev-parse -q --verify release-0.2.0)"
 
 # R2: the pull request abandoned, its branch deleted, and main moved on with no change to core/: a
 # run for the same version takes the core tag as it is, at its first commit.
@@ -250,18 +299,26 @@ release-prep: pushed release-0.2.1
 release-prep: opened https://github.com/orilloai/placket/pull/7" &&
 	released "the next version" 0.2.1 2026-12-08 "$three" "$three"
 
-# R4: a step that fails once the core tag is pushed (here the core is not yet in the module proxy):
-# the clone is put back on main, its release branch deleted, and a run for the same version once the
-# step can pass takes the core tag.
+# R4: a step that fails once the core tag is pushed (here the core is not yet in the module proxy),
+# while a file of the clone is edited: the clone's checkout and the edit are left as they are, the
+# release branch is deleted, and a run for the same version once the step can pass takes the core tag.
 back_to_main
+TOUCH=$clone/NOTES.md
+export TOUCH
 run 0.3.0 --date 2026-12-09
+unset TOUCH
+same "a failed step after the tag leaves a file edited in the clone as it is" " M NOTES.md
+Notes.
+Edited while the script ran." "$(git -C "$clone" status --porcelain; cat "$clone/NOTES.md")"
+git -C "$clone" checkout -q -- NOTES.md
 first_line=$(sed -n 1p "$out") last_line=$(sed -n '$p' "$out")
 same "a failed step after the tag: its first lines" "release-prep: origin/main is $three, and its checks ci and red-green-tests passed
 release-prep: tagged core/v0.3.0 at $three and pushed it" "$(sed -n 1,2p "$out")"
 same "a failed step after the tag: its last line and exit" \
 	"1 release-prep: failed: go get: core/v0.3.0 is pushed; run release-prep.sh 0.3.0 again once go get can pass" "$rc $last_line"
-same "a failed step after the tag: the clone is back on main, clean, with no release branch" "main" \
-	"$(git -C "$clone" symbolic-ref --short HEAD; git -C "$clone" status --porcelain; git -C "$clone" for-each-ref 'refs/heads/release-*'; git -C "$origin" for-each-ref 'refs/heads/release-*')"
+same "a failed step after the tag: the clone is on main, with no release branch and no worktree left" main \
+	"$(git -C "$clone" symbolic-ref --short HEAD; git -C "$clone" status --porcelain; git -C "$clone" for-each-ref 'refs/heads/release-*'
+		git -C "$origin" for-each-ref 'refs/heads/release-*'; git -C "$clone" worktree list --porcelain | grep '^worktree ' | sed 1d)"
 publish v0.3.0 "$three"
 run 0.3.0 --date 2026-12-09
 expect "a run after a failed step takes the core tag" 0 "release-prep: origin/main is $three, and its checks ci and red-green-tests passed
@@ -271,8 +328,8 @@ release-prep: pushed release-0.3.0
 release-prep: opened https://github.com/orilloai/placket/pull/7" &&
 	released "the run after a failed step" 0.3.0 2026-12-09 "$three" "$three"
 
-# R5: gh cannot open the pull request once the branch is pushed: the run says so, and the clone is
-# put back on main with the branch kept.
+# R5: gh cannot open the pull request once the branch is pushed: the run says so, the clone stays on
+# main, and the branch is kept.
 back_to_main
 publish v0.4.0 "$three"
 GH_PR_FAIL=1
@@ -285,7 +342,7 @@ release-prep: release-0.4.0: the root requires core v0.4.0, CHANGELOG.md's Unrel
 release-prep: pushed release-0.4.0
     | could not create the pull request
 release-prep: failed: gh pr create: core/v0.4.0 and the branch release-0.4.0 are pushed; open the pull request by hand"
-same "a pull request gh cannot open: the clone is back on main, clean, and the branch is kept" \
+same "a pull request gh cannot open: the clone is on main, clean, and the branch is kept" \
 	"$(printf 'main\nrefs/heads/release-0.4.0\nrefs/heads/release-0.4.0')" \
 	"$(git -C "$clone" symbolic-ref --short HEAD; git -C "$clone" status --porcelain
 		git -C "$clone" for-each-ref --format='%(refname)' 'refs/heads/release-*'
@@ -331,9 +388,17 @@ refused "origin/main whose red-green-tests is running is refused" 1 \
 checks success none
 refused "origin/main with no red-green-tests run is refused" 1 \
 	"release-prep: refused: origin/main's check red-green-tests is missing, not success" 0.11.0
-rm "$GH_CHECKS"
+checks gone
 refused "origin/main whose checks gh cannot read is refused" 1 "release-prep: refused: cannot read origin/main's checks with gh" 0.11.0
+checks success success none
+refused "origin/main with no run of the loom workflow on its push is refused" 1 \
+	"release-prep: refused: origin/main's check ci is missing, not success" 0.11.0
 checks success success
+
+git -C "$clone" tag -a core/v0.11.0 -m "placket core v0.11.0" origin/main
+refused "a core tag in the clone that is not on origin is refused" 1 \
+	"release-prep: refused: core/v0.11.0 is a tag in this clone that is not on origin as it is here; delete it with git tag -d core/v0.11.0" 0.11.0
+git -C "$clone" tag -d core/v0.11.0 >/dev/null
 
 cp "$seed/CHANGELOG.md" "$tmp/changelog"
 printf '# Changelog\n\n## Unreleased\n\n## [0.1.0] - 2026-11-24\n\n### Added\n\n- The first release.\n' >"$seed/CHANGELOG.md"
@@ -359,8 +424,12 @@ refused "a version with a v is a usage error" 2 "release-prep: usage: release-pr
 refused "a version with a leading zero is a usage error" 2 "release-prep: usage: release-prep.sh X.Y.Z [--date YYYY-MM-DD]" 0.011.0
 refused "two versions are a usage error" 2 "release-prep: usage: release-prep.sh X.Y.Z [--date YYYY-MM-DD]" 0.11.0 0.12.0
 refused "a date that is not one is a usage error" 2 "release-prep: usage: --date YYYY-MM-DD" 0.11.0 --date 12/09/2026
+refused "a day past the end of its month is a usage error" 2 "release-prep: usage: --date YYYY-MM-DD" 0.11.0 --date 2026-02-31
+refused "February 29 in a common year is a usage error" 2 "release-prep: usage: --date YYYY-MM-DD" 0.11.0 --date 2100-02-29
+refused "a thirteenth month is a usage error" 2 "release-prep: usage: --date YYYY-MM-DD" 0.11.0 --date 2026-13-01
+refused "a day zero is a usage error" 2 "release-prep: usage: --date YYYY-MM-DD" 0.11.0 --date 2026-12-00
 mkdir "$tmp/nowhere"
-(cd "$tmp/nowhere" && GIT_CEILING_DIRECTORIES=$tmp sh "$prep" 0.11.0) >"$out" 2>&1
+(cd "$tmp/nowhere" && GIT_CEILING_DIRECTORIES=$tmp "$prep" 0.11.0) >"$out" 2>&1
 rc=$?
 expect "outside a git clone it is refused" 1 "release-prep: refused: not in a git clone"
 

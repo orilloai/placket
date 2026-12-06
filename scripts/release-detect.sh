@@ -16,10 +16,10 @@
 #   release: refused: <reason>, exit 1
 #
 # A release or a resume is refused unless go.mod at the push requires the core,
-# github.com/orilloai/placket/core, at vX.Y.Z, the release's own version: the core and the binary are
-# released at one version. For a release or a resume, --notes FILE gets the body of the version's
-# section. "The latest tag" is
-# the greatest vX.Y.Z tag other than one at the push. A malformed argument prints
+# github.com/orilloai/placket/core, at vX.Y.Z, the release's own version, and the tag core/vX.Y.Z is
+# at a commit whose core/ is the push's: the core and the binary are released at one version, and the
+# binary holds the core/ it was released with. For a release or a resume, --notes FILE gets the body
+# of the version's section. "The latest tag" is the greatest vX.Y.Z tag other than one at the push. A malformed argument prints
 # "release-detect: usage: ..." and exits 2.
 set -u
 
@@ -111,8 +111,10 @@ write_notes() {
 		}' >"$notes" || usage "--notes: cannot write $notes"
 }
 
-# core_required <version>: refuses a push whose go.mod does not require the core at v<version>. It
-# reads go.mod's require lines, alone or in a block, with comments left out.
+# core_required <version>: refuses a push whose go.mod does not require the core at v<version>, or
+# whose core/ is not the one tagged core/v<version>, such as when a change to core/ merged after the
+# core tag and before the release. It reads go.mod's require lines, alone or in a block, with comments
+# left out.
 core_required() {
 	required=$(git show "$after:go.mod" 2>/dev/null | awk '
 		{ sub(/\/\/.*/, "") }
@@ -120,9 +122,14 @@ core_required() {
 		$1 == "require" && $2 == "(" { block = 1; next }
 		block && $1 == "github.com/orilloai/placket/core" { print $2 }
 		!block && $1 == "require" && $2 == "github.com/orilloai/placket/core" { print $3 }')
-	[ "$required" = "v$1" ] && return 0
-	[ -n "$required" ] || refuse "go.mod does not require core v$1"
-	refuse "go.mod requires core $(echo $required), not v$1"
+	if [ "$required" != "v$1" ]; then
+		[ -n "$required" ] || refuse "go.mod does not require core v$1"
+		refuse "go.mod requires core $(echo $required), not v$1"
+	fi
+	tagged=$(git rev-parse -q --verify "refs/tags/core/v$1^{commit}") || refuse "core/v$1 is not a tag"
+	pushed=$(git rev-parse -q --verify "$after:core") || refuse "the push has no core/"
+	[ "$(git rev-parse -q --verify "$tagged:core")" = "$pushed" ] ||
+		refuse "core/ at the push differs from core/v$1's, at $tagged; release the next version"
 }
 
 # not_above_latest <version> <tag at the push>: refuses a version not greater than the latest tag.

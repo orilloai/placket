@@ -11,24 +11,25 @@
 # 1. It fetches origin, and refuses, before it changes anything, unless the working tree is clean;
 #    X.Y.Z is above the latest vX.Y.Z tag and the latest core/vX.Y.Z tag; CHANGELOG.md has entries
 #    under Unreleased and the README a line go get github.com/orilloai/placket/core@vX.Y.Z, both at
-#    origin/main; no branch release-X.Y.Z is in this clone or on origin; and origin/main's checks ci
-#    and red-green-tests passed, as gh reads them. A core/vX.Y.Z tag that is already there, left by an
-#    earlier run for X.Y.Z, is taken when its commit's core/ is origin/main's, and refused otherwise:
-#    no core tag can be moved, so the release then takes the next version.
+#    origin/main; no branch release-X.Y.Z is in this clone or on origin; and the jobs ci and
+#    red-green-tests of the loom workflow's run on the push of origin/main passed, as gh reads them.
+#    A core/vX.Y.Z tag that is already on origin, left by an earlier run for X.Y.Z, is taken when its
+#    commit's core/ is origin/main's, and refused otherwise: no core tag can be moved, so the release
+#    then takes the next version. A core/vX.Y.Z tag in this clone that is not on origin is refused.
 # 2. It tags origin/main core/vX.Y.Z, annotated "placket core vX.Y.Z", and pushes the tag.
-# 3. On a new branch, release-X.Y.Z from origin/main, it requires the core at vX.Y.Z in the root
-#    module (go get, then go mod tidy), moves CHANGELOG.md's Unreleased entries under
-#    "## [X.Y.Z] - DATE", DATE from --date or else today, and sets the README's go get line to
+# 3. In a worktree of its own, on a new branch release-X.Y.Z from origin/main, it requires the core
+#    at vX.Y.Z in the root module (go get, then go mod tidy), moves CHANGELOG.md's Unreleased entries
+#    under "## [X.Y.Z] - DATE", DATE from --date or else today, and sets the README's go get line to
 #    core@vX.Y.Z. It commits that as the user's own git does, so with their signature, and pushes the
-#    branch.
-# 4. It opens the release pull request with gh.
+#    branch. The clone's own checkout is never touched.
+# 4. It opens the release pull request with gh, its body in the shape of the pull request template.
 #
 # It prints one line per step, "release-prep: <what it did>", the last one the pull request's URL. A
 # refusal prints "release-prep: refused: <reason>" and exits 1, with nothing changed. A step that
 # fails after the core tag is pushed prints the tool's output and "release-prep: failed: <step>: ...",
-# puts the clone back on the branch it was on, deletes release-X.Y.Z unless it is on origin, and
-# exits 1; a run for X.Y.Z again then takes the core tag as it is. A malformed argument prints
-# "release-prep: usage: ..." and exits 2.
+# removes its worktree, deletes release-X.Y.Z unless it is on origin, and exits 1; a run for X.Y.Z
+# again then takes the core tag as it is. A malformed argument, or a date that is not a day of the
+# calendar, prints "release-prep: usage: ..." and exits 2.
 set -u
 
 repo=orilloai/placket
@@ -63,7 +64,13 @@ done
 printf '%s\n' "$version" | grep -Eqx '(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)' ||
 	usage "release-prep.sh X.Y.Z [--date YYYY-MM-DD]"
 [ -n "$date" ] || date=$(date +%Y-%m-%d)
-printf '%s\n' "$date" | grep -Eqx '[0-9]{4}-[0-9]{2}-[0-9]{2}' || usage "--date YYYY-MM-DD"
+# A day of the calendar: the month 01 to 12, and the day within that month, February 29 in a leap
+# year alone.
+printf '%s\n' "$date" | grep -Eqx '[0-9]{4}-[0-9]{2}-[0-9]{2}' && awk -v s="$date" 'BEGIN {
+	y = substr(s, 1, 4) + 0; m = substr(s, 6, 2) + 0; d = substr(s, 9, 2) + 0
+	split("31 28 31 30 31 30 31 31 30 31 30 31", n, " ")
+	if (y % 4 == 0 && (y % 100 != 0 || y % 400 == 0)) n[2] = 29
+	exit !(m >= 1 && m <= 12 && d >= 1 && d <= n[m]) }' || usage "--date YYYY-MM-DD"
 v=$version
 branch=release-$v
 tag=core/v$v
@@ -71,7 +78,9 @@ tag=core/v$v
 top=$(git rev-parse --show-toplevel 2>/dev/null) || refuse "not in a git clone"
 cd "$top" || refuse "cannot enter $top"
 tmp=$(mktemp -d) || refuse "cannot make a scratch directory"
-trap 'rm -rf "$tmp"' EXIT
+wt=$tmp/release
+# The worktree is removed on any exit; the clone's own checkout is never touched.
+trap 'git -C "$top" worktree remove --force "$wt" >/dev/null 2>&1; rm -rf "$tmp"; git -C "$top" worktree prune >/dev/null 2>&1' EXIT
 trap 'exit 1' INT TERM
 log=$tmp/log
 
@@ -103,8 +112,14 @@ if [ -n "$latest" ] && ! above "$v" "$latest"; then
 fi
 latest=$(versions core/v | tail -n 1)
 if at=$(git rev-parse -q --verify "refs/tags/$tag^{commit}"); then
-	# Left by an earlier run for this version: taken when it is the latest core tag and its core/ is
-	# origin/main's.
+	# Left by an earlier run for this version: taken when it is on origin as it is here, it is the
+	# latest core tag, and its core/ is origin/main's.
+	git ls-remote --tags --refs origin "refs/tags/$tag" >"$log" 2>&1 || {
+		sed 's/^/    | /' "$log"
+		refuse "cannot list origin's tags"
+	}
+	[ "$(awk -v r="refs/tags/$tag" '$2 == r { print $1 }' "$log")" = "$(git rev-parse "refs/tags/$tag")" ] ||
+		refuse "$tag is a tag in this clone that is not on origin as it is here; delete it with git tag -d $tag"
 	if above "$latest" "$v"; then
 		refuse "$v is not above the latest core tag core/v$latest"
 	fi
@@ -130,13 +145,27 @@ git ls-remote --heads origin "refs/heads/$branch" >"$log" 2>&1 || {
 }
 [ -s "$log" ] && refuse "a branch $branch is already on origin; close its pull request and delete it first"
 
-gh api "repos/$repo/commits/$sha/check-runs?per_page=100" >"$tmp/checks.json" 2>"$log" || {
+# The checks: the jobs of the newest run of the loom workflow on the push of origin/main.
+gh api "repos/$repo/actions/workflows/loom.yml/runs?head_sha=$sha&event=push&branch=main&per_page=100" >"$tmp/runs.json" 2>"$log" || {
 	sed 's/^/    | /' "$log"
 	refuse "cannot read origin/main's checks with gh"
 }
+run=$(jq -r --arg r "$repo" --arg s "$sha" '[.workflow_runs[]? | select(.path == ".github/workflows/loom.yml"
+	and .event == "push" and .head_branch == "main" and .head_sha == $s
+	and .repository.full_name == $r and .head_repository.full_name == $r)] | max_by(.id) | .id // ""' "$tmp/runs.json" 2>"$log") ||
+	refuse "cannot read origin/main's checks with gh"
+if [ -n "$run" ]; then
+	gh api "repos/$repo/actions/runs/$run/jobs?per_page=100" >"$tmp/jobs.json" 2>"$log" || {
+		sed 's/^/    | /' "$log"
+		refuse "cannot read origin/main's checks with gh"
+	}
+else
+	echo '{"jobs": []}' >"$tmp/jobs.json"
+fi
 for check in ci red-green-tests; do
-	state=$(jq -r --arg n "$check" '[.check_runs[]? | select(.name == $n)] | max_by(.id) |
-		if . == null then "missing" elif .status != "completed" then .status else .conclusion end' "$tmp/checks.json" 2>"$log") ||
+	state=$(jq -r --arg n "$check" --arg s "$sha" --argjson id "${run:-0}" '[.jobs[]? | select(.name == $n
+		and .run_id == $id and .head_sha == $s)] | max_by(.id) |
+		if . == null then "missing" elif .status != "completed" then .status else .conclusion end' "$tmp/jobs.json" 2>"$log") ||
 		refuse "cannot read origin/main's checks with gh"
 	[ "$state" = success ] || refuse "origin/main's check $check is $state, not success"
 done
@@ -155,21 +184,16 @@ if [ -z "$at" ]; then
 	fi
 	say "tagged $tag at $sha and pushed it"
 else
-	git push -q origin "refs/tags/$tag" >"$log" 2>&1 || {
-		sed 's/^/    | /' "$log"
-		refuse "cannot push $tag to origin"
-	}
 	say "$tag is already at $at, whose core/ is origin/main's, so this release takes it"
 fi
 
-# From here the core tag is pushed. fail <step>: prints the step's output, puts the clone back on the
-# branch it was on, deletes the release branch unless it is on origin, and exits 1.
+# From here the core tag is pushed. fail <step>: prints the step's output, removes the worktree,
+# deletes the release branch unless it is on origin, and exits 1.
 [ -n "$at" ] || at=$sha
-start=$(git symbolic-ref -q --short HEAD || git rev-parse HEAD)
 fail() {
 	sed 's/^/    | /' "$log"
-	git reset -q --hard >/dev/null 2>&1
-	git checkout -q "$start" >/dev/null 2>&1
+	cd "$top" || exit 1
+	git worktree remove --force "$wt" >/dev/null 2>&1
 	if [ -n "$(git ls-remote --heads origin "refs/heads/$branch" 2>/dev/null)" ]; then
 		say "failed: $1: $tag and the branch $branch are pushed; open the pull request by hand"
 	else
@@ -179,8 +203,9 @@ fail() {
 	exit 1
 }
 
-# 3. The release branch.
-git checkout -q -b "$branch" "$sha" >"$log" 2>&1 || fail "git checkout"
+# 3. The release branch, in a worktree of its own.
+git worktree add -q -b "$branch" "$wt" "$sha" >"$log" 2>&1 || fail "git worktree add"
+cd "$wt" || fail "git worktree add"
 go get "$core@v$v" >"$log" 2>&1 || fail "go get"
 go mod tidy >"$log" 2>&1 || fail "go mod tidy"
 required=$(awk '{ sub(/\/\/.*/, "") }
@@ -198,10 +223,36 @@ title="Release placket $v, built against core v$v"
 say "$branch: the root requires core v$v, CHANGELOG.md's Unreleased entries are under $v, dated $date, and the README's go get names core@v$v"
 git push -q -u origin "$branch" >"$log" 2>&1 || fail "git push"
 say "pushed $branch"
+cd "$top" || fail "git worktree remove"
+git worktree remove --force "$wt" >"$log" 2>&1 || fail "git worktree remove"
 
-# 4. The release pull request.
-body="Releases placket $v. It moves CHANGELOG.md's Unreleased entries under $v, dated $date, and builds the binary against the core at $tag, tagged at $at. Merging it releases $v (docs/release.md).
+# 4. The release pull request, its body in the shape of .github/pull_request_template.md.
+body="Releases placket $v. Merging it tags v$v at the merge, and the release workflow builds, signs and publishes the release (docs/release.md, \"Cutting a release\").
 
-If a frozen format changed since the last release, mark it released in $v in spec/frozen-formats.md on this branch before merging."
+**Why**
+
+The core and the binary are released at one version. The core is tagged $tag at $at, and this pull request builds the binary against it.
+
+**Important points**
+
+- CHANGELOG.md's Unreleased entries move under $v, dated $date. That section is the release's notes, and release-detect refuses a merge more than a day from that date.
+- The root's go.mod requires the core at v$v, and the README's go get line names it. Nothing under core/ changes.
+- If a frozen format changed since the last release, mark it released in $v in spec/frozen-formats.md on this branch before merging.
+
+**Risk**
+
+Medium: merging it publishes v$v, and no v* tag can be moved or deleted. The change is CHANGELOG.md, README.md, go.mod and go.sum alone.
+
+**How it was checked**
+
+scripts/release-prep.sh built it from origin/main at $sha, once that commit's ci and red-green-tests had passed. This pull request's own checks run on it as on any other.
+
+**Reading map**
+
+- Read closely: CHANGELOG.md's section for $v, which becomes the release notes.
+- Skim: go.mod, go.sum and README.md.
+
+- [ ] I answer for every line of this change and can explain it.
+- [ ] My commits are signed off by me (\`git commit -s\`). For outside contributors."
 url=$(gh pr create --repo "$repo" --base main --head "$branch" --title "$title" --body "$body" 2>"$log") || fail "gh pr create"
 say "opened $url"

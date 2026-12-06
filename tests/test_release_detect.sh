@@ -3,7 +3,7 @@
 # the push adds one version section to CHANGELOG.md, a resume when that version's tag is at the push
 # and its release is missing or a draft, and otherwise not a release push, or a refusal with its
 # reason. A release or a resume is refused when the push's go.mod does not require the core at the
-# release's own version.
+# release's own version, or when its core/ is not the one that version's core tag holds.
 #
 # Each case builds a small git repository at run time and runs the script in it, checking the exact
 # line it prints, its exit code and the notes it writes.
@@ -20,12 +20,14 @@ repo=$tmp/repo
 
 g() { git -C "$repo" -c user.name=placket -c user.email=placket@example.invalid -c commit.gpgsign=false -c tag.gpgsign=false "$@"; }
 
-# fresh: a repository whose first commit holds a changelog with an Unreleased section only.
+# fresh: a repository whose first commit holds a changelog with an Unreleased section only, and a
+# core.
 fresh() {
 	rm -rf "$repo"
-	mkdir "$repo"
+	mkdir -p "$repo/core"
 	g init -q
 	printf '# Changelog\n\n## [Unreleased]\n\n- Something new.\n' >"$repo/CHANGELOG.md"
+	printf 'module github.com/orilloai/placket/core\n\ngo 1.27\n' >"$repo/core/go.mod"
 	g add -A
 	g commit -q -m first
 }
@@ -38,8 +40,10 @@ commit() {
 }
 
 # release_section <version> <date>: the changelog with the Unreleased section moved under <version>,
-# above the sections already there, and go.mod requiring the core at v<version>.
+# above the sections already there, go.mod requiring the core at v<version>, and core/v<version>
+# tagged at the commit the release is made on, unless it is a tag already.
 release_section() {
+	g rev-parse -q --verify "refs/tags/core/v$1" >/dev/null || g tag -a "core/v$1" -m "placket core v$1"
 	printf 'module github.com/orilloai/placket\n\ngo 1.27\n\nrequire github.com/orilloai/placket/core v%s\n' "$1" >"$repo/go.mod"
 	{
 		printf '# Changelog\n\n## [Unreleased]\n\n## [%s] - %s\n\n### Added\n\n- Something new.\n- `placket version`.\n\n' "$1" "$2"
@@ -293,5 +297,34 @@ after=$(commit 'Release 0.2.0, another core in a block')
 expect "a release whose go.mod requires another core in a block is refused" 1 \
 	"release: refused: go.mod requires core v0.1.0, not v0.2.0" \
 	--before "$before" --after "$after" --today 2026-12-01 --release-state none
+
+# D6: the core the push holds. core/vX.Y.Z is tagged before the release pull request, so a change to
+# core/ that merges in between would leave the binary without it: such a push is refused, as a
+# release and as a resume, and so is one with no core tag of its version, or no core/.
+fresh
+before=$(g rev-parse HEAD)
+release_section 0.2.0 2026-12-01
+printf 'package x\n' >"$repo/core/x.go"
+after=$(commit 'Release 0.2.0, after a core change merged past its core tag')
+expect "a release whose core/ changed since its core tag is refused" 1 \
+	"release: refused: core/ at the push differs from core/v0.2.0's, at $before; release the next version" \
+	--before "$before" --after "$after" --today 2026-12-01 --release-state none
+g tag -a v0.2.0 -m v0.2.0 "$after"
+expect "a resume whose core/ changed since its core tag is refused" 1 \
+	"release: refused: core/ at the push differs from core/v0.2.0's, at $before; release the next version" \
+	--before "$before" --after "$after" --today 2026-12-01 --release-state draft
+g tag -d v0.2.0 >/dev/null
+g tag -d core/v0.2.0 >/dev/null
+g tag -a core/v0.2.0 -m "placket core v0.2.0" "$after"
+expect "a release whose core/ is its core tag's, at another commit, is a release" 0 "release 0.2.0" \
+	--before "$before" --after "$after" --today 2026-12-01 --release-state none
+g tag -d core/v0.2.0 >/dev/null
+expect "a release with no core tag of its version is refused" 1 "release: refused: core/v0.2.0 is not a tag" \
+	--before "$before" --after "$after" --today 2026-12-01 --release-state none
+g tag -a core/v0.2.0 -m "placket core v0.2.0" "$after"
+g rm -q -r core
+nocore=$(commit 'Release 0.2.0, with no core')
+expect "a release with no core/ is refused" 1 "release: refused: the push has no core/" \
+	--before "$before" --after "$nocore" --today 2026-12-01 --release-state none
 
 exit $failed
