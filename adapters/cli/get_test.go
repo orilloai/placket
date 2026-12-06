@@ -213,21 +213,26 @@ func cannotSalt(t *testing.T, dir string) {
 // TestGetKeepsABodyItCannotSalt fetches a note with get --keep, with and without --json, when the
 // state directory cannot take salts.jsonl, with a standard output that takes the body and one that
 // fails every write. Each exits 3, and kept.jsonl holds the delivery once, kept before its salt is
-// recorded. Without --json, standard error ends in error state salts.jsonl when the body is written
-// and in error file kept when it is not.
+// recorded. Without --json, standard error is the delivery's line and then error state salts.jsonl
+// when the body is written, on standard output, and error file kept when it is not. With --json the
+// object written holds the delivery and the error state salts.jsonl; one that cannot be written
+// ends in error file kept.
 func TestGetKeepsABodyItCannotSalt(t *testing.T) {
 	t.Parallel()
 	for _, c := range []struct {
-		flags  []string
-		broken bool
-		want   string
+		json, broken bool
+		want         string
 	}{
-		{[]string{"--keep"}, false, "error state salts.jsonl"},
-		{[]string{"--keep"}, true, "error file kept"},
-		{[]string{"--keep", "--json"}, false, ""},
-		{[]string{"--keep", "--json"}, true, ""},
+		{false, false, "error state salts.jsonl"},
+		{false, true, "error file kept"},
+		{true, false, ""},
+		{true, true, "error file kept"},
 	} {
-		name := strings.Join(append([]string{"get"}, c.flags...), " ")
+		flags := []string{"--keep"}
+		if c.json {
+			flags = append(flags, "--json")
+		}
+		name := strings.Join(append([]string{"get"}, flags...), " ")
 		if c.broken {
 			name += " to a closed output"
 		}
@@ -241,14 +246,36 @@ func TestGetKeepsABodyItCannotSalt(t *testing.T) {
 			ids := give(t, a, []string{"one"})
 			dir := a.state("p2")
 			cannotSalt(t, dir)
-			args := a.as("p2", append([]string{"get"}, c.flags...)...)
+			args := a.as("p2", append([]string{"get"}, flags...)...)
 			var r result
 			if c.broken {
 				r = runBroken(t, args...)
 			} else {
 				r = run(t, env(), args...)
 			}
-			if l := r.lines(); r.code != 3 || c.want != "" && (len(l) != 2 || !strings.HasPrefix(l[0], "delivery "+ids[0]+" kind note ") || l[1] != c.want) {
+			switch l := r.lines(); {
+			case r.code != 3:
+				t.Fatalf("get: %v", r)
+			case c.json && !c.broken:
+				var o struct {
+					Delivery struct {
+						ReceiptID string `json:"receiptId"`
+						Text      string `json:"text"`
+					} `json:"delivery"`
+					Error  string   `json:"error"`
+					Detail []string `json:"detail"`
+					Exit   int      `json:"exit"`
+				}
+				if err := json.Unmarshal([]byte(r.stdout), &o); err != nil || o.Exit != 3 || o.Delivery.ReceiptID != ids[0] ||
+					o.Delivery.Text != "one" || o.Error != "state" || len(o.Detail) != 1 || o.Detail[0] != "salts.jsonl" {
+					t.Fatalf("get --json: %v", r)
+				}
+			case c.json:
+				if len(l) == 0 || l[len(l)-1] != c.want {
+					t.Fatalf("get --json: %v", r)
+				}
+			case len(l) != 2 || !strings.HasPrefix(l[0], "delivery "+ids[0]+" kind note ") || l[1] != c.want ||
+				!c.broken && r.stdout != "one\n":
 				t.Fatalf("get: %v", r)
 			}
 			if got := keptIDs(t, dir); len(got) != 1 || got[0] != ids[0] {

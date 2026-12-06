@@ -56,7 +56,8 @@ func (s *session) fetch(wait int, keep bool) (d *delivery, kept []byte, code int
 }
 
 // saltUnrecorded reports whether a fetch's error is its failure to record the delivery's salt in
-// salts.jsonl, the last record: with keep, the client kept the delivery before it (client.Get).
+// salts.jsonl, the last record: the window handed a delivery over, and with keep the client kept it
+// before that record (client.Get).
 func saltUnrecorded(err error) bool {
 	var se *state.Error
 	return errors.As(err, &se) && se.File == state.FileSalts
