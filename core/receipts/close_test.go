@@ -19,7 +19,7 @@ const closeAt = "2026-11-12T09:10:00Z"
 
 // closedLog is a list the close tests share, in the order a close writes it: a note from the asker
 // to the receiver, which passed and was never fetched; an ask from the asker to the receiver; a
-// second note, which passed; and the ask's closed closing from the answerer, at closeAt. It returns
+// second note, which passed and was never fetched; and the ask's closed closing from the answerer, at closeAt. It returns
 // the receipts and their ids.
 func closedLog(t testing.TB, med signing.Key) ([][]byte, []string) {
 	t.Helper()
@@ -47,7 +47,7 @@ func closedLog(t testing.TB, med signing.Key) ([][]byte, []string) {
 }
 
 // closeOfLog is the close of closedLog's list, as close-2 gives it: its two chains, ordered by from,
-// each at its last receipt, and the first note, never fetched.
+// each at its last receipt, and the two notes, never fetched, in the order queued.
 func closeOfLog(t testing.TB, ids []string) receipts.Close {
 	t.Helper()
 	asker, receiver, answerer, _ := questionParties(t)
@@ -56,7 +56,7 @@ func closeOfLog(t testing.TB, ids []string) receipts.Close {
 		chains[0], chains[1] = chains[1], chains[0]
 	}
 	return receipts.Close{Accord: accord, Card: card, At: closeAt, Chains: chains,
-		Unfetched: []receipts.Unfetched{{To: receiver, Receipt: ids[0]}}}
+		Unfetched: []receipts.Unfetched{{To: receiver, Receipt: ids[0]}, {To: receiver, Receipt: ids[2]}}}
 }
 
 func buildClose(t testing.TB, c receipts.Close, med signing.Key) []byte {
@@ -101,7 +101,7 @@ func TestBuildCloseStatement(t *testing.T) {
 	want := `{"_type":"https://in-toto.io/Statement/v1","predicate":{"accord":"` + accord + `","at":"` + closeAt + `","card":"` + card +
 		`","chains":[{"from":"` + first[0] + `","receipt":"` + first[2] + `","seq":` + first[3] + `,"to":"` + first[1] + `"},` +
 		`{"from":"` + second[0] + `","receipt":"` + second[2] + `","seq":` + second[3] + `,"to":"` + second[1] + `"}],` +
-		`"mediator":"` + med.Reference() + `","unfetched":[{"receipt":"` + ids[0] + `","to":"` + receiver + `"}]},` +
+		`"mediator":"` + med.Reference() + `","unfetched":[{"receipt":"` + ids[0] + `","to":"` + receiver + `"},{"receipt":"` + ids[2] + `","to":"` + receiver + `"}]},` +
 		`"predicateType":"https://placket.tech/close/0.1","subject":[{"digest":{"sha256":"` + strings.TrimPrefix(accord, "sha256:") + `"},"name":"accord"}]}`
 	if string(payload) != want {
 		t.Fatalf("statement\n%s\nwant\n%s", payload, want)
@@ -288,6 +288,71 @@ func TestVerifyCloseMismatch(t *testing.T) {
 	}
 }
 
+// TestVerifyCloseUnfetched holds close-4's reading of a close's unfetched over a whole list: the
+// entries come in the order queued, and for each member they are the last deliveries queued to it,
+// with none after them left out, since a member fetches in the order queued (crossing-3). A fetch
+// writes no receipt, so a close that lists fewer of a member's last deliveries, or none, verifies.
+// A subset does not read unfetched.
+func TestVerifyCloseUnfetched(t *testing.T) {
+	t.Parallel()
+	med := ptesting.Key(t, "mediator")
+	asker, receiver, answerer, _ := questionParties(t)
+	note := func(n byte, to string, seq int64) entry {
+		return entry{receipts.Subject{Name: "note", Digest: digestOf(n)},
+			predicateOf(receipts.KindCrossing, asker, to, "pass", "ok", receipts.Envelope{Sender: asker, Seq: seq, Hash: mhash})}
+	}
+	// Three notes that passed: to the receiver, to the answerer, and to the receiver again.
+	list := journal(t, med, []entry{note(1, receiver, 1), note(2, answerer, 2), note(3, receiver, 3)})
+	ids := make([]string, len(list))
+	for i, r := range list {
+		s, err := receipts.Decode(r)
+		if err != nil {
+			t.Fatal(err)
+		}
+		ids[i] = s.ID
+	}
+	chains := []receipts.Final{{From: asker, To: receiver, Seq: 2, Receipt: ids[2]}, {From: asker, To: answerer, Seq: 1, Receipt: ids[1]}}
+	if canonical.Less(answerer, receiver) {
+		chains[0], chains[1] = chains[1], chains[0]
+	}
+	first, other, last := receipts.Unfetched{To: receiver, Receipt: ids[0]}, receipts.Unfetched{To: answerer, Receipt: ids[1]},
+		receipts.Unfetched{To: receiver, Receipt: ids[2]}
+	closed := func(u ...receipts.Unfetched) [][]byte {
+		c := receipts.Close{Accord: accord, Card: card, At: closeAt, Chains: chains, Unfetched: append([]receipts.Unfetched{}, u...)}
+		return append(append([][]byte{}, list...), buildClose(t, c, med))
+	}
+	for _, c := range []struct {
+		name string
+		list [][]byte
+	}{
+		{"two to one member out of the order queued", closed(last, first)},
+		{"two to two members out of the order queued", closed(other, first, last)},
+		{"a later delivery to a member left out", closed(first, other)},
+		{"only the first delivery to a member", closed(first)},
+	} {
+		if _, err := receipts.Verify(med.Reference(), c.list); !isCode(err, receipts.CodeClose, 3) {
+			t.Fatalf("%s: %v, want close at index 3", c.name, err)
+		}
+		if _, err := receipts.VerifySubset(med.Reference(), c.list); err != nil {
+			t.Fatalf("%s as a subset: %v", c.name, err)
+		}
+	}
+	for _, c := range []struct {
+		name string
+		list [][]byte
+	}{
+		{"every delivery, in the order queued", closed(first, other, last)},
+		{"the first delivery to the receiver fetched", closed(other, last)},
+		{"the answerer's delivery fetched", closed(first, last)},
+		{"only the last delivery not fetched", closed(last)},
+		{"every delivery fetched", closed()},
+	} {
+		if _, err := receipts.Verify(med.Reference(), c.list); err != nil {
+			t.Fatalf("%s: %v", c.name, err)
+		}
+	}
+}
+
 // TestVerifySubsetWithClose is U12's core (close-4): of row 8 a subset checks only that each chain it
 // holds ends where the close says; its chains may start late, and its unfetched is not read.
 func TestVerifySubsetWithClose(t *testing.T) {
@@ -434,7 +499,9 @@ func TestShowAClose(t *testing.T) {
 	for _, f := range c.Chains {
 		want = append(want, "chain from "+f.From+" to "+f.To+", seq "+strconv.FormatInt(f.Seq, 10)+", receipt "+f.Receipt)
 	}
-	want = append(want, "unfetched to "+c.Unfetched[0].To+", receipt "+c.Unfetched[0].Receipt)
+	for _, u := range c.Unfetched {
+		want = append(want, "unfetched to "+u.To+", receipt "+u.Receipt)
+	}
 	if !reflect.DeepEqual(lines, want) {
 		t.Fatalf("lines\n%q\nwant\n%q", lines, want)
 	}

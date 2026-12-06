@@ -148,7 +148,7 @@ func releasedCommand(r *run, args []string) int {
 	fmt.Fprintln(r.stderr, LineNotVerified)
 	fmt.Fprintln(r.stderr, claim)
 	fmt.Fprintln(r.stderr, Scope)
-	r.put("verified", false)
+	r.put(memberVerified, false)
 	r.put(memberClaim, claim)
 	r.put(memberNotClaimed, Scope)
 	if !*every {

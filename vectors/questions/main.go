@@ -11,7 +11,11 @@
 // It imports no package of the core.
 package main
 
-import "github.com/orilloai/placket/vectors/signatures/kit"
+import (
+	"strings"
+
+	"github.com/orilloai/placket/vectors/signatures/kit"
+)
 
 var (
 	askAndLog  = kit.AskAndLog().Build()
@@ -212,6 +216,19 @@ func main() {
 		s.Get(kit.Applier)
 		add("answer-call-refused",
 			"maybe-11, section 6 row 2: a call naming the decider but signed by the proposer's key, a decline under another Accord's id, and the proposer's call given as the decider are each answer-call; nothing is written and the question stays open", s, askAndLog)
+	}
+	{
+		s := scene()
+		q := proposal(s, askAndLog, asked, 1, "spelling")
+		call := s.Call(q, "accepted", "accepted", salt("spelling"), true, decider)
+		c := string(kit.Canon(call))
+		i := strings.LastIndex(c, `,"sig":`)
+		s.RefuseSpelled("2026-11-12T09:05:00Z", call, []byte("{ "+c[1:]), &decider, "accepted", salt("spelling"), "answer-call")
+		s.RefuseSpelled("2026-11-12T09:06:00Z", call, []byte("{"+c[i+1:len(c)-1]+","+c[1:i]+"}"), &decider, "accepted", salt("spelling"), "answer-call")
+		s.Resolve(kit.Answer{At: "2026-11-12T09:07:00Z", Question: q, Action: "accepted", Text: "accepted", Salt: salt("spelling"),
+			By: decider, Verdict: passOK, Release: true, Released: &passOK})
+		add("answer-call-not-canonical",
+			"maybe-11, section 6 row 2: the decider's accept, signed and given with its own text and salt, but spelled with a space after its first brace, or with its sig member first, is answer-call, since the call's bytes are not its canonical bytes; nothing is written, and the same call in canonical form then closes the question", s, askAndLog)
 	}
 	{
 		s := scene()

@@ -43,6 +43,11 @@
 // rest reloaded, and a questions.jsonl line
 // whose question is in no receipt line is left in the file and not handed on; each is noted on the
 // error writer. Decision record 0011 says why the journal is laid out so.
+//
+// Every file of the journal is opened without following a symbolic link at its name, and only when
+// it is a regular file; held and judged are used only when each is a directory and not a link to
+// one. Anything else in a file's place is refused, naming the file, and nothing is read, written or
+// cut through it. The journal directory itself may be reached through a link.
 package journal
 
 import (
@@ -127,9 +132,18 @@ type Disk interface {
 var OS Disk = osDisk{}
 
 // osDisk writes through the operating system. syncDir, when set, stands in for syncing a
-// directory, so a test can see which writes sync one.
+// directory, so a test can see which writes sync one; syncFile, when set, stands in for syncing an
+// appended file, so a test can see an append whose sync fails.
 type osDisk struct {
-	syncDir func(path string) error
+	syncDir  func(path string) error
+	syncFile func(f *os.File) error
+}
+
+func (d osDisk) file(f *os.File) error {
+	if d.syncFile != nil {
+		return d.syncFile(f)
+	}
+	return f.Sync()
 }
 
 func (d osDisk) dir(path string) error {
@@ -140,19 +154,21 @@ func (d osDisk) dir(path string) error {
 }
 
 // Append appends b, synced. When the file was not there, it makes it and syncs the directory too,
-// so that the new name survives a crash as surely as a later write does.
+// so that the new name survives a crash as surely as a later write does. A file that is there is
+// appended to only when it is a regular file and not a symbolic link: lines.ErrNotRegular otherwise.
+// O_EXCL makes nothing through a link either: a link at path, dangling or not, is a name that exists.
 func (d osDisk) Append(path string, b []byte) error {
 	made := true
 	f, err := os.OpenFile(path, os.O_WRONLY|os.O_APPEND|os.O_CREATE|os.O_EXCL, 0o600)
 	if errors.Is(err, fs.ErrExist) {
 		made = false
-		f, err = os.OpenFile(path, os.O_WRONLY|os.O_APPEND, 0)
+		f, err = lines.OpenOwn(path, os.O_WRONLY|os.O_APPEND, 0)
 	}
 	if err != nil {
 		return err
 	}
 	_, werr := f.Write(b)
-	serr := f.Sync()
+	serr := d.file(f)
 	cerr := f.Close()
 	if err := errors.Join(werr, serr, cerr); err != nil || !made {
 		return err
@@ -208,9 +224,12 @@ func OpenWith(dir string, stderr io.Writer, disk Disk) (*Journal, error) {
 	if err := os.MkdirAll(filepath.Join(dir, DirHeld), 0o700); err != nil {
 		return nil, &Error{Code: CodeJournal, File: DirHeld}
 	}
-	f, err := os.OpenFile(filepath.Join(dir, FileAccord), os.O_RDWR|os.O_CREATE, 0o600)
+	if err := realDir(dir, DirHeld); err != nil {
+		return nil, err
+	}
+	f, err := lines.OpenOwn(filepath.Join(dir, FileAccord), os.O_RDWR|os.O_CREATE, 0o600)
 	if err != nil {
-		return nil, &Error{Code: CodeJournal, File: FileAccord}
+		return nil, fileErr(FileAccord, err)
 	}
 	if err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
 		_ = f.Close()
@@ -236,6 +255,41 @@ func (j *Journal) Close() error {
 }
 
 func (j *Journal) path(name string) string { return filepath.Join(j.dir, name) }
+
+// fileErr is CodeJournal for the file rel, whose open, read or write failed with err. Where rel is
+// not a regular file, or is a symbolic link, errors.Is also finds lines.ErrNotRegular in it.
+func fileErr(rel string, err error) error {
+	e := &Error{Code: CodeJournal, File: rel}
+	if errors.Is(err, lines.ErrNotRegular) {
+		return lines.NotRegular(e)
+	}
+	return e
+}
+
+// realDir checks that the journal directory dir's subdirectory rel is a directory, and not a
+// symbolic link to one, so that no file of the journal is reached through a name that leaves it.
+// Anything else is CodeJournal for rel, in which errors.Is finds lines.ErrNotRegular.
+func realDir(dir, rel string) error {
+	fi, err := os.Lstat(filepath.Join(dir, rel))
+	if err != nil {
+		return &Error{Code: CodeJournal, File: rel}
+	}
+	if !fi.IsDir() {
+		return lines.NotRegular(&Error{Code: CodeJournal, File: rel})
+	}
+	return nil
+}
+
+// readFile reads the whole of the journal's file rel, a regular file opened without following a
+// symbolic link.
+func (j *Journal) readFile(rel string) ([]byte, error) {
+	f, err := lines.OpenOwn(j.path(rel), os.O_RDONLY, 0)
+	if err != nil {
+		return nil, err
+	}
+	b, err := io.ReadAll(f)
+	return b, errors.Join(err, f.Close())
+}
 
 // The accord file's one line.
 type accordLine struct {
@@ -272,7 +326,7 @@ type Record struct {
 func (j *Journal) RemoveStrays(r *Record) error {
 	for _, rel := range r.Strays {
 		if err := j.disk.Remove(j.path(rel)); err != nil {
-			return &Error{Code: CodeJournal, File: rel}
+			return fileErr(rel, err)
 		}
 		fmt.Fprintf(j.stderr, "journal: %s holds a delivery whose receipt was never journaled; it never crossed, and is removed\n", rel)
 	}
@@ -282,9 +336,9 @@ func (j *Journal) RemoveStrays(r *Record) error {
 // Found writes the accord file of a journal no window has founded an Accord in, and an empty
 // receipts.jsonl beside it, so that a founded journal always has one for its readers.
 func (j *Journal) Found(accord, card, mediatorRef, foundedAt string) error {
-	f, err := os.OpenFile(j.path(FileReceipts), os.O_WRONLY|os.O_CREATE, 0o600)
+	f, err := lines.OpenOwn(j.path(FileReceipts), os.O_WRONLY|os.O_CREATE, 0o600)
 	if err != nil {
-		return &Error{Code: CodeJournal, File: FileReceipts}
+		return fileErr(FileReceipts, err)
 	}
 	serr := f.Sync()
 	if err := errors.Join(serr, f.Close()); err != nil {
@@ -431,10 +485,15 @@ func (j *Journal) Read() (*Record, error) {
 	if len(b) == 0 {
 		// Found writes an empty receipts.jsonl before the accord file: a start stopped between the
 		// two left a journal no Accord was founded in.
-		if fi, err := os.Stat(j.path(FileReceipts)); !errors.Is(err, fs.ErrNotExist) && (err != nil || fi.Size() != 0) {
+		fi, err := os.Lstat(j.path(FileReceipts))
+		switch {
+		case errors.Is(err, fs.ErrNotExist):
+		case err == nil && !fi.Mode().IsRegular():
+			return nil, lines.NotRegular(&Error{Code: CodeJournal, File: FileReceipts})
+		case err != nil || fi.Size() != 0:
 			return nil, &Error{Code: CodeJournal, File: FileAccord, Line: 1}
 		}
-		if _, err := os.Stat(j.path(FileQuestions)); !errors.Is(err, fs.ErrNotExist) {
+		if _, err := os.Lstat(j.path(FileQuestions)); !errors.Is(err, fs.ErrNotExist) {
 			return nil, &Error{Code: CodeJournal, File: FileAccord, Line: 1}
 		}
 		return &Record{Empty: true}, nil
@@ -508,6 +567,9 @@ func (j *Journal) Read() (*Record, error) {
 		}
 	}
 
+	if err := realDir(j.dir, DirHeld); err != nil {
+		return nil, err
+	}
 	entries, err := os.ReadDir(j.path(DirHeld))
 	if err != nil {
 		return nil, &Error{Code: CodeJournal, File: DirHeld}
@@ -519,9 +581,9 @@ func (j *Journal) Read() (*Record, error) {
 	sort.Strings(names)
 	for _, name := range names {
 		rel := filepath.Join(DirHeld, name)
-		hb, err := os.ReadFile(j.path(rel))
+		hb, err := j.readFile(rel)
 		if err != nil {
-			return nil, &Error{Code: CodeJournal, File: rel}
+			return nil, fileErr(rel, err)
 		}
 		to, delivery, id, ok := ParseHeld(hb)
 		clear(hb)
@@ -541,18 +603,27 @@ func (j *Journal) Read() (*Record, error) {
 // repairedLines reads the whole lines of the file name, after removing an unterminated last line
 // with a line on the error writer. A missing file has none.
 func (j *Journal) repairedLines(name string) ([][]byte, error) {
-	b, err := os.ReadFile(j.path(name))
+	r, err := lines.OpenOwn(j.path(name), os.O_RDONLY, 0)
 	if errors.Is(err, fs.ErrNotExist) {
 		return [][]byte{}, nil
 	}
 	if err != nil {
+		return nil, fileErr(name, err)
+	}
+	b, rerr := io.ReadAll(r)
+	read, serr := r.Stat()
+	if err := errors.Join(rerr, serr, r.Close()); err != nil {
 		return nil, &Error{Code: CodeJournal, File: name}
 	}
 	if len(b) > 0 && b[len(b)-1] != '\n' {
-		// Opened for writing only when there is a line to cut.
+		// Opened for writing only when there is a line to cut, and cut only when it is the file read.
 		keep := bytes.LastIndexByte(b, '\n') + 1
-		f, err := os.OpenFile(j.path(name), os.O_RDWR, 0)
+		f, err := lines.OpenOwn(j.path(name), os.O_RDWR, 0)
 		if err != nil {
+			return nil, fileErr(name, err)
+		}
+		if opened, err := f.Stat(); err != nil || !os.SameFile(read, opened) {
+			_ = f.Close()
 			return nil, &Error{Code: CodeJournal, File: name}
 		}
 		terr := f.Truncate(int64(keep))
@@ -576,7 +647,7 @@ func (j *Journal) repairedLines(name string) ([][]byte, error) {
 // ask's receipt.
 func (j *Journal) AddQuestion(o mediator.Open) error {
 	if err := j.disk.Append(j.path(FileQuestions), append(QuestionLine(o), '\n')); err != nil {
-		return &Error{Code: CodeJournal, File: FileQuestions}
+		return fileErr(FileQuestions, err)
 	}
 	return nil
 }
@@ -594,7 +665,7 @@ func (j *Journal) AddReceipts(list [][]byte) error {
 		b = append(append(b, r...), '\n')
 	}
 	if err := j.disk.Append(j.path(FileReceipts), b); err != nil {
-		return &Error{Code: CodeJournal, File: FileReceipts}
+		return fileErr(FileReceipts, err)
 	}
 	return nil
 }
@@ -613,7 +684,7 @@ func (j *Journal) PutHeld(to string, delivery []byte) error {
 	defer clear(b)
 	rel := heldName(id)
 	if err := j.disk.Create(j.path(rel), b); err != nil {
-		return &Error{Code: CodeJournal, File: rel}
+		return fileErr(rel, err)
 	}
 	return nil
 }
@@ -622,9 +693,9 @@ func (j *Journal) PutHeld(to string, delivery []byte) error {
 // before it answers the fetch.
 func (j *Journal) TakeHeld(receiptID string) error {
 	rel := heldName(receiptID)
-	b, err := os.ReadFile(j.path(rel))
+	b, err := j.readFile(rel)
 	if err != nil {
-		return &Error{Code: CodeJournal, File: rel}
+		return fileErr(rel, err)
 	}
 	_, _, id, ok := ParseHeld(b)
 	clear(b)
@@ -632,7 +703,7 @@ func (j *Journal) TakeHeld(receiptID string) error {
 		return &Error{Code: CodeJournal, File: rel}
 	}
 	if err := j.disk.Remove(j.path(rel)); err != nil {
-		return &Error{Code: CodeJournal, File: rel}
+		return fileErr(rel, err)
 	}
 	return nil
 }
@@ -645,7 +716,7 @@ func (j *Journal) AddAnswer(call []byte) error {
 		return &Error{Code: CodeJournal, File: FileAnswers}
 	}
 	if err := j.disk.Append(j.path(FileAnswers), append(append([]byte(nil), call...), '\n')); err != nil {
-		return &Error{Code: CodeJournal, File: FileAnswers}
+		return fileErr(FileAnswers, err)
 	}
 	return nil
 }
@@ -653,14 +724,14 @@ func (j *Journal) AddAnswer(call []byte) error {
 // ReadAnswers reads the answer calls of the journal directory dir, one per whole line of
 // answers.jsonl, in file order, as verify and log read them. It takes no lock and writes nothing. A
 // directory with no answers.jsonl has none, and returns an empty list. A file that is not a regular
-// file, or a line longer than maxLine, is CodeJournal naming the file; a last line with no line
-// feed is left out, with one line on stderr.
+// file, a symbolic link among them, or a line longer than maxLine, is CodeJournal naming the file;
+// a last line with no line feed is left out, with one line on stderr.
 func ReadAnswers(dir string, stderr io.Writer) ([][]byte, error) {
 	path := filepath.Join(dir, FileAnswers)
 	if _, err := os.Lstat(path); errors.Is(err, fs.ErrNotExist) {
 		return [][]byte{}, nil
 	}
-	f, err := lines.Read(path, maxLine)
+	f, err := lines.ReadOwn(path, maxLine)
 	if errors.Is(err, lines.ErrNotRegular) {
 		return nil, lines.NotRegular(&Error{Code: CodeJournal, File: FileAnswers})
 	}
@@ -682,11 +753,12 @@ func ReadAnswers(dir string, stderr io.Writer) ([][]byte, error) {
 // ReadReceipts reads the receipts of the journal directory dir, one per whole line of
 // receipts.jsonl, in file order, as verify, reconcile and log read them. It takes no lock and
 // writes nothing. A directory with no receipts.jsonl is no journal: CodeJournal, naming the file,
-// since every window writes one when it founds, and so is one that is not a regular file, where
-// errors.Is also finds lines.ErrNotRegular. A line longer than maxLine is CodeJournal at that line.
-// A last line with no line feed is left out, with one line on stderr saying the file was cut there.
+// since every window writes one when it founds, and so is one that is not a regular file or is a
+// symbolic link, where errors.Is also finds lines.ErrNotRegular. A line longer than maxLine is
+// CodeJournal at that line. A last line with no line feed is left out, with one line on stderr
+// saying the file was cut there.
 func ReadReceipts(dir string, stderr io.Writer) ([][]byte, error) {
-	f, err := lines.Read(filepath.Join(dir, FileReceipts), maxLine)
+	f, err := lines.ReadOwn(filepath.Join(dir, FileReceipts), maxLine)
 	if errors.Is(err, lines.ErrNotRegular) {
 		return nil, lines.NotRegular(&Error{Code: CodeJournal, File: FileReceipts})
 	}
@@ -734,9 +806,11 @@ func (j *Journal) AddJudged(receiptID string, lines [][]byte) error {
 		}
 	} else if !errors.Is(err, fs.ErrExist) {
 		return &Error{Code: CodeJournal, File: DirJudged}
+	} else if err := realDir(j.dir, DirJudged); err != nil {
+		return err
 	}
 	if err := j.disk.Append(j.path(rel), b); err != nil {
-		return &Error{Code: CodeJournal, File: rel}
+		return fileErr(rel, err)
 	}
 	return nil
 }

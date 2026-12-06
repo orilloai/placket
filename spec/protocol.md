@@ -1966,9 +1966,10 @@ A command that is refused, or fails, has the members of its refusal beside what 
 | `view` | `view`, the member's own view; `hash`, its typed hash; `lines`, the lines it prints for a person |
 | `accept` | `acceptance`, the signed acceptance the window took; `founded`, whether the Accord is founded |
 | `window close` | Printed when it stops: `accord`; `close`, `{"receiptId","receipt"}`, the close receipt; and `closings`, the list of the outcomes of the closings it wrote, in order. With `--socket`, also the members `window` holds |
-| `give` | `outcome`; `question`, the ask's receipt id, when the outcome is an ask; with `--wait`, the members of `result` besides |
-| `result`, and `give --wait` | `question`; `closing`; `release`, an outcome, when the answer had a release; after an accepted or changed answer that passed, `fetched`, `true` when the answer or the version was found, `answer`, its delivery, when it was, and `deliveries`, the list of the other deliveries it fetched, empty when it fetched none. A question still open, and a wait that was interrupted, have the closing `{"word":"open"}` |
-| `answer`, `cancel` | `question`; `outcome`; `release`, when the answer had one |
+| `give` | `verified`, `false`, once it printed an outcome; `outcome`; `question`, the ask's receipt id, when the outcome is an ask; with `--wait`, the members of `result` besides |
+| `result`, and `give --wait` | `verified`, `false`, when the question closed; `question`; `closing`; `release`, an outcome, when the answer had a release; after an accepted or changed answer that passed, `fetched`, `true` when the answer or the version was found, `answer`, its delivery, when it was, and `deliveries`, the list of the other deliveries it fetched, empty when it fetched none. A question still open, and a wait that was interrupted, have the closing `{"word":"open"}` |
+| `answer` | `verified`, `false`, once it printed an outcome; `question`; `outcome`; `release`, when the answer had one |
+| `cancel` | `question`; `outcome`; `release`, when the answer had one |
 | `change` | As `answer`, and `comment` when a comment was given |
 | `decline` | `question`; `outcome`; `comment`, once the window took the decline |
 | `get` | `delivery`, when one was fetched; with `--out`, the delivery without its body, and `path`, the file the body was written to. With `--all`, in place of `delivery` and `path`, `deliveries`, the list of every delivery it fetched, in the order it fetched them, each as `get` without `--all` holds it; with `--out`, each without its body and with `path`, the file its body was written to, when it was written. `close`, `{"receiptId","receipt"}`, when the window handed out the Accord's close receipt (close-3) |
@@ -2017,7 +2018,7 @@ With `--json`, a command prints exactly one JSON object and a line feed on stand
 
 ### commands-2 Outcomes, questions and answers
 
-A give, an answer, a change, a decline, a cancel and a result say in their objects what they produced: each outcome with its product word, its reason and its receipt, the question's id under `question`, and a closing under its word. An ask's object holds the question's id under its own member, so a script never reads it out of the receipts. A comment's object says whether it crossed.
+A give, an answer, a change, a decline, a cancel and a result say in their objects what they produced: each outcome with its product word, its reason and its receipt, the question's id under `question`, and a closing under its word. An ask's object holds the question's id under its own member, so a script never reads it out of the receipts. A comment's object says whether it crossed. A give, an answer and a result print the verdicts of the receipts the window returned without verifying them, so each says so as `show` does (receipt-8): it prints `not verified` on standard error once, on the line before the first verdict it prints, and its object holds `verified`, `false`. A result whose question is still open, and a wait that was interrupted, print no verdict, and say neither.
 
 #### Scenario: an ask left open
 
@@ -2037,6 +2038,13 @@ A give, an answer, a change, a decline, a cancel and a result say in their objec
 - Given an open question
 - When its answerer declines it with a comment and `--json`
 - Then the object holds the outcome `block` with reason `declined`, and the comment `{"crossed":true,"outcome":...}` with the outcome `pass`
+
+#### Scenario: verdicts shown without verifying them
+
+- Given a give that passes, a give with `--wait` whose question is accepted, the answer that accepts it, and a `result` for a question still open
+- When each runs, without `--json` and with it
+- Then the give's, the wait's and the answer's standard error start with `not verified`, once, before the first verdict, and their objects hold `verified`, `false`
+- And the open `result` prints `open` alone on standard error, and its object holds no `verified`
 
 ### commands-3 What a command makes or fetches
 
@@ -2443,7 +2451,9 @@ A closed Accord never reopens, and nothing extends it. A member's give and a mem
 
 ### close-4 Verifying against a close
 
-Section 8 reads a close in its rows 1 to 5, and in two rows of its own. Row 8, `close`, over a whole list: the close's `chains` are exactly one entry for each chain of the receipts before it, at that chain's last `seq` and receipt id, in pair order, and no other; each entry of its `unfetched` names a distinct receipt before it that queued a delivery to the entry's `to`, one with verdict `pass` addressed to it, since a verifier cannot see a fetch; the closings with reason `closed` come together right before the close, each at the close's `at`, or end the list, as a close cut short leaves it. A closing with reason `closed` whose `at` is not the first such closing's fails `close` at its own index, whether the list ends there or a close follows; a close whose lists or `at` do not hold fails `close` at its index; a closing with reason `closed` followed by any receipt but another such closing or a close fails `close` at that receipt's index. Row 9, `after-close`: a receipt after a close fails at its index. Over a subset, a verifier checks a close's signature, its form and row 9, and of row 8 only that each chain the subset holds ends at the `seq` and receipt the close lists for it. An Accord with no receipts can be closed: its close is the first receipt, with both lists empty.
+Section 8 reads a close in its rows 1 to 5, and in two rows of its own. Row 8, `close`, over a whole list: the close's `chains` are exactly one entry for each chain of the receipts before it, at that chain's last `seq` and receipt id, in pair order, and no other; each entry of its `unfetched` names a distinct receipt before it that queued a delivery to the entry's `to`, one with verdict `pass` addressed to it; the entries come in the order of those receipts, the order queued; and for each member, the entries for it name the last receipts that queued a delivery to it, with none queued to it after them left out, since a member fetches its deliveries in the order queued (crossing-3); the closings with reason `closed` come together right before the close, each at the close's `at`, or end the list, as a close cut short leaves it. A closing with reason `closed` whose `at` is not the first such closing's fails `close` at its own index, whether the list ends there or a close follows; a close whose lists or `at` do not hold fails `close` at its index; a closing with reason `closed` followed by any receipt but another such closing or a close fails `close` at that receipt's index. Row 9, `after-close`: a receipt after a close fails at its index. Over a subset, a verifier checks a close's signature, its form and row 9, and of row 8 only that each chain the subset holds ends at the `seq` and receipt the close lists for it. An Accord with no receipts can be closed: its close is the first receipt, with both lists empty.
+
+A fetch writes no receipt, so a verifier cannot see how many of a member's deliveries were fetched: row 8 holds a close's `unfetched` to the order queued and to the end of each member's queue, never to its length. A close that lists fewer of a member's last deliveries, or none, verifies as the close written after that member fetched the rest.
 
 A whole list that verifies and ends in its close is complete against that close; a subset is never complete, and a list with no close is not. Given also a successor Accord, a verifier checks that it pins the close. The successor is the Accord whose id the verifier is given, from its own record, such as the id it accepted, and never from the files under check: the verifier is given that id, the successor's founding set and the successor's acceptances. It checks, in order: that the set's typed hash is the id given; that the list ends in a close; that the set founds with those acceptances by founding's rows 1 to 21 (section 3), with no openings, so row 21 does not run, at the `at` of the close, so the check gives one result whatever the verifier's clock says; and that the successor's policy `supersedes` names this Accord and this list's close. A set whose typed hash is not the id given, a list with no close, a successor with no `supersedes`, and one that names another Accord or another close fail the check; a set that does not found with its acceptances at the close's `at` fails with its founding code. Completeness never claims that the mediator's key signed no other list for the Accord.
 
@@ -2455,9 +2465,15 @@ A whole list that verifies and ends in its close is complete against that close;
 
 #### Scenario: a close that does not match its list
 
-- Given, each alone, a close whose `chains` names a `seq` that is not its chain's last, leaves out a chain or names one the list does not hold; whose `unfetched` names a receipt that queued nothing to its `to`, or one receipt twice; whose `at` is not its closings'; and a `closed` closing followed by a give
+- Given, each alone, a close whose `chains` names a `seq` that is not its chain's last, leaves out a chain or names one the list does not hold; whose `unfetched` names a receipt that queued nothing to its `to`, or one receipt twice, lists two deliveries out of the order queued, or names a delivery to a member and leaves out one queued to that member after it; whose `at` is not its closings'; and a `closed` closing followed by a give
 - When each is verified
 - Then each fails `close`, at the close's index, or at the give's
+
+#### Scenario: deliveries a verifier cannot see fetched
+
+- Given a list with two deliveries to the applier, and its close listing both, only the later one, or neither
+- When each is verified
+- Then each verifies, as the close written after the applier fetched none, the first, or both
 
 #### Scenario: closings with reason closed at two times
 

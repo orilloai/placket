@@ -19,7 +19,7 @@ func TestAWaitTakesOnlyItsOwnAnswer(t *testing.T) {
 	must(t, a.as("decider", "answer", "--question", q, "--text", "Yes.")...)
 	r := w.end(t)
 	l := r.lines()
-	if r.code != 0 || len(l) != 3 || !strings.HasPrefix(l[1], "accepted sha256:") || !strings.HasPrefix(l[2], "delivery ") || !strings.HasSuffix(l[2], " re "+q) {
+	if r.code != 0 || len(l) != 4 || l[0]+"\n" != notVerified || !strings.HasPrefix(l[2], "accepted sha256:") || !strings.HasPrefix(l[3], "delivery ") || !strings.HasSuffix(l[3], " re "+q) {
 		t.Fatalf("the wait: %v", r)
 	}
 	// The receipts of the ask and the answer, then the other part as get prints it, then the answer.
@@ -34,7 +34,7 @@ func TestAWaitTakesOnlyItsOwnAnswer(t *testing.T) {
 		t.Fatalf("the get: %v", g)
 	}
 	r = run(t, env(), a.as("proposer", "result", "--question", q2)...)
-	if r.code != 0 || last(r.stdout) != "Yes again." || !strings.HasPrefix(r.stderr, "accepted sha256:") {
+	if r.code != 0 || last(r.stdout) != "Yes again." || !strings.HasPrefix(r.stderr, notVerified+"accepted sha256:") {
 		t.Fatalf("result: %v", r)
 	}
 }

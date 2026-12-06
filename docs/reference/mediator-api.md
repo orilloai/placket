@@ -141,7 +141,7 @@ The call, `wire/resolve.call.json`:
 | `call` | object | yes | What is signed: the call's canonical bytes. |
 | `call.accord` | hash, `^sha256:[0-9a-f]{64}$` | yes | The Accord id the caller expects the window to serve. |
 | `call.args` | object | yes |  |
-| `call.args.answer` | object | yes | The answer call, as the answerer signed it: a frozen format (spec/frozen-formats.md), carried as an object of its canonical bytes. |
+| `call.args.answer` | object | yes | The answer call, as the answerer signed it: a frozen format (spec/frozen-formats.md), carried as an object of its canonical bytes. The door refuses any other spelling of it, such as one with a space or its members in another order, as bad-call, and never rewrites it. |
 | `call.args.salt` | string, `^[0-9a-f]{64}$` | no | For an accept or a change: the answer's salt, 32 bytes in lowercase hex. |
 | `call.args.text` | string | no | For an accept or a change: the answer's text, whose salted digest the call signs. |
 | `call.at` | timestamp, `^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$` | yes | The caller's clock; the door refuses a call more than 60 seconds from its own (stale). |

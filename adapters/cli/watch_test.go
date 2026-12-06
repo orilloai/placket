@@ -127,7 +127,7 @@ func TestWatchPrintsEachQuestionOnce(t *testing.T) {
 			t.Fatalf("block %d: %q", i, b)
 		}
 		if i == 0 {
-			if r := run(t, e, strings.Fields(l[5])[1:]...); r.code != 0 || !strings.HasPrefix(r.stderr, "pass ") {
+			if r := run(t, e, strings.Fields(l[5])[1:]...); r.code != 0 || !strings.HasPrefix(r.stderr, notVerified+"pass ") {
 				t.Fatalf("the printed answer line: %v", r)
 			}
 		}
