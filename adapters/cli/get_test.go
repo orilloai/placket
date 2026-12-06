@@ -333,6 +333,73 @@ func TestAResultKeepsAnAnswerItCannotSalt(t *testing.T) {
 	}
 }
 
+// TestAResultThatCanNeitherKeepNorSaltNamesKeptJSONL asks a question that the decider accepts and
+// runs result, with and without --json, when the proposer's state directory can take neither
+// kept.jsonl nor salts.jsonl: read-only, with delivered.jsonl there and neither of the others. The
+// answer is handed over, and the error names kept.jsonl, the first record that fails, since an
+// answer is kept before its salt is recorded: error state kept.jsonl, or the detail ["kept.jsonl"],
+// exit 3. Neither kept.jsonl nor salts.jsonl is made.
+func TestAResultThatCanNeitherKeepNorSaltNamesKeptJSONL(t *testing.T) {
+	t.Parallel()
+	for _, asJSON := range []bool{false, true} {
+		name := "result"
+		if asJSON {
+			name += " --json"
+		}
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			a := newAccord(t, "proposer", "applier", "decider")
+			a.start(t)
+			// Given without --keep, so the proposer keeps nothing before result.
+			g := run(t, env(), a.as("proposer", "give", "--to", a.refs["applier"], "--kind", "proposal", "--text", "Rename total.")...)
+			if g.code != 4 {
+				t.Fatalf("give: %v", g)
+			}
+			q := last(g.stdout)
+			must(t, a.as("decider", "answer", "--question", q, "--text", "Yes.")...)
+			dir := a.state("proposer")
+			for _, f := range []string{"kept.jsonl", "salts.jsonl"} {
+				if _, err := os.Stat(filepath.Join(dir, f)); !errors.Is(err, os.ErrNotExist) {
+					t.Fatalf("%s before: %v", f, err)
+				}
+			}
+			h, err := os.OpenFile(filepath.Join(dir, "delivered.jsonl"), os.O_WRONLY|os.O_CREATE, 0o600)
+			if err != nil {
+				t.Fatal(err)
+			}
+			_ = h.Close()
+			if err := os.Chmod(dir, 0o500); err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = os.Chmod(dir, 0o700) })
+			args := []string{"result", "--question", q}
+			if asJSON {
+				args = append(args, "--json")
+			}
+			r := run(t, env(), a.as("proposer", args...)...)
+			if asJSON {
+				var o struct {
+					Answer *struct{ Text string } `json:"answer"`
+					Error  string                 `json:"error"`
+					Detail []string               `json:"detail"`
+					Exit   int                    `json:"exit"`
+				}
+				if err := json.Unmarshal([]byte(r.stdout), &o); err != nil || r.code != 3 || o.Exit != 3 || o.Error != "state" ||
+					len(o.Detail) != 1 || o.Detail[0] != "kept.jsonl" || o.Answer == nil || o.Answer.Text != "Yes." {
+					t.Fatalf("result --json: %v", r)
+				}
+			} else if l := r.lines(); r.code != 3 || len(l) == 0 || l[len(l)-1] != "error state kept.jsonl" || last(r.stdout) != "Yes." {
+				t.Fatalf("result: %v", r)
+			}
+			for _, f := range []string{"kept.jsonl", "salts.jsonl"} {
+				if _, err := os.Stat(filepath.Join(dir, f)); !errors.Is(err, os.ErrNotExist) {
+					t.Fatalf("%s after: %v, want none", f, err)
+				}
+			}
+		})
+	}
+}
+
 // TestAResultKeepsWhatItCanNeitherRecordNorWrite asks a question that the decider accepts, with and
 // without a part of kind answer given to the proposer first, and runs result when the proposer's
 // state directory cannot take delivered.jsonl, made read-only with kept.jsonl already there, and its
