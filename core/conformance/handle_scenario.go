@@ -36,6 +36,11 @@ func runScenario(v Vector) []Part {
 	if err != nil {
 		return bad("mediator", "the mediator's pair makes no key record")
 	}
+	medKeys, ok := signing.ReadKeys(record)
+	if !ok {
+		return bad("mediator", "the mediator's key record does not read")
+	}
+	compare := func(name string, got, want []byte) Part { return compareSigned(name, got, want, medKeys) }
 	set, err := canonical.Form(m["founding"])
 	if err != nil {
 		return bad("founding", "the founding set is not accepted by the canonical form")

@@ -2,13 +2,16 @@ package conformance
 
 import (
 	"bytes"
+	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
+	"sort"
 	"strconv"
 
 	"github.com/orilloai/placket/core/canonical"
 	"github.com/orilloai/placket/core/founding"
 	"github.com/orilloai/placket/core/setup"
+	"github.com/orilloai/placket/core/signing"
 )
 
 // registered holds the handler of each operation the core can run. Each handler's file adds its own
@@ -86,12 +89,9 @@ func showBytes(b []byte) string {
 	return string(c)
 }
 
-// compare is one part: matched when got and want are the same JSON value, each receipt in them
-// compared by its payload type and payload, its signatures left out: they are verified, not compared,
-// since ML-DSA-87 signing may differ each time it runs (conformance-vectors-5). The scenario verifies
-// every receipt the mediator wrote under its key record.
+// compare is one part: matched when got and want are the same JSON value.
 func compare(name string, got, want []byte) Part {
-	if same(unsigned(got), unsigned(want)) {
+	if same(got, want) {
 		return Part{Name: name}
 	}
 	return Part{Name: name, Failure: "got " + showBytes(got) + ", want " + showBytes(want)}
@@ -134,36 +134,116 @@ func inputsOf(m members, set []byte) (founding.Inputs, bool) {
 	return in, true
 }
 
-// unsigned returns b with the signatures of every receipt in it left out: a receipt is an object of
-// exactly payloadType, payload and signatures (receipt-1). Bytes that are not JSON are returned as
-// they are.
-func unsigned(b []byte) []byte {
+// compareSigned is one part of a scenario: matched when got and want are the same JSON value but
+// for the signatures of the receipts in them, and every receipt in got verifies under keys, the
+// mediator's key record. A receipt is compared by its payload type and payload, and its signatures
+// are verified, never compared, since ML-DSA-87 signing may differ each time it runs
+// (conformance-vectors-5). A receipt is the member receipt of an object beside its receiptId, as a
+// step's outcome, a delivery, a release, a close and a final receipt hold it; anything inside a
+// delivered part's data is a body, compared whole.
+func compareSigned(name string, got, want []byte, keys signing.Keys) Part {
+	g, gok := decodeNumbers(got)
+	w, wok := decodeNumbers(want)
+	if !gok || !wok {
+		return compare(name, got, want)
+	}
+	if path, ok := receiptsVerify(g, "", &keys); !ok {
+		return Part{Name: name, Failure: "the receipt at " + path + " does not verify under the mediator's key record: got " + showBytes(got)}
+	}
+	receiptsVerify(w, "", nil)
+	if same(jsonOf(g), jsonOf(w)) {
+		return Part{Name: name}
+	}
+	return Part{Name: name, Failure: "got " + showBytes(got) + ", want " + showBytes(want)}
+}
+
+// decodeNumbers decodes b as one JSON value, its numbers as written.
+func decodeNumbers(b []byte) (any, bool) {
 	var v any
 	d := json.NewDecoder(bytes.NewReader(b))
 	d.UseNumber()
 	if d.Decode(&v) != nil {
-		return b
+		return nil, false
 	}
-	return jsonOf(dropSignatures(v))
+	return v, true
 }
 
-// dropSignatures removes the signatures of every receipt in v.
-func dropSignatures(v any) any {
+// receiptsVerify checks every receipt in v under keys, when keys is not nil, and leaves its
+// signatures out of v, so that what remains is compared whole. It returns the path of the first
+// receipt that does not verify. Nothing inside a member named data, a delivered part's body, is a
+// receipt.
+func receiptsVerify(v any, path string, keys *signing.Keys) (string, bool) {
 	switch x := v.(type) {
 	case map[string]any:
-		_, p := x["payload"]
-		_, t := x["payloadType"]
-		_, s := x["signatures"]
-		if p && t && s && len(x) == 3 {
-			delete(x, "signatures")
-		}
-		for k, c := range x {
-			x[k] = dropSignatures(c)
+		_, id := x["receiptId"]
+		for _, k := range sortedKeys(x) {
+			if k == "data" {
+				continue
+			}
+			if r, ok := x[k].(map[string]any); ok && k == "receipt" && id {
+				if keys != nil && !envelopeVerifies(r, *keys) {
+					return path + ".receipt", false
+				}
+				delete(r, "signatures")
+				continue
+			}
+			if p, ok := receiptsVerify(x[k], path+"."+k, keys); !ok {
+				return p, false
+			}
 		}
 	case []any:
 		for i, c := range x {
-			x[i] = dropSignatures(c)
+			if p, ok := receiptsVerify(c, path+"["+strconv.Itoa(i)+"]", keys); !ok {
+				return p, false
+			}
 		}
 	}
-	return v
+	return "", true
+}
+
+// sortedKeys returns an object's member names in order, so a failure names the same receipt each
+// run.
+func sortedKeys(o map[string]any) []string {
+	out := make([]string, 0, len(o))
+	for k := range o {
+		out = append(out, k)
+	}
+	sort.Strings(out)
+	return out
+}
+
+// envelopeVerifies reports whether r is a receipt the mediator of keys signed (receipt-1,
+// signing-5): exactly payloadType, payload and signatures; the signatures exactly the Ed25519 entry
+// and the ML-DSA-87 entry, in that order, each of exactly keyid, the key record's, and sig, standard
+// base64; and both signatures verify over the payload under its payload type. A mediator writes no
+// third entry.
+func envelopeVerifies(r map[string]any, keys signing.Keys) bool {
+	if len(r) != 3 {
+		return false
+	}
+	pt, _ := r["payloadType"].(string)
+	ps, _ := r["payload"].(string)
+	payload, err := base64.StdEncoding.Strict().DecodeString(ps)
+	sigs, _ := r["signatures"].([]any)
+	if err != nil || len(sigs) != 2 {
+		return false
+	}
+	ed, ok1 := entrySig(sigs[0], keys.Reference())
+	ml, ok2 := entrySig(sigs[1], keys.KeyID())
+	return ok1 && ok2 && keys.VerifyPayload(pt, payload, ed, ml)
+}
+
+// entrySig reads one signature entry: exactly keyid, which must be keyid, and sig, in standard
+// base64.
+func entrySig(v any, keyid string) ([]byte, bool) {
+	e, ok := v.(map[string]any)
+	if !ok || len(e) != 2 || keyid == "" || e["keyid"] != keyid {
+		return nil, false
+	}
+	s, ok := e["sig"].(string)
+	if !ok {
+		return nil, false
+	}
+	sig, err := base64.StdEncoding.Strict().DecodeString(s)
+	return sig, err == nil
 }
