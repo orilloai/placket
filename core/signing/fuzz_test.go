@@ -3,6 +3,7 @@ package signing
 import (
 	"bytes"
 	"crypto/ed25519"
+	"crypto/mldsa"
 	"crypto/sha256"
 	"encoding/hex"
 	"strconv"
@@ -194,6 +195,72 @@ func FuzzSignPayload(f *testing.F) {
 			if err != nil || !ed25519.Verify(k.bytes().Public().(ed25519.PublicKey), PAE(payloadType, payload), sig) {
 				t.Fatalf("a payload signature %x, %v", sig, err)
 			}
+		}
+	})
+}
+
+// FuzzNewMLDSAKey makes an ML-DSA-87 key of any seed. It never panics; a seed of 32 bytes makes the
+// key FIPS 204 gives it, whose public key is 2,592 bytes, and any other length is refused with the
+// code seed and a key with no public key.
+func FuzzNewMLDSAKey(f *testing.F) {
+	for _, n := range []int{0, 1, 31, 32, 33, 64} {
+		f.Add(bytes.Repeat([]byte{0xa5}, n))
+	}
+	for _, s := range seeds.Strings(f, "signatures") {
+		if b, err := hex.DecodeString(s); err == nil {
+			f.Add(b)
+		}
+	}
+	f.Fuzz(func(t *testing.T, seed []byte) {
+		k, err := NewMLDSAKey(seed)
+		if len(seed) != mldsa.PrivateKeySize {
+			if e, ok := err.(*Error); !ok || e.Code != CodeSeed || k.PublicKey() != nil {
+				t.Fatalf("a seed of %d bytes: %v", len(seed), err)
+			}
+			return
+		}
+		want, werr := mldsa.NewPrivateKey(mldsa.MLDSA87(), seed)
+		if err != nil || werr != nil || !bytes.Equal(k.PublicKey(), want.PublicKey().Bytes()) || len(k.PublicKey()) != MLDSAPublicKeySize {
+			t.Fatalf("a seed of 32 bytes: %v, %v", err, werr)
+		}
+	})
+}
+
+// FuzzSignMu signs any bytes as a message representative, and the representative of any message.
+// It never panics. A representative of 64 bytes signs, deterministically, 4,627 bytes; one of any
+// other length signs nothing and is the code signer. The signature of the representative mu
+// computes for a message verifies over that message as pure ML-DSA-87 under placket's context, and
+// under no other context.
+func FuzzSignMu(f *testing.F) {
+	for _, n := range []int{0, 1, 63, 64, 65, 128} {
+		f.Add(bytes.Repeat([]byte{0x3c}, n))
+	}
+	for _, s := range fuzzObjects {
+		f.Add([]byte(s))
+	}
+	for _, s := range seeds.Strings(f, "signatures") {
+		f.Add([]byte(s))
+	}
+	k := testMLDSA(f, "mediator")
+	public, err := mldsa.NewPublicKey(mldsa.MLDSA87(), k.PublicKey())
+	if err != nil {
+		f.Fatal(err)
+	}
+	f.Fuzz(func(t *testing.T, b []byte) {
+		sig, err := k.SignMu(b)
+		if len(b) != muBytes {
+			if e, ok := err.(*Error); !ok || e.Code != CodeSigner || sig != nil {
+				t.Fatalf("a representative of %d bytes: %d bytes, %v", len(b), len(sig), err)
+			}
+		} else if again, aerr := k.SignMu(b); err != nil || aerr != nil || len(sig) != MLDSASignatureSize || !bytes.Equal(sig, again) {
+			t.Fatalf("a representative of 64 bytes: %d bytes, %v, %v", len(sig), err, aerr)
+		}
+		sig, err = k.SignMu(mu(k.PublicKey(), b))
+		if err != nil || !verifyMLDSA(public, b, sig) {
+			t.Fatalf("the signature of a message's representative does not verify: %v", err)
+		}
+		if mldsa.Verify(public, b, sig, nil) == nil || mldsa.Verify(public, b, sig, &mldsa.Options{Context: "placket/0.1"}) == nil {
+			t.Fatal("the signature verifies under another context")
 		}
 	})
 }
