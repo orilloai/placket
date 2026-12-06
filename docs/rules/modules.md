@@ -20,11 +20,11 @@ Checked by: `make ci`, step `core-no-deps`.
 
 ## `root-module`
 
-`adapters/` and `cmd/` live in one root module, `github.com/orilloai/placket`, which requires the core module. Until the core is first tagged, it requires `v0.0.0` and replaces it with `./core`. Once the core is tagged, it requires a tagged version, with no `replace`. Nobody commits a `go.work` file.
+`adapters/` and `cmd/` live in one root module, `github.com/orilloai/placket`, which requires the core module in one of two states: at `v0.0.0`, replaced with `./core`; or at a tagged version, `core/vX.Y.Z`, with no `replace`. Between releases either state holds, and a change that needs a core name no tag holds yet moves the root to `v0.0.0` with its `replace`, in the same pull request as the core change. A release requires the core at a tag, with no `replace`, and the core in the tree is that tag's core, file for file. Nobody commits a `go.work` file.
 
-Why: one module for everything that touches the world, and a build that works the same from a fresh clone; once the core is tagged, the root builds against what a Go user outside placket gets.
+Why: one module for everything that touches the world, and a build that works the same from a fresh clone. Between releases, a change to the core and the root lands whole, and the binary's tests run on the core in the tree. At a release, the binary is built against the core a Go user outside placket gets, and holds every core change the release lists. `docs/adr/0018-the-root-at-a-release.md` records why.
 
-Checked by: `make ci`, step `root-module`, which takes either state and refuses a `replace` beside a tagged require, and a require at any other version, such as a pseudo-version. A return from a tagged require to `v0.0.0` with its `replace` passes the check, so the reviewer reads it. The root module comes with its own decision record.
+Checked by: `make ci`, step `root-module`, which takes either state and refuses a `replace` beside a tagged require, and a require at any other version, such as a pseudo-version. At a release it refuses the `replace`, a tag the clone does not hold, and a core in the tree that differs from the tag's, naming each file that differs. A tree is at a release when the newest version section of `CHANGELOG.md` names a version the clone has no tag `vX.Y.Z` for: a release pull request adds that section, and the release workflow tags it after `make ci` passes at the merge. A tree that is not a git clone is not checked at a release, and a clone with no release tag at all says so on a note, since every version would look untagged there; GitHub's runs clone every tag.
 
 ## `recipes-core-only`
 
