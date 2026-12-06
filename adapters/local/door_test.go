@@ -1,9 +1,11 @@
 package local_test
 
 import (
+	"bufio"
 	"bytes"
 	"encoding/base64"
 	"encoding/json"
+	"net"
 	"reflect"
 	"strings"
 	"testing"
@@ -93,6 +95,61 @@ func TestTheDoorChecksInOrder(t *testing.T) {
 	}
 	if rep, _ := c.Send(sign(local.OpGet, w.accord, later, nil)); rep.Door != local.Replayed {
 		t.Fatalf("a nonce seen half a minute ago: got %q", rep.Door)
+	}
+}
+
+// TestACallIsAtMostOneMiB holds the door's cap on a call at 1 MiB, its line feed aside: a call of
+// exactly 1 MiB passes the size check and is read for its form, and one byte more is too-large.
+func TestACallIsAtMostOneMiB(t *testing.T) {
+	t.Parallel()
+	const mib = 1 << 20
+	if local.MaxCall != mib {
+		t.Fatalf("MaxCall is %d, want %d", local.MaxCall, mib)
+	}
+	line := bytes.Repeat([]byte{' '}, mib)
+	if _, code := local.ParseCall(line); code != local.BadCall {
+		t.Fatalf("a call of 1 MiB: got %q, want %q", code, local.BadCall)
+	}
+	if _, code := local.ParseCall(append(line, ' ')); code != local.TooLarge {
+		t.Fatalf("a call of 1 MiB and a byte: got %q, want %q", code, local.TooLarge)
+	}
+}
+
+// TestTheSocketReadsNoCallPastOneMiB sends calls through the window's socket, so the reader that
+// receives them is held to the cap, not only the parser: a call of exactly 1 MiB and its line feed is
+// read whole and refused for its form, bad-call; and with only 1 MiB and 64 KiB sent, no line feed
+// and the connection left open, the reply is too-large, so the reader stops within 64 KiB past the
+// cap, without waiting for more bytes or for the call's end.
+func TestTheSocketReadsNoCallPastOneMiB(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	start(t, w.window(t))
+	send := func(b []byte) local.DoorCode {
+		t.Helper()
+		c, err := net.Dial("unix", w.socket)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer c.Close()
+		_ = c.SetDeadline(time.Now().Add(10 * time.Second))
+		// The write runs beside the read, so a window that stops reading cannot block the test.
+		go func() { _, _ = c.Write(b) }()
+		line, err := bufio.NewReader(c).ReadBytes('\n')
+		if err != nil {
+			t.Fatalf("a call of %d bytes: no reply: %v", len(b), err)
+		}
+		rep, ok := local.ParseReply(bytes.TrimSuffix(line, []byte{'\n'}))
+		if !ok {
+			t.Fatalf("a call of %d bytes: the reply does not parse", len(b))
+		}
+		return rep.Door
+	}
+	if got := send(append(bytes.Repeat([]byte{' '}, local.MaxCall), '\n')); got != local.BadCall {
+		t.Fatalf("a call of 1 MiB: got %q, want %q", got, local.BadCall)
+	}
+	const readAhead = 64 << 10
+	if got := send(bytes.Repeat([]byte{' '}, local.MaxCall+readAhead)); got != local.TooLarge {
+		t.Fatalf("1 MiB and 64 KiB of a call, unended: got %q, want %q", got, local.TooLarge)
 	}
 }
 

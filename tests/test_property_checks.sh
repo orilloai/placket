@@ -96,6 +96,12 @@ P12	core/receipts/receipts.go	NotVerified,	"shown",	core/receipts:TestAForgedRec
 P12	adapters/cli/show.go	module := fmt.Sprintf(ModuleLine, p.Card)	module := fmt.Sprintf(ModuleLine, p.Card); LineNotVerified := "checked"	adapters/cli:TestEveryPrintedStringStopsAtTheCrossing
 P12	adapters/cli/show.go	memberVerified: false, memberReceiptID: st.ID	memberVerified: true, memberReceiptID: st.ID	adapters/cli:TestJSONAShownReceiptAndAVerifiedJournal
 P12	adapters/cli/released.go	fmt.Fprintln(r.stderr, LineNotVerified)	fmt.Fprintln(r.stderr, "checked")	adapters/cli:TestReleasedAFileAndOneByteChanged
+P12	adapters/cli/give.go	r.unverified = true	r.unverified = false	adapters/cli:TestGiveSaysNotVerified
+P12	adapters/cli/answer.go	r.unverified = true	r.unverified = false	adapters/cli:TestAnswerSaysNotVerified
+P12	adapters/cli/result.go	r.unverified = true	r.unverified = false	adapters/cli:TestResultSaysNotVerified
+P12	adapters/cli/result.go	s.r.notVerifiedOnce()	_ = s.r	adapters/cli:TestResultSaysNotVerified
+P12	adapters/cli/cli.go	r.put(memberVerified, false)	r.put(memberVerified, true)	adapters/cli:TestGiveSaysNotVerified
+P12	adapters/cli/cli.go	if !r.unverified || r.labelled {	if !r.unverified {	adapters/cli:TestGiveWaitSaysNotVerifiedOnce
 P13	adapters/export/export.go	if h != s.Predicate.Envelope.Hash || p.kind != s.Subject.Name {	if _ = h; p.kind != s.Subject.Name {	adapters/export:TestAKeptPartIsJoinedByWhatItsReceiptSigned
 P13	adapters/export/export.go	case k.receipt != s.ID:	case false:	adapters/cli:TestLogAllJoinsByDigestAndByEnvelope
 P13	adapters/export/export.go	case accords[i] != accords[0]:	case false:	adapters/export:TestALogOfTwoAccordsOrTwoCardsHasNoRow
@@ -116,6 +122,9 @@ P15	adapters/journal/journal.go	if err := errors.Join(werr, serr, cerr); err != 
 P15	adapters/journal/journal.go	if err := os.Remove(path); err != nil {	if err := os.Remove(path); err != nil || len(path) >= 0 {	adapters/journal:TestACreateAndARemoveSyncTheDirectory
 P15	adapters/journal/journal.go	if err := errors.Join(werr, serr, cerr); err != nil || !made {	_ = serr; if err := errors.Join(werr, cerr); err != nil || !made {	adapters/journal:TestAnAppendWhoseSyncFailsIsAnError
 P15	adapters/state/state.go	os.Rename(tmp, d.file(FileClose)) != nil || d.sync() != nil	os.Rename(tmp, d.file(FileClose)) != nil	adapters/state:TestAKeptCloseSyncsTheDirectory
+P15	adapters/local/window.go	if err := w.j.AddJudged(res.receipt, lines); err != nil {	if err := w.j.AddJudged(res.receipt, lines[:0]); err != nil {	adapters/local:TestAdviseNeverDecidesNorDelays
+P15	adapters/local/window.go	if err := w.j.AddJudged(res.receipt, lines); err != nil {	if err := w.j.AddJudged(res.receipt, lines); err != nil && false {	adapters/local:TestAnAdviseAppendThatFails
+P15	adapters/local/window.go	w.advise(out.ReceiptID, adv)	if err := w.advised(result{receipt: out.ReceiptID, records: judge.Advise(w.runs, adv.stack, adv.req, w.cfg.Budget)}); err != nil { return nil, err }	adapters/local:TestAdviseNeverDecidesNorDelays
 P16	core/receipts/verify.go	if q.answer == "" || q.released || i != q.closing+1 || p.By != q.decider {	if q.answer == "" || q.released || i != q.closing+1 {	core/receipts:TestByOfAReleaseIsItsClosings
 P16	core/receipts/receipts.go	return kind == KindCrossing && by.Decider == ByJudge && by.Judge == name	return kind == KindCrossing && by.Decider == ByJudge && (by.Judge == name || name != "")	core/receipts:TestByFitsTheReceipt
 P16	core/answer/answer.go	if err != nil || !bytes.Equal(c, b) {	if err != nil || false && !bytes.Equal(c, b) {	core/answer:TestReadRefusals
@@ -141,6 +150,7 @@ P19	adapters/judge/judge.go	actx, cancel := context.WithTimeout(ctx, budget)	act
 P19	adapters/judge/judge.go	if rec.Outcome == outcomePass || rec.Outcome == outcomeBlock {	if rec.Outcome == outcomePass {	adapters/local:TestAPassOrBlockIsFinal
 P19	adapters/judge/judge.go	const MaxOutput = 64 << 10	const MaxOutput = 128 << 10	adapters/judge/jev:TestAReplyIsReadUpTo64KiB
 P19	adapters/judge/jev/jev.go	b, err := io.ReadAll(io.LimitReader(resp.Body, judge.MaxOutput+1))	b, err := io.ReadAll(resp.Body)	adapters/judge/jev:TestAReplyIsNotReadPastTheCap
+P19	adapters/judge/judge.go	if a.Score != nil && *a.Score < c.Config.Threshold {	if a.Score == nil || *a.Score < c.Config.Threshold {	adapters/judge:TestRunThreshold
 P20	core/mediator/questions.go	d := composition.Decide(m.accord, composition.Crossing{From: q.asker, To: q.receiver, Kind: q.subject.Name})	d := composition.Decide(m.accord, composition.Crossing{From: q.asker, To: q.receiver, Kind: q.subject.Name, Judge: &composition.Judgment{Name: "jev", Verdict: composition.Block}})	core/mediator:TestReleaseNotJudged
 P20	core/composition/composition.go	if c.Formed {	if c.Formed && c.Judge == nil {	core/composition:TestFormedPartNeverJudged
 P20	adapters/local/window.go	ev.Outcomes = outs	for n := range w.judges { judge.Run(w.runs, w.stack([]setup.Judge{{Name: n, Use: setup.Decide}}), judge.Request{Kind: "report"}, w.cfg.Budget) }; ev.Outcomes = outs	adapters/local:TestNoJudgeAtRelease
@@ -171,6 +181,20 @@ P25	adapters/local/window.go	if w.m == nil && c.Op != OpView && c.Op != OpAccept
 P25	adapters/local/window.go	if len(w.accepted) < len(w.a.Members()) {	if len(w.accepted) < len(w.a.Members())-1 {	adapters/local:TestAProposedAccordFoundsOnceEveryMemberAccepts
 P25	core/founding/founding.go	if h, err := canonical.TypedHash(view); err != nil || e.o["view"] != any(h) {	if h, err := canonical.TypedHash(view); err != nil || h == "" {	core/founding:TestAcceptanceRefusals
 P25	adapters/cli/verify.go	Openings: openings, Acceptances: acceptances}, conform.FoundedAt(list))	Openings: setup.Openings{}, Acceptances: acceptances}, conform.FoundedAt(list))	adapters/cli:TestVerifyOpensASeal
+P26	adapters/local/call.go	const MaxCall = 1 << 20	const MaxCall = 1 << 21	adapters/local:TestACallIsAtMostOneMiB
+P26	adapters/local/call.go	if len(line) > MaxCall {	if len(line) > MaxCall+1 {	adapters/local:TestACallIsAtMostOneMiB
+P26	adapters/local/window.go	if len(line) > MaxCall+1 {	if len(line) > 4*MaxCall {	adapters/local:TestTheSocketReadsNoCallPastOneMiB
+P26	adapters/local/window.go	tooLarge, line = true, nil	tooLarge, line = false, nil	adapters/local:TestTheSocketReadsNoCallPastOneMiB
+P26	adapters/local/window.go	br := bufio.NewReaderSize(c, 64<<10)	br := bufio.NewReaderSize(c, 128<<10)	adapters/local:TestTheSocketReadsNoCallPastOneMiB
+P27	adapters/local/call.go	const MaxReply = 4 * MaxCall	const MaxReply = 5 * MaxCall	adapters/local:TestAClientReadsNoReplyPastMaxReply
+P27	adapters/local/reply.go	case len(b) > MaxReply && err != nil:	case false && err != nil:	adapters/local:TestAClientReadsNoReplyPastMaxReply
+P27	adapters/local/window.go	if used+n > MaxReply {	if used+n > 2*MaxReply {	adapters/local:TestAQuestionsReplyLeavesOutWhatItsSizeCannotHold
+P28	adapters/local/window.go	if err := os.Chmod(bound, 0o600); err != nil {	if err := os.Chmod(bound, 0o666); err != nil {	adapters/local:TestTheSocketIsTheWindowsOwn
+P28	adapters/local/window.go	err := os.Mkdir(dir, 0o700)	err := os.Mkdir(dir, 0o755)	adapters/local:TestTheSocketIsPrivateBeforeItIsReachable
+P29	adapters/keyfile/keyfile.go	if !lines.Private(fi, getuid()) {	if false && !lines.Private(fi, getuid()) {	adapters/keyfile:TestReadRefusesAKeyOthersCanReach
+P29	adapters/internal/lines/lines.go	fi.Mode().Perm()&0o077 == 0	fi.Mode().Perm()&0o007 == 0	adapters/keyfile:TestReadRefusesAKeyOthersCanReach
+P29	adapters/internal/lines/lines.go	int64(st.Uid) == int64(uid)	int64(st.Uid) >= 0	adapters/keyfile:TestReadRefusesAKeyAnotherUserOwns
+P29	adapters/keyfile/keyfile.go	tmp := f.Name()	tmp := f.Name(); _ = os.Chmod(tmp, 0o644)	adapters/keyfile:TestNewWritesASeedFile
 A1	tools/guard/core.go	if !ok || upwardRE.MatchString(p) {	if !ok || upwardRE.MatchString(p) && false {	tools/guard:TestCoreChecks/imports-adapters
 A1	tools/guard/modules.go	if !ok || recipeUpwardRE.MatchString(p) {	if !ok || recipeUpwardRE.MatchString(p) && false {	tools/guard:TestChecks/recipes-adapters
 A1	tools/guard/modules.go	n == "go.work" || n == "go.work.sum"	n == "go.work.sum"	tools/guard:TestChecks/root-workspace

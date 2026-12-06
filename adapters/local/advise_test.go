@@ -152,16 +152,20 @@ func TestStoppingStopsTheAdvice(t *testing.T) {
 	}
 }
 
-// TestAnAdviseAppendThatFails fails the judged/ append of an advise run: the give's reply was sent,
-// Run returns the journal's error, and receipts.jsonl holds the receipt (journal-synced).
+// TestAnAdviseAppendThatFails holds the advise judge a until the give's reply arrives, then releases
+// it and fails the judged/ append of its run: Run returns the journal's error, and receipts.jsonl
+// holds the give's receipt (journal-synced). The hold orders the reply before the failed append,
+// which the window does not: its end can cut short a reply it has queued but not yet written.
 func TestAnAdviseAppendThatFails(t *testing.T) {
 	t.Parallel()
 	j := newJudged(t, []string{"a"}, uses("a", "advise"), false)
+	j.fakes["a"].hold = make(chan struct{})
 	j.disk = failingJudged{}
 	r := start(t, j.window(t))
 	if rep := wait(t, j.giveAsync(t, "proposer", "applier", "r-1", "report", "text", "A report.")); rep.Outcome == nil {
 		t.Fatalf("the report: %+v", rep)
 	}
+	close(j.fakes["a"].hold)
 	select {
 	case err := <-r.done:
 		var je *journal.Error
