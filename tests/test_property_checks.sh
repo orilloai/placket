@@ -91,7 +91,7 @@ P11	core/canonical/canonical.go	if r == utf8.RuneError && n == 1 {	if false && r
 P11	core/canonical/canonical.go	if v > maxSafe {	if false && v > maxSafe {	core/conformance:TestVectors
 P11	core/signing/key.go	if bytes.Equal(public, s) {	if false && bytes.Equal(public, s) {	core/signing:TestSmallOrderKeysVerifyNoForgery
 P11	core/signing/key.go	if !belowP(y) {	if false && !belowP(y) {	core/signing:TestNonCanonicalKeysSignNothing
-P11	core/signing/signing.go	return objectType(t) || strings.HasPrefix(t, placketURIs)	return false	core/signing:TestPayloadSignaturesRefuseEveryPlacketURI
+P11	core/signing/signing.go	return objectType(t) || strings.HasPrefix(t, URIRoot)	return false	core/signing:TestPayloadSignaturesRefuseEveryPlacketURI
 P12	core/receipts/receipts.go	NotVerified,	"shown",	core/receipts:TestAForgedReceiptShowsAsARealOne
 P12	adapters/cli/show.go	module := fmt.Sprintf(ModuleLine, p.Card)	module := fmt.Sprintf(ModuleLine, p.Card); LineNotVerified := "checked"	adapters/cli:TestEveryPrintedStringStopsAtTheCrossing
 P12	adapters/cli/show.go	memberVerified: false, memberReceiptID: st.ID	memberVerified: true, memberReceiptID: st.ID	adapters/cli:TestJSONAShownReceiptAndAVerifiedJournal

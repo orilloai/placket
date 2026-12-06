@@ -57,9 +57,6 @@ type MLDSAKey struct {
 
 // NewMLDSAKey makes the ML-DSA-87 key whose seed is seed, 32 bytes (FIPS 204's xi).
 func NewMLDSAKey(seed []byte) (MLDSAKey, error) {
-	if len(seed) != mldsa.PrivateKeySize {
-		return MLDSAKey{}, &Error{Code: CodeSeed}
-	}
 	private, err := mldsa.NewPrivateKey(mldsa.MLDSA87(), seed)
 	if err != nil {
 		return MLDSAKey{}, &Error{Code: CodeSeed}
@@ -78,7 +75,7 @@ func (k MLDSAKey) PublicKey() []byte {
 // SignMu signs mu, 64 bytes, deterministically. A mu of any other length, or the zero MLDSAKey,
 // signs nothing.
 func (k MLDSAKey) SignMu(mu []byte) ([]byte, error) {
-	if k.private == nil || len(mu) != muBytes {
+	if k.private == nil {
 		return nil, &Error{Code: CodeSigner}
 	}
 	sig, err := k.private().SignDeterministic(mu, crypto.MLDSAMu)

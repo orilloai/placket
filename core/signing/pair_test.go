@@ -440,3 +440,29 @@ func FuzzReadKeys(f *testing.F) {
 		}
 	})
 }
+
+// TestTheZeroValuesSignNothing signs with the zero MLDSAKey and the zero Pair: each refuses, and
+// holds no key.
+func TestTheZeroValuesSignNothing(t *testing.T) {
+	t.Parallel()
+	var e *Error
+	if sig, err := (MLDSAKey{}).SignMu(make([]byte, 64)); !errors.As(err, &e) || e.Code != CodeSigner || sig != nil {
+		t.Fatalf("the zero MLDSAKey signs: %v", err)
+	}
+	if (MLDSAKey{}).PublicKey() != nil {
+		t.Fatal("the zero MLDSAKey has a public key")
+	}
+	var p Pair
+	if ed, ml, err := p.SignPayload("application/vnd.in-toto+json", []byte("{}")); !errors.As(err, &e) || e.Code != CodeSeed || ed != nil || ml != nil {
+		t.Fatalf("the zero Pair signs: %v", err)
+	}
+	if r, err := p.Record(); !errors.As(err, &e) || e.Code != CodeSeed || r != nil {
+		t.Fatalf("the zero Pair makes a key record: %v", err)
+	}
+	if p.Reference() != "" || p.KeyID() != "" {
+		t.Fatal("the zero Pair names a key")
+	}
+	if _, err := NewMLDSAKey(make([]byte, 33)); !errors.As(err, &e) || e.Code != CodeSeed {
+		t.Fatalf("NewMLDSAKey of 33 bytes = %v, want seed", err)
+	}
+}
