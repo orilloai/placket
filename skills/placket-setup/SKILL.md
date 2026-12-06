@@ -124,7 +124,7 @@ for a in agent applier decider; do
 	placket bind --key principal.key --actor "$(cat "$a.ref")" --role "$a" --mediator "$(cat mediator.ref)" \
 		--until 2099-01-01T00:00:00Z --policy policy.json >"$a.binding"
 done
-echo "{\"actor\":\"$(cat mediator.ref)\",\"operator\":\"$(cat operator.ref)\",\"runs\":\"process\"}" >mediator.json
+echo "{\"actor\":\"$(cat mediator.ref)\",\"keys\":$(placket key record --key mediator.key),\"operator\":\"$(cat operator.ref)\",\"runs\":\"process\"}" >mediator.json
 placket card --default >card.json
 placket founding --policy policy.json --mediator mediator.json --card card.json \
 	--seal agent.seal --seal applier.seal --seal decider.seal \

@@ -3,13 +3,13 @@
     "valid": true
   },
   "input": {
-    "accord": "sha256:c14613be55f2566c9f210fefe59697c0a9b865f71a96cc15c610fd229965a063",
+    "accord": "sha256:c959157b19d7013708fc5d29a909bc4a299162a53623a697d6e667a17bd92468",
     "action": "changed",
     "digest": "aa7eb7aef4421a15042c1d350fb0c7c5fdb96b6976964c934f85331fe026fecf",
     "from": "ed25519:375dea8c4519dbae84fc9eb513e97eb4b693968ef37d52ac10da7b79250c6a22",
     "question": "sha256:713cb8a02f99b328f5e1f5543bfd4c461c55165e469e187413f20157e7c0b54f",
     "release": true,
-    "sig": "c4087b1f96b730aededbe5a18b1366da38cbe3cd72428e3ddaae1298039d385fe58f7ce9ccd3930b372e061875c73144436a1e327c2ad50c4d08d0dcef45d00e"
+    "sig": "ff9638e7efc0aa03c79390ef1205da8532d89f17de75572065c87b466ad710396dd820c063ad8c2fe57d3590b2a64d22d409036bd63c84279eb82ee6c17f1f00"
   },
   "operation": "verify-signature",
   "reference": "ed25519:375dea8c4519dbae84fc9eb513e97eb4b693968ef37d52ac10da7b79250c6a22",

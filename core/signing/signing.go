@@ -141,15 +141,17 @@ func objectType(t string) bool {
 		t == TypeKeys
 }
 
-// placketURIs starts every URI of placket's, the six type URIs among them (record 0005).
-const placketURIs = "https://placket.tech/"
+// URIRoot starts every URI of placket's, the six type URIs and the predicate types among them
+// (record 0005). A payload type under it is no payload type (signing-4, record 0015), and a predicate
+// type under it that is not this version's is another version's (receipt-12).
+const URIRoot = "https://placket.tech/"
 
 // placketPayloadType reports whether t is a payload type no payload signature is made or checked
 // under: one that starts, byte for byte, with placket's URIs, so that no payload signature can stand
 // for an object's signature, of this protocol number or a later one (signing-4, record 0015). Another
 // scheme, another case or the host with no trailing slash is not one.
 func placketPayloadType(t string) bool {
-	return objectType(t) || strings.HasPrefix(t, placketURIs)
+	return objectType(t) || strings.HasPrefix(t, URIRoot)
 }
 
 // SigningBytes returns the signing bytes of object under typeURI: the pre-authentication encoding of

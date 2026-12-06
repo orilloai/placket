@@ -100,7 +100,7 @@ func TestTheClientCallsOnlyASocket(t *testing.T) {
 	}
 	p := st.Predicate
 	p.Accord = "sha256:" + strings.Repeat("0", 64)
-	b, v, err := receipts.Build(st.Subject, p, key(t, "mediator"))
+	b, v, err := receipts.Build(st.Subject, p, pair(t, "mediator"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -143,7 +143,7 @@ func TestAMediatorKeyIsShownNoQuestion(t *testing.T) {
 	w := newWorld(t)
 	w.use(askAndLog(t, "applier"))
 	cfg := w.window(t)
-	cfg.Key = key(t, "applier")
+	cfg.Key = pair(t, "applier")
 	start(t, cfg)
 	q := w.give(t, "proposer", "applier", "p-1", "proposal", "Rename total.")
 	if q.Outcome == nil || q.Outcome.Verdict != "escalate" {

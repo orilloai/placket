@@ -48,7 +48,7 @@
           "additionalProperties": false,
           "properties": {
             "acceptance": {
-              "description": "The caller's acceptance, signed under https://placket.tech/acceptance/0.1: the Accord id, the typed hash of its view, and from, the caller (setup-contract-15).",
+              "description": "The caller's acceptance, signed under https://placket.tech/acceptance/0.2: the Accord id, the typed hash of its view, and from, the caller (setup-contract-15).",
               "type": "object",
               "required": [
                 "accord",

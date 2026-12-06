@@ -58,7 +58,11 @@ func logCommand(r *run, args []string) int {
 	if *all {
 		build = export.BuildAll
 	}
-	lg, err := build(*med, list, lines, answers, func(s string) { fmt.Fprintln(r.stderr, s) })
+	medKeys, _, ok := readKeyRecord(*med)
+	if !ok {
+		return r.tool(codeFile, "mediator")
+	}
+	lg, err := build(medKeys, list, lines, answers, func(s string) { fmt.Fprintln(r.stderr, s) })
 	if err != nil {
 		var ee *export.Error
 		if errors.As(err, &ee) && ee.Index >= 0 {

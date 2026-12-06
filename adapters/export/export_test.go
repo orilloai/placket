@@ -78,7 +78,7 @@ func TestJSONCarriesTheClaim(t *testing.T) {
 // log from none.
 func TestBuildRefusesWhatDoesNotVerify(t *testing.T) {
 	t.Parallel()
-	m := "ed25519:" + strings.Repeat("1", 64)
+	m := recordOf(t, joinPair(t, "mediator"))
 	_, err := Build(m, [][]byte{[]byte(`{}`)}, nil, nil, func(string) {})
 	if e, ok := err.(*Error); !ok || e.Code != CodeVerify || e.Index != 0 || e.Core != "payload-type" {
 		t.Fatalf("got %v", err)
@@ -92,7 +92,7 @@ func TestBuildRefusesWhatDoesNotVerify(t *testing.T) {
 // FuzzReadKept reads any bytes as a kept line, both as a given part and as a fetched one. Neither
 // panics, and a part read from a fetched line names its kind and a salt of 32 bytes.
 func FuzzReadKept(f *testing.F) {
-	msg := base64.StdEncoding.EncodeToString([]byte(`{"metadata":{"https://placket.tech/crossing/0.1":{"topic":"t","re":"r"}},"parts":[{"text":"x","metadata":{"https://placket.tech/crossing/0.1":{"kind":"proposal"}}}]}`))
+	msg := base64.StdEncoding.EncodeToString([]byte(`{"metadata":{"https://placket.tech/crossing/0.2":{"topic":"t","re":"r"}},"parts":[{"text":"x","metadata":{"https://placket.tech/crossing/0.2":{"kind":"proposal"}}}]}`))
 	f.Add([]byte(`{"message":"` + msg + `","receipt":{}}`))
 	f.Add([]byte(`{"kind":"answer","messageId":"m","receipt":{},"receiptId":"r","salt":"0000000000000000000000000000000000000000000000000000000000000000","text":"yes","answerCall":{"call":"","sig":""}}`))
 	f.Add([]byte(`{"kind":"k","messageId":"m","raw":"AAE=","receipt":{},"salt":"0000000000000000000000000000000000000000000000000000000000000000"}`))

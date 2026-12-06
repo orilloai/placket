@@ -21,6 +21,7 @@ import (
 	"time"
 
 	"github.com/orilloai/placket/adapters/client"
+	"github.com/orilloai/placket/adapters/keyfile"
 	"github.com/orilloai/placket/adapters/local"
 	"github.com/orilloai/placket/adapters/mcp"
 	"github.com/orilloai/placket/core/answer"
@@ -61,6 +62,17 @@ func readWorked(t *testing.T, op string) worked {
 		t.Fatal(err)
 	}
 	return w
+}
+
+// pairOf is the mediator's pair of a key file's seed, as the command line reads a mediator's key file
+// (signing-5).
+func pairOf(t *testing.T, seed string) signing.Pair {
+	t.Helper()
+	p, err := keyfile.ParsePair([]byte(seed + "\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return p
 }
 
 func keyOf(t *testing.T, seed string) signing.Key {
@@ -244,7 +256,7 @@ func startWindow(t *testing.T, k keys, now time.Time) string {
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
 	go func() {
-		done <- local.Run(ctx, local.Window{Key: keyOf(t, k.Keys["mediator"].Seed), Founding: bytes.TrimSuffix(set, []byte{'\n'}),
+		done <- local.Run(ctx, local.Window{Key: pairOf(t, k.Keys["mediator"].Seed), Founding: bytes.TrimSuffix(set, []byte{'\n'}),
 			Openings: openings, Acceptances: acceptances, Socket: sock, Journal: filepath.Join(d, "j"), Now: func() time.Time { return now }, Idle: 20 * time.Millisecond,
 			CursorRand: bytes.NewReader(make([]byte, 16)), Ready: ready})
 	}()

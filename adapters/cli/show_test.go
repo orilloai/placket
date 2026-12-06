@@ -11,7 +11,6 @@ import (
 	"github.com/orilloai/placket/adapters/cli"
 	"github.com/orilloai/placket/adapters/keyfile"
 	"github.com/orilloai/placket/core/receipts"
-	"github.com/orilloai/placket/core/signing"
 )
 
 // TestShowRefusesAPayloadNotInCanonicalForm shows the journal's first receipt with one space added
@@ -37,18 +36,19 @@ func TestShowRefusesAPayloadNotInCanonicalForm(t *testing.T) {
 		t.Fatalf("payload %q: %v", payload, err)
 	}
 	spaced := append([]byte("{ "), payload[1:]...)
-	med, err := keyfile.Read(a.key("mediator"))
+	med, err := keyfile.ReadPair(a.key("mediator"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	sig, err := signing.SignPayload(receipts.PayloadType, spaced, med)
+	ed, ml, err := med.SignPayload(receipts.PayloadType, spaced)
 	if err != nil {
 		t.Fatal(err)
 	}
 	r, err := json.Marshal(map[string]any{
 		"payloadType": receipts.PayloadType,
 		"payload":     base64.StdEncoding.EncodeToString(spaced),
-		"signatures":  []any{map[string]any{"keyid": med.Reference(), "sig": base64.StdEncoding.EncodeToString(sig)}},
+		"signatures": []any{map[string]any{"keyid": med.Reference(), "sig": base64.StdEncoding.EncodeToString(ed)},
+			map[string]any{"keyid": med.KeyID(), "sig": base64.StdEncoding.EncodeToString(ml)}},
 	})
 	if err != nil {
 		t.Fatal(err)

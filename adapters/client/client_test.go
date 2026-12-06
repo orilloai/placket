@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"crypto/rand"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"os"
@@ -18,9 +17,9 @@ import (
 
 	"github.com/orilloai/placket/adapters/cli"
 	"github.com/orilloai/placket/adapters/client"
+	"github.com/orilloai/placket/adapters/keyfile"
 	"github.com/orilloai/placket/adapters/local"
 	"github.com/orilloai/placket/adapters/state"
-	"github.com/orilloai/placket/core/signing"
 )
 
 // worked is api/testdata/worked/, whose founding set and keys these tests run a window of.
@@ -64,8 +63,7 @@ func newWorld(t *testing.T) *world {
 	if err != nil {
 		t.Fatal(err)
 	}
-	seed, _ := hex.DecodeString(ks.Keys["mediator"].Seed)
-	mk, err := signing.NewKey(seed)
+	mk, err := keyfile.ParsePair([]byte(ks.Keys["mediator"].Seed + "\n"))
 	if err != nil {
 		t.Fatal(err)
 	}

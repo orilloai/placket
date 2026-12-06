@@ -38,10 +38,6 @@ const (
 // signatures: a predicate's algorithms, exactly this in this version (receipt-1, receipt-3, signing-5).
 var Algorithms = []string{signing.AlgorithmEd25519, signing.AlgorithmMLDSA87}
 
-// placketURIs starts every URI of placket's: a predicate type under it that is not this version's is
-// another version's (receipt-12).
-const placketURIs = "https://placket.tech/"
-
 // reservedKeyID starts the key id of the signature slot reserved for a later version's SLH-DSA
 // signature over chain heads, read for shape only (receipt-1).
 const reservedKeyID = "slh-dsa-"
@@ -428,7 +424,7 @@ func otherVersion(payload []byte) bool {
 	}
 	o, _ := v.(shape.Object)
 	t, _ := o["predicateType"].(string)
-	return strings.HasPrefix(t, placketURIs) && t != PredicateType && t != ClosePredicateType
+	return strings.HasPrefix(t, signing.URIRoot) && t != PredicateType && t != ClosePredicateType
 }
 
 // A reading is a statement read by row 4, with the members of its predicate rows 5 and 6 read, as

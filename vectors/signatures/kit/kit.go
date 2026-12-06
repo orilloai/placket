@@ -12,6 +12,7 @@ package kit
 import (
 	"bytes"
 	"crypto/ed25519"
+	"crypto/hkdf"
 	"crypto/mldsa"
 	"crypto/sha256"
 	"encoding/base64"
@@ -167,7 +168,9 @@ type Key struct {
 	Ref     string // ed25519: and the public key in hex
 	private ed25519.PrivateKey
 	// MLSeed is the seed of the name's ML-DSA-87 key, which a mediator signs with beside its Ed25519
-	// key (signing-5): the SHA-256 of "placket vectors: ml-dsa-87 key " and the name, in hex.
+	// key (signing-5): HKDF-SHA-256 of the Ed25519 seed, with no salt and the info "placket ml-dsa-87
+	// seed", 32 bytes (RFC 5869), in hex, as placket's command line derives a mediator's from its key
+	// file.
 	MLSeed string
 	ml     *mldsa.PrivateKey
 }
@@ -176,8 +179,11 @@ type Key struct {
 func NewKey(name string) Key {
 	seed := sha256.Sum256([]byte("placket vectors: key " + name))
 	p := ed25519.NewKeyFromSeed(seed[:])
-	mlSeed := sha256.Sum256([]byte("placket vectors: ml-dsa-87 key " + name))
-	ml, err := mldsa.NewPrivateKey(mldsa.MLDSA87(), mlSeed[:])
+	mlSeed, err := hkdf.Key(sha256.New, seed[:], nil, "placket ml-dsa-87 seed", 32)
+	if err != nil {
+		panic(err)
+	}
+	ml, err := mldsa.NewPrivateKey(mldsa.MLDSA87(), mlSeed)
 	if err != nil {
 		panic(err)
 	}
@@ -185,7 +191,7 @@ func NewKey(name string) Key {
 		Name: name, Seed: hex.EncodeToString(seed[:]),
 		Ref:     "ed25519:" + hex.EncodeToString(p.Public().(ed25519.PublicKey)),
 		private: p,
-		MLSeed:  hex.EncodeToString(mlSeed[:]), ml: ml,
+		MLSeed:  hex.EncodeToString(mlSeed), ml: ml,
 	}
 	keyByRef[k.Ref] = k
 	return k

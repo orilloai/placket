@@ -61,6 +61,7 @@ import (
 	"github.com/orilloai/placket/core/composition"
 	"github.com/orilloai/placket/core/mediator"
 	"github.com/orilloai/placket/core/receipts"
+	"github.com/orilloai/placket/core/signing"
 )
 
 // The words of the answer column besides the core's own (product-words-once): an answer or a
@@ -152,24 +153,26 @@ type keptPart struct {
 	answerCall []byte // the answer call inside a kept delivery, when an answer queued it
 }
 
-// Build makes the log of the receipts, verified under the mediator's reference, with the kept parts,
+// Build makes the log of the receipts, verified under the mediator's key record, with the kept parts,
 // each one line of a kept.jsonl, and the answer calls, each one line of a journal's answers.jsonl:
 // one row per question (log-1). It verifies first and makes no row when the receipts fail, none when
 // they name more than one Accord or card, and none when receipts.Releases refuses them. Each kept
 // part left out is noted; a kept answer call, a line of its own, is no part and is never noted.
-func Build(mediatorRef string, list, kept, answers [][]byte, note func(string)) (Log, error) {
-	return build(mediatorRef, list, kept, answers, false, note)
+func Build(mediatorKeys []byte, list, kept, answers [][]byte, note func(string)) (Log, error) {
+	return build(mediatorKeys, list, kept, answers, false, note)
 }
 
 // BuildAll makes the log as Build does, with a row for every crossing that belongs to no question
 // besides the questions' rows, each where its receipt stands in the journal, and the columns of all
 // (log-2).
-func BuildAll(mediatorRef string, list, kept, answers [][]byte, note func(string)) (Log, error) {
-	return build(mediatorRef, list, kept, answers, true, note)
+func BuildAll(mediatorKeys []byte, list, kept, answers [][]byte, note func(string)) (Log, error) {
+	return build(mediatorKeys, list, kept, answers, true, note)
 }
 
-func build(mediatorRef string, list, kept, answers [][]byte, all bool, note func(string)) (Log, error) {
-	verified, err := receipts.Verify(mediatorRef, list)
+func build(mediatorKeys []byte, list, kept, answers [][]byte, all bool, note func(string)) (Log, error) {
+	keys, _ := signing.ReadKeys(mediatorKeys)
+	mediatorRef := keys.Reference()
+	verified, err := receipts.Verify(mediatorKeys, list)
 	if err != nil {
 		var re *receipts.Error
 		if errors.As(err, &re) {

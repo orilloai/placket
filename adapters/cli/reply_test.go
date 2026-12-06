@@ -213,7 +213,7 @@ func TestTheCommandsReadTheReplyForItsForm(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	mk, err := keyfile.Read(a.key("mediator"))
+	mk, err := keyfile.ReadPair(a.key("mediator"))
 	if err != nil {
 		t.Fatal(err)
 	}

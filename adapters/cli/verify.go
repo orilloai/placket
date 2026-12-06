@@ -107,14 +107,14 @@ func closeOf(list []receipts.Verified) (string, string) {
 	return c.ID, c.At
 }
 
-// verifyCommand is `verify --receipts DIR (--mediator M | --accord A --founding F) [--founding F]
+// verifyCommand is `verify --receipts DIR (--mediator K | --accord A --founding F) [--founding F]
 // [--answers FILE] [--subset] [--delivery FILE] [--superseded-by NEW --successor-accord ID
 // --successor-acceptances FILE] [--view V] [--json]` (commands-4,
-// commands-8, verify-1 to verify-4, close-4): the journal's receipts checked for validity, under the mediator's reference alone, and,
+// commands-8, verify-1 to verify-4, close-4): the journal's receipts checked for validity, under the mediator's key record alone, and,
 // with a founding set, for conformance to the Accord, without ever running a judge again. With
-// --accord the mediator's reference comes from the founding set whose typed hash is A, the one value
-// given out of band; with --mediator, a founding set given must name M and found the receipts'
-// Accord. Either is tool error founding before any line prints. The journal's answers.jsonl is read
+// --accord the key record comes from the founding set whose typed hash is A, the one value given out
+// of band; with --mediator, the file of the mediator's key record (signing-5), a founding set given
+// must hold that record and found the receipts' Accord. Either is tool error founding before any line prints. The journal's answers.jsonl is read
 // when present, with the calls of --answers, to witness answers; --subset checks a subset, whose
 // chains may start late; --delivery checks one delivery's body and salt against its receipt, as get
 // --json saved it, with or without a founding set.
@@ -164,6 +164,15 @@ func verifyCommand(r *run, args []string) int {
 	if (*successor != "") != (*successorID != "") || (*successor != "") != (*successorAcc != "") {
 		fmt.Fprintln(r.stderr, LineSuccessorFlags)
 		return r.tool(codeUsage)
+	}
+	// The mediator's key record, given or taken from the set (signing-5, verify-1).
+	var medKeys []byte
+	medRef := ""
+	if *med != "" {
+		var ok bool
+		if medKeys, medRef, ok = readKeyRecord(*med); !ok {
+			return r.tool(codeFile, "mediator")
+		}
 	}
 	var viewBytes []byte
 	if *viewFile != "" {
@@ -247,12 +256,10 @@ func verifyCommand(r *run, args []string) int {
 		if errors.As(err, &se) {
 			return r.tool(codeFound, string(se.Code))
 		}
-		if err != nil || herr != nil || (*accordFlag != "" && id != *accordFlag) || (*med != "" && a.Mediator() != *med) {
+		if err != nil || herr != nil || (*accordFlag != "" && id != *accordFlag) || (medKeys != nil && !bytes.Equal(medKeys, a.Keys())) {
 			return r.tool(codeFound)
 		}
-		if *med == "" {
-			*med = a.Mediator()
-		}
+		medKeys, medRef = a.Keys(), a.Mediator()
 		// An opening whose actor is no member opens no seal of this set, so founding never read it.
 		for actor := range openings.ByActor {
 			if !a.Member(actor) {
@@ -269,7 +276,7 @@ func verifyCommand(r *run, args []string) int {
 	if a != nil {
 		checked = a.ID()
 	}
-	e := conform.Evidence{Accord: checked, Mediator: *med, Founding: set, Acceptances: acceptances, Openings: openings,
+	e := conform.Evidence{Accord: checked, Mediator: medKeys, Founding: set, Acceptances: acceptances, Openings: openings,
 		Receipts: list, Answers: answers, Subset: *subset, Kernel: composition.KernelHash(), View: viewBytes}
 	report, cerr := conform.Check(e)
 	var conformErr *conform.Error
@@ -278,7 +285,7 @@ func verifyCommand(r *run, args []string) int {
 	}
 
 	// Validity (section 8): the verifier's rows, then one Accord and card.
-	sub, err := validity(*med, list, *subset)
+	sub, err := validity(medKeys, list, *subset)
 	if err != nil {
 		return r.fails(verifyDetail(err)...)
 	}
@@ -385,7 +392,7 @@ func verifyCommand(r *run, args []string) int {
 			}
 		}
 	}
-	fmt.Fprintln(r.stderr, "mediator "+*med+" accord "+accord+" card "+card)
+	fmt.Fprintln(r.stderr, "mediator "+medRef+" accord "+accord+" card "+card)
 	if module == nil {
 		fmt.Fprintln(r.stderr, LineNoModule)
 	}
@@ -433,7 +440,7 @@ func verifyCommand(r *run, args []string) int {
 	if report.Unmatched > 0 {
 		fmt.Fprintf(r.stderr, LineUnmatched+"\n", report.Unmatched)
 	}
-	valid := fmt.Sprintf(LineValid, len(st), *med)
+	valid := fmt.Sprintf(LineValid, len(st), medRef)
 	conforms := LineConforms
 	switch {
 	case conformErr != nil:
@@ -473,7 +480,7 @@ func verifyCommand(r *run, args []string) int {
 	fmt.Fprintln(r.stderr, claim)
 	fmt.Fprintln(r.stderr, Scope)
 	for name, v := range map[string]any{
-		"receiptCount": len(st), "mediator": *med, memberAccord: accord, memberCard: card,
+		"receiptCount": len(st), "mediator": medRef, memberAccord: accord, memberCard: card,
 		"counts":          map[string]int{WordPass: n[string(composition.Pass)], WordBlock: n[string(composition.Block)], WordAsk: n[string(composition.Escalate)]},
 		"questionsClosed": closed, "questionsOpen": n[string(composition.Escalate)] - closed, "releases": released, "blockedReleases": blocked,
 		"predicates": predicates, memberClaim: claim, memberNotClaimed: Scope,
@@ -523,11 +530,11 @@ func (r *run) successor(setPath, id, accPath, accord, closeID, at string) (int, 
 }
 
 // validity runs the verifier over the list, or over a subset, and returns what it verified.
-func validity(mediatorRef string, list [][]byte, subset bool) (receipts.Subset, error) {
+func validity(mediatorKeys []byte, list [][]byte, subset bool) (receipts.Subset, error) {
 	if subset {
-		return receipts.VerifySubset(mediatorRef, list)
+		return receipts.VerifySubset(mediatorKeys, list)
 	}
-	v, err := receipts.Verify(mediatorRef, list)
+	v, err := receipts.Verify(mediatorKeys, list)
 	if err != nil {
 		return receipts.Subset{}, err
 	}

@@ -4,6 +4,7 @@ package ptesting
 
 import (
 	"crypto"
+	"crypto/hkdf"
 	"crypto/mldsa"
 	"crypto/sha256"
 	"testing"
@@ -23,12 +24,11 @@ func Key(t testing.TB, name string) signing.Key {
 	return k
 }
 
-// MLDSAKey is the vectors' ML-DSA-87 key of name: its seed is the SHA-256 of "placket vectors:
-// ml-dsa-87 key " and the name (vectors/README.md).
+// MLDSAKey is the vectors' ML-DSA-87 key of name: its seed is HKDF-SHA-256 of the name's Ed25519
+// seed, with no salt and the info "placket ml-dsa-87 seed" (vectors/README.md).
 func MLDSAKey(t testing.TB, name string) signing.MLDSAKey {
 	t.Helper()
-	seed := sha256.Sum256([]byte("placket vectors: ml-dsa-87 key " + name))
-	k, err := signing.NewMLDSAKey(seed[:])
+	k, err := signing.NewMLDSAKey(mlSeed(t, name))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -74,11 +74,21 @@ func (h hedged) PublicKey() []byte { return h.k.PublicKey().Bytes() }
 
 func (h hedged) SignMu(mu []byte) ([]byte, error) { return h.k.Sign(nil, mu, crypto.MLDSAMu) }
 
+// mlSeed is the ML-DSA-87 seed of the vectors' name.
+func mlSeed(t testing.TB, name string) []byte {
+	t.Helper()
+	seed := sha256.Sum256([]byte("placket vectors: key " + name))
+	ml, err := hkdf.Key(sha256.New, seed[:], nil, "placket ml-dsa-87 seed", 32)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return ml
+}
+
 // HedgedPair is the vectors' pair of name with a signer that randomizes each ML-DSA-87 signature.
 func HedgedPair(t testing.TB, name string) signing.Pair {
 	t.Helper()
-	seed := sha256.Sum256([]byte("placket vectors: ml-dsa-87 key " + name))
-	k, err := mldsa.NewPrivateKey(mldsa.MLDSA87(), seed[:])
+	k, err := mldsa.NewPrivateKey(mldsa.MLDSA87(), mlSeed(t, name))
 	if err != nil {
 		t.Fatal(err)
 	}

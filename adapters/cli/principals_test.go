@@ -95,7 +95,7 @@ func TestVerifyNamesWhoStandsBehindEachMember(t *testing.T) {
 	if want[1].Actor < want[0].Actor {
 		want[0], want[1] = want[1], want[0]
 	}
-	verify := []string{"verify", "--mediator", a.refs["mediator"], "--receipts", a.journal(), "--founding", filepath.Join(a.dir, "founding.json")}
+	verify := []string{"verify", "--mediator", a.keys(t, "mediator"), "--receipts", a.journal(), "--founding", filepath.Join(a.dir, "founding.json")}
 	o := object(t, run(t, env(), append(verify, "--json")...))
 	var got []member
 	if err := json.Unmarshal(o["members"], &got); err != nil {

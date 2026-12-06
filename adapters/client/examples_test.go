@@ -3,7 +3,6 @@ package client_test
 import (
 	"bytes"
 	"encoding/base64"
-	"encoding/hex"
 	"encoding/json"
 	"flag"
 	"os"
@@ -12,32 +11,31 @@ import (
 	"testing"
 
 	"github.com/orilloai/placket/adapters/client"
+	"github.com/orilloai/placket/adapters/keyfile"
 	"github.com/orilloai/placket/core/answer"
 	"github.com/orilloai/placket/core/receipts"
 	"github.com/orilloai/placket/core/signing"
 )
 
-// updateExamples signs the delivery examples again, under exampleSeed, from their bodies, in place
-// of checking them.
+// updateExamples signs the delivery examples again, under the pair of exampleSeed, from their
+// bodies, in place of checking them.
 var updateExamples = flag.Bool("update-examples", false, "sign spec/schema/testdata/delivery/accepted/ again")
 
-// The delivery examples of the schema, and the seed of the fixed test key their receipts are signed
-// under: a key of these examples alone.
+// The delivery examples of the schema, and the seed of the fixed test pair their receipts are signed
+// under, a pair of these examples alone: the Ed25519 key of the seed and the ML-DSA-87 key a key
+// file of the seed derives from it (signing-5).
 const (
 	examplesDir = "../../spec/schema/testdata/delivery/accepted"
 	exampleSeed = "6578616d706c657320617265207369676e656420756e64657220746869732031"
 )
 
 // TestDeliveryExamplesMatchTheirBodies reads each accepted delivery example as a receiver would:
-// its receipt is the current predicate type's, signed under the examples' key, its id is the
+// its receipt is the current predicate type's, signed under the examples' pair, its id is the
 // receipt's (receipt-1), it names the delivery's kind and its body by the salted digest crossing-3
 // defines, and its by names the answer call inside the delivery when one is there.
 func TestDeliveryExamplesMatchTheirBodies(t *testing.T) {
-	seed, err := hex.DecodeString(exampleSeed)
-	if err != nil {
-		t.Fatal(err)
-	}
-	key, err := signing.NewKey(seed)
+	key := examplePair(t)
+	record, err := key.Record()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -64,12 +62,22 @@ func TestDeliveryExamplesMatchTheirBodies(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			checkExample(t, d, key.Reference())
+			checkExample(t, d, record)
 		})
 	}
 }
 
-func checkExample(t *testing.T, d client.Delivery, mediator string) {
+// examplePair is the pair of the examples' seed, as a key file of the seed holds it.
+func examplePair(t *testing.T) signing.Pair {
+	t.Helper()
+	p, err := keyfile.ParsePair([]byte(exampleSeed + "\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return p
+}
+
+func checkExample(t *testing.T, d client.Delivery, mediator []byte) {
 	t.Helper()
 	var env struct{ Payload string }
 	if err := json.Unmarshal(d.Receipt, &env); err != nil {
@@ -85,11 +93,11 @@ func checkExample(t *testing.T, d client.Delivery, mediator string) {
 	if err := json.Unmarshal(payload, &statement); err != nil {
 		t.Fatal(err)
 	}
-	if statement.PredicateType != "https://placket.tech/receipt/0.1" {
-		t.Fatalf("predicate type %q, want https://placket.tech/receipt/0.1", statement.PredicateType)
+	if statement.PredicateType != "https://placket.tech/receipt/0.2" {
+		t.Fatalf("predicate type %q, want https://placket.tech/receipt/0.2", statement.PredicateType)
 	}
 	if _, err := receipts.VerifySubset(mediator, [][]byte{d.Receipt}); err != nil {
-		t.Fatalf("the receipt does not verify under the examples' key %s: %v", mediator, err)
+		t.Fatalf("the receipt does not verify under the examples' key record: %v", err)
 	}
 	st, err := receipts.Decode(d.Receipt)
 	if err != nil {
@@ -116,18 +124,18 @@ func checkExample(t *testing.T, d client.Delivery, mediator string) {
 	}
 }
 
-// signExample returns the example b with its receipt written again under key: the predicate the
+// signExample returns the example b with its receipt written again under the pair key: the predicate the
 // receipt held, its subject the delivery's kind and the salted digest of its body, by the answer
 // call inside the delivery when there is one, else by the by the receipt held, else by the terms,
 // and its receiptId the new receipt's. Every other byte of b stays as it was.
-func signExample(t *testing.T, b []byte, d client.Delivery, key signing.Key) []byte {
+func signExample(t *testing.T, b []byte, d client.Delivery, key signing.Pair) []byte {
 	t.Helper()
 	var env struct {
 		Payload    string
 		Signatures []struct{ Keyid, Sig string }
 	}
-	if err := json.Unmarshal(d.Receipt, &env); err != nil || len(env.Signatures) != 1 {
-		t.Fatalf("the receipt is no envelope of one signature: %v", err)
+	if err := json.Unmarshal(d.Receipt, &env); err != nil || len(env.Signatures) != 2 {
+		t.Fatalf("the receipt is no envelope of two signatures: %v", err)
 	}
 	payload, err := base64.StdEncoding.DecodeString(env.Payload)
 	if err != nil {
@@ -190,6 +198,8 @@ func signExample(t *testing.T, b []byte, d client.Delivery, key signing.Key) []b
 		{env.Payload, now.Payload},
 		{env.Signatures[0].Keyid, now.Signatures[0].Keyid},
 		{env.Signatures[0].Sig, now.Signatures[0].Sig},
+		{env.Signatures[1].Keyid, now.Signatures[1].Keyid},
+		{env.Signatures[1].Sig, now.Signatures[1].Sig},
 	} {
 		if strings.Count(s, `"`+r[0]+`"`) != 1 {
 			t.Fatalf("the example does not hold %q once", r[0])

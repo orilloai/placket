@@ -182,7 +182,7 @@ func TestLogAllJoinsByDigestAndByEnvelope(t *testing.T) {
 	s := moreCrossings(t)
 	row := func(format, who, id string) map[string]string {
 		t.Helper()
-		r := must(t, "log", "--mediator", s.refs["mediator"], "--receipts", s.journal(), "--format", format, "--all", "--words", "--kept", s.state(who))
+		r := must(t, "log", "--mediator", s.keys(t, "mediator"), "--receipts", s.journal(), "--format", format, "--all", "--words", "--kept", s.state(who))
 		var rows []map[string]string
 		if format == "json" {
 			var lg struct{ Rows []map[string]any }
@@ -244,7 +244,7 @@ func TestLogAllJoinsByDigestAndByEnvelope(t *testing.T) {
 func TestLogWithoutAllIsUnchanged(t *testing.T) {
 	t.Parallel()
 	s := moreCrossings(t)
-	base := []string{"log", "--mediator", s.refs["mediator"], "--receipts", s.journal()}
+	base := []string{"log", "--mediator", s.keys(t, "mediator"), "--receipts", s.journal()}
 	kept := []string{"--kept", s.state("proposer"), "--kept", s.state("applier"), "--kept", s.state("decider")}
 	for _, more := range [][]string{nil, kept, append(kept[:6:6], "--words"), append(kept[:6:6], "--no-words")} {
 		for _, format := range []string{"json", "csv"} {

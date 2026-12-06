@@ -93,7 +93,7 @@ func newJudgedAccordOf(t *testing.T, use string) *judgedAccord {
 		args = append(args, "--seal", write(p+".seal", entry), "--binding", write(p+".binding", bind))
 	}
 	args = append(args, "--policy", policy,
-		"--mediator", write("mediator.json", `{"actor":"`+a.refs["mediator"]+`","operator":"`+a.refs["operator"]+`","runs":"process"}`),
+		"--mediator", write("mediator.json", a.mediatorObject(t, "operator")),
 		"--card", write("card.json", a.cards))
 	r := must(t, args...)
 	write("founding.json", r.stdout)
@@ -325,7 +325,7 @@ func TestJudgedIsDroppable(t *testing.T) {
 	w.stop(t)
 	read := func() (string, string) {
 		v := must(t, "verify", "--accord", a.id, "--founding", filepath.Join(a.dir, "founding.json"), "--receipts", a.journal())
-		l := must(t, "log", "--mediator", a.refs["mediator"], "--receipts", a.journal())
+		l := must(t, "log", "--mediator", a.keys(t, "mediator"), "--receipts", a.journal())
 		return v.stdout + v.stderr, l.stdout + l.stderr
 	}
 	verified, logged := read()

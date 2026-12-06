@@ -27,9 +27,41 @@ func jerr(err error) *journal.Error {
 var (
 	accord = "sha256:" + strings.Repeat("a", 64)
 	card   = "sha256:" + strings.Repeat("c", 64)
-	med    = "ed25519:" + strings.Repeat("d", 64)
 	id     = "sha256:" + strings.Repeat("e", 64)
+	// The mediator's pair, its reference and its key record, which the accord file holds (signing-5).
+	mediatorPair = pairOf("mediator")
+	med          = mediatorPair.Reference()
+	keys         = recordOf(mediatorPair)
 )
+
+// pairOf is the pair of name: the vectors' Ed25519 key of name, and an ML-DSA-87 key of a seed of
+// its own.
+func pairOf(name string) signing.Pair {
+	seed := sha256.Sum256([]byte("placket vectors: key " + name))
+	ed, err := signing.NewKey(seed[:])
+	if err != nil {
+		panic(err)
+	}
+	mlSeed := sha256.Sum256([]byte("placket journal: ml-dsa-87 key " + name))
+	ml, err := signing.NewMLDSAKey(mlSeed[:])
+	if err != nil {
+		panic(err)
+	}
+	p, err := signing.NewPair(ed, ml)
+	if err != nil {
+		panic(err)
+	}
+	return p
+}
+
+// recordOf is the key record of a pair.
+func recordOf(p signing.Pair) []byte {
+	r, err := p.Record()
+	if err != nil {
+		panic(err)
+	}
+	return r
+}
 
 // TestASecondWindowIsLocked opens a journal twice: the second is journal-locked, and once the first
 // closes the journal opens again.
@@ -69,11 +101,11 @@ func TestAJournalRoundTrips(t *testing.T) {
 	if err != nil || !r.Empty {
 		t.Fatalf("a new journal: %+v, %v", r, err)
 	}
-	if err := j.Found(accord, card, med, "2026-11-12T09:00:00Z"); err != nil {
+	if err := j.Found(accord, card, med, keys, "2026-11-12T09:00:00Z"); err != nil {
 		t.Fatal(err)
 	}
 	b, _ := os.ReadFile(filepath.Join(dir, journal.FileAccord))
-	if string(b) != `{"accord":"`+accord+`","card":"`+card+`","foundedAt":"2026-11-12T09:00:00Z","mediator":"`+med+`"}`+"\n" {
+	if string(b) != `{"accord":"`+accord+`","card":"`+card+`","foundedAt":"2026-11-12T09:00:00Z","keys":`+string(keys)+`,"mediator":"`+med+`"}`+"\n" {
 		t.Fatalf("accord holds %q", b)
 	}
 	if err := j.AddQuestion(mediator.Open{Question: id, Deadline: "2026-11-12T10:00:00Z", Roles: []string{"decider"}}); err != nil {
@@ -134,7 +166,7 @@ func TestReadRepairsWhatWasNeverWritten(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := j.Found(accord, card, med, "2026-11-12T09:00:00Z"); err != nil {
+	if err := j.Found(accord, card, med, keys, "2026-11-12T09:00:00Z"); err != nil {
 		t.Fatal(err)
 	}
 	_ = j.Close()
@@ -182,7 +214,7 @@ func TestACutAnswerLineIsRepairedAtStart(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := j.Found(accord, card, med, "2026-11-12T09:00:00Z"); err != nil {
+	if err := j.Found(accord, card, med, keys, "2026-11-12T09:00:00Z"); err != nil {
 		t.Fatal(err)
 	}
 	call := func(action string) string {
@@ -226,7 +258,7 @@ func TestACutAnswerLineIsRepairedAtStart(t *testing.T) {
 // CodeJournal, naming the file and the line.
 func TestReadRefusesWhatNoWindowWrote(t *testing.T) {
 	t.Parallel()
-	good := `{"accord":"` + accord + `","card":"` + card + `","foundedAt":"2026-11-12T09:00:00Z","mediator":"` + med + `"}` + "\n"
+	good := `{"accord":"` + accord + `","card":"` + card + `","foundedAt":"2026-11-12T09:00:00Z","keys":` + string(keys) + `,"mediator":"` + med + `"}` + "\n"
 	cases := []struct {
 		name, file, content string
 		want                journal.Error
@@ -261,13 +293,13 @@ func TestReadRefusesWhatNoWindowWrote(t *testing.T) {
 }
 
 // FuzzParseAccord reads any bytes as an accord file. It never panics, and what it accepts has its
-// four members.
+// five members.
 func FuzzParseAccord(f *testing.F) {
-	f.Add([]byte(`{"accord":"a","card":"c","foundedAt":"t","mediator":"m"}` + "\n"))
+	f.Add([]byte(`{"accord":"a","card":"c","foundedAt":"t","keys":{"actor":"m"},"mediator":"m"}` + "\n"))
 	f.Add([]byte(`{"accord":"a"}` + "\n"))
 	f.Fuzz(func(t *testing.T, b []byte) {
-		a, c, m, at, ok := journal.ParseAccord(b)
-		if ok && (a == "" || c == "" || m == "" || at == "") {
+		a, c, m, k, at, ok := journal.ParseAccord(b)
+		if ok && (a == "" || c == "" || m == "" || len(k) == 0 || at == "") {
 			t.Fatalf("accepted %q", b)
 		}
 	})
@@ -312,16 +344,7 @@ func FuzzParseHeld(f *testing.F) {
 // line says it was left out.
 func TestReadLeavesOpenEntriesWhenReceiptsDoNotVerify(t *testing.T) {
 	t.Parallel()
-	keyOf := func(name string) signing.Key {
-		seed := sha256.Sum256([]byte("placket vectors: key " + name))
-		k, err := signing.NewKey(seed[:])
-		if err != nil {
-			t.Fatal(err)
-		}
-		return k
-	}
-	mediatorKey, other := keyOf("mediator"), keyOf("other-mediator")
-	from := keyOf("proposer").Reference()
+	other, from := pairOf("other-mediator"), pairOf("proposer").Reference()
 	forged, _, err := receipts.Build(receipts.Subject{Name: "note", Digest: strings.Repeat("ab", 32)}, receipts.Predicate{
 		Accord: accord, Card: card, Kind: receipts.KindCrossing, From: from, To: from, Seq: 1, At: "2026-11-12T09:00:00Z",
 		Envelope: receipts.Envelope{Sender: from, Seq: 1, Hash: id}, Verdict: "pass", Reason: "ok", By: receipts.By{Decider: receipts.ByTerms},
@@ -334,7 +357,7 @@ func TestReadLeavesOpenEntriesWhenReceiptsDoNotVerify(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := j.Found(accord, card, mediatorKey.Reference(), "2026-11-12T09:00:00Z"); err != nil {
+	if err := j.Found(accord, card, med, keys, "2026-11-12T09:00:00Z"); err != nil {
 		t.Fatal(err)
 	}
 	_ = j.Close()

@@ -232,13 +232,13 @@ func TestVerifyAFoundingSetWithNoReceipts(t *testing.T) {
 	t.Parallel()
 	a := newAccord(t, "p1", "p2")
 	a.start(t).stop(t)
-	r := run(t, env(), "verify", "--mediator", a.refs["mediator"], "--receipts", a.journal(), "--founding", filepath.Join(a.dir, "founding.json"))
+	r := run(t, env(), "verify", "--mediator", a.keys(t, "mediator"), "--receipts", a.journal(), "--founding", filepath.Join(a.dir, "founding.json"))
 	l := r.lines()
 	if r.code != 0 || r.stdout != "" || len(l) < 3 || l[0] != "mediator "+a.refs["mediator"]+" accord "+a.id+" card " ||
 		l[1] != "operator "+a.refs["operator"]+" runs process" || !slices.Contains(l, fmt.Sprintf(cli.LineValid, 0, a.refs["mediator"])) {
 		t.Fatalf("verify: %v", r)
 	}
-	r = run(t, env(), "verify", "--mediator", a.refs["p1"], "--receipts", a.journal(), "--founding", filepath.Join(a.dir, "founding.json"))
+	r = run(t, env(), "verify", "--mediator", a.keys(t, "p1"), "--receipts", a.journal(), "--founding", filepath.Join(a.dir, "founding.json"))
 	if r.code != 3 || r.stderr != "error founding\n" {
 		t.Fatalf("verify under another mediator: %v", r)
 	}

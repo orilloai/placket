@@ -8,7 +8,7 @@ A receipt is worth what its signature is worth. In protocol 0.1 every receipt ca
 
 Placket answers with a hybrid: the mediator signs every receipt twice, with Ed25519 and with ML-DSA-87 (FIPS 204), and a verifier accepts a receipt only when both signatures hold. A receipt then stays trustworthy while either scheme stands. The parties' own signatures, on declarations, bindings, envelopes, answer calls and acceptances, stay Ed25519: they bind a party at the moment it acts, and the receipt is what is kept.
 
-Two further constraints shape the design. A hosted mediator keeps its ML-DSA key in a key manager that signs ML-DSA's 64-byte message representative, mu, and never sees the message; so the core cannot hold that private key, and the signing must go through a signer that takes mu. And ML-DSA signing may be randomized, so a receipt rebuilt from the same statement need not have the same signature bytes.
+Two further constraints shape the design. A mediator may keep its ML-DSA key in a key manager that signs ML-DSA's 64-byte message representative, mu, and never sees the message; so the core cannot hold that private key, and the signing must go through a signer that takes mu. And ML-DSA signing may be randomized, so a receipt rebuilt from the same statement need not have the same signature bytes.
 
 Record 0005 says that a new protocol number changes every URI, the card's `spec`, and so every signature, receipt, Accord id and vector, in one change. The receipt's format changes here, so this is that change.
 
@@ -42,7 +42,7 @@ Record 0005 says that a new protocol number changes every URI, the card's `spec`
 ### The ML-DSA half takes a signer, not a key
 
 - **The core computes mu and asks a signer to sign it.** `signing.MuSigner` has two methods: `PublicKey() []byte`, the 2,592-byte public key, and `SignMu(mu []byte) ([]byte, error)`, the 4,627-byte signature of a 64-byte message representative. The core computes mu as FIPS 204 does, `SHAKE256(SHAKE256(pk, 64) ‖ 0x00 ‖ len(ctx) ‖ ctx ‖ M, 64)`, with placket's context string, and hands the signer nothing else: no message content leaves the core, and no message-size limit applies. This is RFC 9881's external mu.
-- **Two signers fill the role.** `signing.MLDSAKey`, an ML-DSA-87 key held in memory in the core, for a self-hoster, the tests and the vectors; and a key manager's signer, which lives with the hosted service, outside this repository.
+- **Two signers fill the role.** `signing.MLDSAKey`, an ML-DSA-87 key held in memory in the core, for a self-hoster, the tests and the vectors; and a key manager's signer, which lives with whoever runs that key manager, outside this repository.
 - **The core checks every signature a signer returns**, as pure ML-DSA-87 over the whole message under the context string, before it uses it. A signer that fails, or returns a signature that does not verify, writes nothing: `receipts.Build` and `receipts.BuildClose` return an error and no receipt, and the mediator reports the failure and keeps its state, so a caller that sends only after a receipt never sends.
 - **The Ed25519 half stays a key in memory**, a `signing.Key`, as before.
 
@@ -58,7 +58,7 @@ Record 0005 says that a new protocol number changes every URI, the card's `spec`
 
 ### The core's names
 
-- `core/signing`: `TypeKeys`, `MLDSAContext`, `MLDSAPublicKeySize`, `MLDSASignatureSize`, `MuSigner`, `MLDSAKey`, `NewMLDSAKey`, `Pair`, `NewPair`, `Keys`, `ReadKeys`, and the codes `CodeSigner` and `CodeKeys`. `Pair.Record` makes the key record; `Pair.SignPayload` makes both signatures; `Keys.VerifyPayload` checks both.
+- `core/signing`: `URIRoot`, `TypeKeys`, `MLDSAContext`, `MLDSAPublicKeySize`, `MLDSASignatureSize`, `MuSigner`, `MLDSAKey`, `NewMLDSAKey`, `Pair`, `NewPair`, `Keys`, `ReadKeys`, and the codes `CodeSigner` and `CodeKeys`. `Pair.Record` makes the key record; `Pair.SignPayload` makes both signatures; `Keys.VerifyPayload` checks both.
 - `core/receipts`: `ClosePredicateType` stays, at `0.2`; `Algorithms`; `CodeVersion`; `CodeSigner`, a misuse code of `Build` and `BuildClose`, not of the protocol. `Build`, `BuildClose` take a `signing.Pair`; `Verify`, `VerifySubset` and `Reconcile` take the key record's bytes.
 - `core/setup`: `CodeMediatorKeys`; `Accord.Keys` returns the set's key record.
 - `core/mediator`: `Found`, `Reload` and `Close` take a `signing.Pair`; `CodeSigner` reports a signer that failed.
@@ -68,7 +68,7 @@ Record 0005 says that a new protocol number changes every URI, the card's `spec`
 
 - Every receipt carries about 6.3 KB more: the ML-DSA-87 signature in base64. A founding set carries its key record, about 15 KB.
 - Every Accord id, receipt, signature and vector changes, and the 0.2 tool reads no 0.1 journal, receipt or founding set.
-- A hosted mediator plugs its key manager in as a `MuSigner` and never puts its ML-DSA key in memory.
+- A mediator whose ML-DSA key is in a key manager plugs it in as a `MuSigner` and never puts the key in memory.
 - The independent OpenSSL check of the vectors keeps recomputing the Ed25519 half; the ML-DSA half needs an OpenSSL that verifies ML-DSA-87, and comes with the regenerated vector set.
 
 This changes record 0002, whose list of the core's names gains the names above and whose `Build`, `Verify` and mediator functions now take the pair or the key record; record 0005, whose one protocol number is now `0.2` and whose five type URIs gain a sixth; record 0010, whose close receipt now carries two signatures and `algorithms`; and record 0013, whose verifier is given the key record and refuses a receipt of another version.

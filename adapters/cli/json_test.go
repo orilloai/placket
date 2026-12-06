@@ -585,7 +585,7 @@ func TestJSONAShownReceiptAndAVerifiedJournal(t *testing.T) {
 		t.Fatalf("stderr %q, want %q", r.stderr, plain.stderr)
 	}
 
-	verify := []string{"verify", "--mediator", a.refs["mediator"], "--receipts", a.journal(), "--founding", filepath.Join(a.dir, "founding.json")}
+	verify := []string{"verify", "--mediator", a.keys(t, "mediator"), "--receipts", a.journal(), "--founding", filepath.Join(a.dir, "founding.json")}
 	plain = must(t, verify...)
 	r = run(t, env(), append(verify, "--json")...)
 	o = object(t, r)
@@ -609,12 +609,12 @@ func TestJSONAShownReceiptAndAVerifiedJournal(t *testing.T) {
 	if r.stderr != plain.stderr {
 		t.Fatalf("stderr %q, want %q", r.stderr, plain.stderr)
 	}
-	o = object(t, run(t, env(), "verify", "--mediator", a.refs["mediator"], "--receipts", a.journal(), "--json"))
+	o = object(t, run(t, env(), "verify", "--mediator", a.keys(t, "mediator"), "--receipts", a.journal(), "--json"))
 	members(t, o, "exit", "receiptCount", "mediator", "accord", "card", "counts",
 		"questionsClosed", "questionsOpen", "releases", "blockedReleases", "predicates", "claim", "notClaimed",
 		"valid", "conforms", "complete", "decisions", "starts", "unmatched")
 
-	bad := []string{"verify", "--mediator", a.refs["ann"], "--receipts", a.journal()}
+	bad := []string{"verify", "--mediator", a.keys(t, "ann"), "--receipts", a.journal()}
 	plain = run(t, env(), bad...)
 	r = run(t, env(), append(bad, "--json")...)
 	f := strings.Fields(plain.stderr)
@@ -635,7 +635,7 @@ func TestJSONTheLogAndReconciliation(t *testing.T) {
 	a := newAccord(t, "ann", "bob")
 	a.start(t)
 	must(t, a.as("ann", "give", "--to", a.refs["bob"], "--kind", "note", "--text", "hello", "--keep")...)
-	log := []string{"log", "--mediator", a.refs["mediator"], "--receipts", a.journal(), "--kept", a.state("ann")}
+	log := []string{"log", "--mediator", a.keys(t, "mediator"), "--receipts", a.journal(), "--kept", a.state("ann")}
 	plain := must(t, log...)
 	r := run(t, env(), append(log, "--json")...)
 	if r.code != 0 || r.stdout != `{"exit":0,"log":`+strings.TrimSuffix(plain.stdout, "\n")+"}\n" || r.stderr != plain.stderr {
@@ -651,7 +651,7 @@ func TestJSONTheLogAndReconciliation(t *testing.T) {
 		t.Fatalf("log as CSV: %v", r)
 	}
 
-	rec := []string{"reconcile", "--mediator", a.refs["mediator"], "--accord", a.id, "--card", a.card, "--receipts", a.journal(), "--kept", a.state("ann")}
+	rec := []string{"reconcile", "--mediator", a.keys(t, "mediator"), "--accord", a.id, "--card", a.card, "--receipts", a.journal(), "--kept", a.state("ann")}
 	plain = must(t, rec...)
 	r = run(t, env(), append(rec, "--json")...)
 	o := object(t, r)

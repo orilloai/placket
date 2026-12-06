@@ -12,7 +12,7 @@ import (
 func TestExportErrorsQuoteNothing(t *testing.T) {
 	t.Parallel()
 	secret := "SEKRET-5e4b"
-	m := "ed25519:" + strings.Repeat("1", 64)
+	m := recordOf(t, joinPair(t, "mediator"))
 	p := base64.StdEncoding.EncodeToString([]byte(`{"body":"` + secret + `"}`))
 	for _, c := range []struct {
 		receipt, want string

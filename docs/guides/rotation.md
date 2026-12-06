@@ -1,6 +1,6 @@
 # Rotating a mediator's key
 
-A mediator's key signs every receipt of its Accord, so it cannot be swapped inside one Accord. To retire a key, close the Accord, and found a new one under a new key whose policy names the close it replaces. Once every member has accepted the new Accord, a verifier checks the old journal against the close the new Accord pins (`spec/protocol.md`, section 13; `docs/adr/0010-the-close-and-the-successor.md`).
+A mediator's pair of keys, Ed25519 and ML-DSA-87, signs every receipt of its Accord, so neither key can be swapped inside one Accord, and the two change together. To retire them, close the Accord, and found a new one under a new key whose policy names the close it replaces. Once every member has accepted the new Accord, a verifier checks the old journal against the close the new Accord pins (`spec/protocol.md`, section 13; `docs/adr/0010-the-close-and-the-successor.md`).
 
 This guide uses the files of the worked example's founding steps (`README.md`, "Found an Accord"): the keys `mediator.key`, `principal.key` and each party's, the references `mediator.ref`, `operator.ref` and each party's, the parties' seal entries, each `<party>.seal`, and the openings in `openings/`, `policy.json`, `card.json`, `founding.json` and the `acceptances.json` beside it, and the window's `journal`. It also needs `window.log`, the window's standard error from the start that founded the Accord, which README's window command leaves on the terminal: start that window with `2>window.log` to keep it, or, if the window already runs, write the `accord <id> founded` line it printed, once the last party accepted its view, into `window.log` yourself. Every command runs as written, in this order, in one shell; `tests/test_rotation.sh` runs them all in `make ci`.
 
@@ -28,7 +28,7 @@ Make the new key, and a policy that names the old Accord and its close in `super
 mkdir successor
 placket key new --out successor/mediator.key >successor/mediator.ref
 jq -c --arg accord "$accord" --arg close "$close" '. + {supersedes: {accord: $accord, close: $close}}' policy.json >successor/policy.json
-echo "{\"actor\":\"$(cat successor/mediator.ref)\",\"operator\":\"$(cat operator.ref)\",\"runs\":\"process\"}" >successor/mediator.json
+echo "{\"actor\":\"$(cat successor/mediator.ref)\",\"keys\":$(placket key record --key successor/mediator.key),\"operator\":\"$(cat operator.ref)\",\"runs\":\"process\"}" >successor/mediator.json
 ```
 
 A binding names its mediator and its policy, so each party's principal binds it again; the declarations, and their seals, are the same:

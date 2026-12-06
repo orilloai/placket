@@ -83,7 +83,9 @@ for a in proposer applier decider; do
 	"$p" bind --key principal.key --actor "$(ref "$a")" --role "$a" --mediator "$(ref mediator)" --until 2099-01-01T00:00:00Z \
 		--policy policy.json >"$a.binding"
 done
-echo "{\"actor\":\"$(ref mediator)\",\"operator\":\"$(ref operator)\",\"runs\":\"process\"}" >mediator.json
+echo "{\"actor\":\"$(ref mediator)\",\"keys\":$("$p" key record --key mediator.key),\"operator\":\"$(ref operator)\",\"runs\":\"process\"}" >mediator.json
+# The mediator's key record, which a verifier keeps beside the Accord id and checks receipts under.
+"$p" key record --key mediator.key >mediator.keys.json
 # The card names the decision module this binary runs; its window refuses any other.
 "$p" card --default >card.json 2>card.out
 cat card.out
@@ -207,14 +209,14 @@ for a in proposer applier decider; do
 	run "$a" verify --accord "$accord" --receipts journal --founding founding.json --view "$a.key.state/${accord#sha256:}/view.json"
 done
 card=$(awk '$1 == "card" { print $2 }' founding.out)
-run verifier reconcile --mediator "$(ref mediator)" --accord "$accord" --card "$card" --receipts journal \
+run verifier reconcile --mediator mediator.keys.json --accord "$accord" --card "$card" --receipts journal \
 	--kept "proposer.key.state/${accord#sha256:}" --kept "applier.key.state/${accord#sha256:}" --kept "decider.key.state/${accord#sha256:}"
-run verifier log --mediator "$(ref mediator)" --receipts journal --format csv \
+run verifier log --mediator mediator.keys.json --receipts journal --format csv \
 	--kept "proposer.key.state/${accord#sha256:}" --kept "applier.key.state/${accord#sha256:}" --kept "decider.key.state/${accord#sha256:}"
 sed 's/^/verifier: /' stdout
 mkdir -p changed
 awk 'NR == 1 { i = index($0, "\"sig\":\"") + 7; c = substr($0, i, 1); d = (c == "A") ? "B" : "A"; $0 = substr($0, 1, i - 1) d substr($0, i + 1) } { print }' journal/receipts.jsonl >changed/receipts.jsonl
-run verifier verify --mediator "$(ref mediator)" --receipts changed
-run verifier log --mediator "$(ref mediator)" --receipts changed --format csv
+run verifier verify --mediator mediator.keys.json --receipts changed
+run verifier log --mediator mediator.keys.json --receipts changed --format csv
 echo
 echo "demo: done; everything is in $out"

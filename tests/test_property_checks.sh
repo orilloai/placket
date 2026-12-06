@@ -53,8 +53,8 @@ done
 # The planted faults, one a line: the row, the file, the text and its replacement, and the Go test of
 # the row that must fail with it, separated by tabs. Each is a change of logic that compiles and that
 # breaks what its row states.
-faults='P1	core/receipts/receipts.go	!ok || len(sig) != 64 || !signing.VerifyPayload(PayloadType, payload, sig, mediator)	!ok || len(sig) != 64	core/conformance:TestVectors
-P1	core/receipts/verify.go	entries, _, fail := chain(mediator, list, false)	entries, _, fail := chain(func() string { if len(list) > 0 { s := string(list[0]); for i := 0; i+81 <= len(s); i++ { if s[i:i+9] == "\"keyid\":\"" { return s[i+9 : i+81] } } }; return mediator }(), list, false)	core/receipts:TestAListWhollyAnotherMediatorsFailsAtItsFirstReceipt
+faults='P1	core/receipts/receipts.go	if !keys.VerifyPayload(PayloadType, payload, ed, ml) {	if false {	core/conformance:TestVectors
+P1	core/signing/pair.go	return equation(k.ed, message, ed) && verifyMLDSA(k.ml, message, ml)	return equation(k.ed, message, ed)	core/receipts:TestAReceiptShortOfASignatureFails
 P2	core/receipts/verify.go	seq != prev.seq+1 || st.prev != any(prev.id)	seq != prev.seq+1	core/conformance:TestVectors
 P2	core/receipts/verify.go	pair := [2]string{st.Predicate.From, st.Predicate.To}	pair := [2]string{st.Predicate.From, ""}	core/conformance:TestVectors
 P3	core/receipts/verify.go	if !ids[id] {	if false {	core/conformance:TestVectors
@@ -99,7 +99,7 @@ P12	adapters/cli/released.go	fmt.Fprintln(r.stderr, LineNotVerified)	fmt.Fprintl
 P13	adapters/export/export.go	if h != s.Predicate.Envelope.Hash || p.kind != s.Subject.Name {	if _ = h; p.kind != s.Subject.Name {	adapters/export:TestAKeptPartIsJoinedByWhatItsReceiptSigned
 P13	adapters/export/export.go	case k.receipt != s.ID:	case false:	adapters/cli:TestLogAllJoinsByDigestAndByEnvelope
 P13	adapters/export/export.go	case accords[i] != accords[0]:	case false:	adapters/export:TestALogOfTwoAccordsOrTwoCardsHasNoRow
-P13	adapters/export/export.go	verified, err := receipts.Verify(mediatorRef, list)	verified, err := receipts.Verify(func() string { var e struct{ Signatures []struct{ Keyid string } }; if len(list) > 0 { _ = json.Unmarshal(list[0], &e) }; if len(e.Signatures) > 0 { return e.Signatures[0].Keyid }; return mediatorRef }(), list)	adapters/export:TestALogOfAnotherKeysReceiptsHasNoRow
+P13	adapters/export/export.go	verified, err := receipts.Verify(mediatorKeys, list)	verified, err := receipts.Verify(mediatorKeys, list[:0])	adapters/export:TestALogOfAnotherKeysReceiptsHasNoRow
 P13	adapters/export/export.go	if c, ok := calls[by.Answer]; ok && fits(c, *closing, q, lg.Accord) {	if _, ok := calls[by.Answer]; ok {	adapters/export:TestAnswerSignedFitsTheClosing
 P14	adapters/local/call.go	StaleSeconds  = 60	StaleSeconds  = 59	adapters/local:TestTheDoorChecksInOrder
 P14	adapters/local/call.go	ReplaySeconds = 120	ReplaySeconds = 60	adapters/local:TestANonceIsReplayedForTwoMinutes
@@ -110,7 +110,7 @@ P14	adapters/local/window.go	if !c.Verified() {	if c.Accord != w.id { return ref
 P14	adapters/local/local.go	const PayloadType = "application/vnd.placket.call+json"	const PayloadType = "application/vnd.placket.answer+json"	api:TestTheWireSchemasDescribeTheDoor
 P15	adapters/local/window.go	if err := w.j.AddReceipts([][]byte{out.Receipt}); err != nil {	if err := w.j.AddReceipts([][]byte{out.Receipt}); err != nil && len(out.Receipt) < 0 {	adapters/local:TestAJournalWriteThatFails
 P15	adapters/local/window.go	reply, err := w.handle(r)	reply, err := w.handle(r); err = nil	adapters/local:TestAJournalWriteThatFails
-P15	core/mediator/reload.go	verified, err := receipts.Verify(key.Reference(), list)	verified, _ := receipts.Verify(key.Reference(), list)	core/mediator:TestReloadRefusesEachFault
+P15	core/mediator/reload.go	verified, err := receipts.Verify(m.accord.Keys(), list)	verified, _ := receipts.Verify(m.accord.Keys(), list)	core/mediator:TestReloadRefusesEachFault
 P15	core/mediator/reload.go	for _, qi := range r.order {	for _, qi := range r.order[:0] {	core/mediator:TestReloadCarriesOn
 P15	adapters/journal/journal.go	if err := errors.Join(werr, serr, cerr); err != nil {	if err := errors.Join(werr, serr, cerr); err != nil || len(b) >= 0 {	adapters/journal:TestACreateAndARemoveSyncTheDirectory
 P15	adapters/journal/journal.go	if err := os.Remove(path); err != nil {	if err := os.Remove(path); err != nil || len(path) >= 0 {	adapters/journal:TestACreateAndARemoveSyncTheDirectory
@@ -125,7 +125,7 @@ P16	core/conform/conform.go	if err != nil || call.Accord != c.e.Accord || q == n
 P16	core/conform/conform.go	if call.Action != want || call.Digest != s.Subject.Digest || call.From != p.From {	if call.Action != want || call.From != p.From {	core/conform:TestAWitnessRechecksTheQuestionTheDigestAndTheAction
 P16	core/conform/conform.go	if call.Action != want || call.Digest != s.Subject.Digest || call.From != p.From {	if call.Action != want || call.Digest != s.Subject.Digest {	core/conform:TestAContradictedCallIsNeverWitnessed
 P17	core/conform/conform.go	herr != nil || id != e.Accord ||	herr != nil || id == "" ||	core/conform:TestEachCode
-P17	core/conform/conform.go	sub, err := verify(a.Mediator(), e.Receipts, e.Subset)	sub, err := verify(func() string { if len(e.Receipts) > 0 { if s, err := receipts.Decode(e.Receipts[0]); err == nil { return s.Predicate.Mediator } }; return a.Mediator() }(), e.Receipts, e.Subset)	core/conform:TestReceiptsAreVerifiedUnderTheSetsMediatorNeverTheirOwn
+P17	core/conform/conform.go	sub, err := verify(a.Keys(), e.Receipts, e.Subset)	sub, err := verify(a.Keys(), e.Receipts[:0], e.Subset)	core/conform:TestReceiptsAreVerifiedUnderTheSetsMediatorNeverTheirOwn
 P17	adapters/cli/verify.go	(*accordFlag != "" && id != *accordFlag)	(*accordFlag != "" && id == "")	adapters/cli:TestVerifyByTheAccordID
 P17	core/conform/conform.go	return r, first	return r, &Error{Code: CodeBody, Index: -1}	core/conform:TestNeverNeedsABody
 P18	core/composition/composition.go	if allMaybe && len(rules[0].Judges) > 0 {	if (allMaybe || len(rules) > 0) && len(rules[0].Judges) > 0 {	core/mediator:TestJudgesOnlyWhereBothSidesAgree

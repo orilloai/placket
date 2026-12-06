@@ -78,7 +78,7 @@ func forged(t *testing.T, a *accord, real json.RawMessage, n int, text string) (
 	if err != nil {
 		t.Fatal(err)
 	}
-	k, err := keyfile.Read(a.key("mediator"))
+	k, err := keyfile.ReadPair(a.key("mediator"))
 	if err != nil {
 		t.Fatal(err)
 	}

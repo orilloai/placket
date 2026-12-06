@@ -26,7 +26,8 @@ func TestAKeptPartNeedsA32ByteSalt(t *testing.T) {
 		}
 		return k
 	}
-	med, from, to := key("mediator"), key("proposer").Reference(), key("applier").Reference()
+	mlSeed := sha256.Sum256([]byte("placket vectors: ml-dsa-87 key mediator"))
+	med, from, to := pairOf(t, key("mediator"), mlSeed[:]), key("proposer").Reference(), key("applier").Reference()
 	hash := func(s string) string { h, _ := canonical.TypedHash([]byte(`"` + s + `"`)); return h }
 	const text = "A note."
 	for n, kept := range map[int]bool{16: false, 33: false, 32: true} {
@@ -43,7 +44,7 @@ func TestAKeptPartNeedsA32ByteSalt(t *testing.T) {
 			"salt": hex.EncodeToString(salt), "text": text})
 		line, _ = canonical.Form(line)
 		var notes []string
-		l, err := BuildAll(med.Reference(), [][]byte{r}, [][]byte{line}, nil, func(s string) { notes = append(notes, s) })
+		l, err := BuildAll(recordOf(t, med), [][]byte{r}, [][]byte{line}, nil, func(s string) { notes = append(notes, s) })
 		if err != nil || len(l.Rows) != 1 {
 			t.Fatalf("%d bytes: %+v, %v", n, l, err)
 		}

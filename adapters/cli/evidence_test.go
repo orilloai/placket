@@ -46,7 +46,7 @@ func TestAGiveWhoseReplyWasLost(t *testing.T) {
 	if b, _ := os.ReadFile(filepath.Join(dir, "seq")); string(b) != "3\n" {
 		t.Fatalf("seq %q", b)
 	}
-	r = must(t, "reconcile", "--mediator", a.refs["mediator"], "--accord", a.id, "--card", a.card, "--receipts", a.journal(), "--kept", dir)
+	r = must(t, "reconcile", "--mediator", a.keys(t, "mediator"), "--accord", a.id, "--card", a.card, "--receipts", a.journal(), "--kept", dir)
 	if r.stdout != `{"missing":[],"removed":[],"unrecorded":[]}`+"\n" || r.stderr != "nothing to reconcile\n" {
 		t.Fatalf("reconcile: %v", r)
 	}
@@ -62,9 +62,9 @@ func TestAJournalThatIsNotThereOrCut(t *testing.T) {
 	empty := t.TempDir()
 	commands := func(dir string) [][]string {
 		return [][]string{
-			{"verify", "--mediator", s.refs["mediator"], "--receipts", dir},
-			{"log", "--mediator", s.refs["mediator"], "--receipts", dir, "--format", "csv"},
-			{"reconcile", "--mediator", s.refs["mediator"], "--accord", s.id, "--card", s.card, "--receipts", dir, "--kept", s.state("proposer")},
+			{"verify", "--mediator", s.keys(t, "mediator"), "--receipts", dir},
+			{"log", "--mediator", s.keys(t, "mediator"), "--receipts", dir, "--format", "csv"},
+			{"reconcile", "--mediator", s.keys(t, "mediator"), "--accord", s.id, "--card", s.card, "--receipts", dir, "--kept", s.state("proposer")},
 		}
 	}
 	for _, args := range commands(empty) {
@@ -76,7 +76,7 @@ func TestAJournalThatIsNotThereOrCut(t *testing.T) {
 	fresh := newAccord(t, "p1", "p2")
 	fresh.start(t)
 	fresh.window.stop(t)
-	if r := must(t, "verify", "--mediator", fresh.refs["mediator"], "--receipts", fresh.journal()); !strings.Contains(r.stderr, "\n"+fmt.Sprintf(cli.LineValid, 0, fresh.refs["mediator"])+"\n") {
+	if r := must(t, "verify", "--mediator", fresh.keys(t, "mediator"), "--receipts", fresh.journal()); !strings.Contains(r.stderr, "\n"+fmt.Sprintf(cli.LineValid, 0, fresh.refs["mediator"])+"\n") {
 		t.Fatalf("verify of a journal with no receipt yet: %v", r)
 	}
 
@@ -95,7 +95,7 @@ func TestAJournalThatIsNotThereOrCut(t *testing.T) {
 			t.Fatalf("%s of a cut journal:\n%v\nwanted:\n%v", args[0], r, want)
 		}
 	}
-	if r := must(t, "verify", "--mediator", s.refs["mediator"], "--receipts", cut); !slices.Contains(r.lines(), fmt.Sprintf(cli.LineValid, n, s.refs["mediator"])) {
+	if r := must(t, "verify", "--mediator", s.keys(t, "mediator"), "--receipts", cut); !slices.Contains(r.lines(), fmt.Sprintf(cli.LineValid, n, s.refs["mediator"])) {
 		t.Fatalf("verify of a cut journal: %v", r)
 	}
 }
@@ -112,7 +112,7 @@ func TestVerifyFoundingNeedsItsMediator(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	k, err := keyfile.Read(s.key("stranger"))
+	k, err := keyfile.ReadPair(s.key("stranger"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -124,14 +124,14 @@ func TestVerifyFoundingNeedsItsMediator(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "receipts.jsonl"), append(again, '\n'), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if r := must(t, "verify", "--mediator", s.refs["stranger"], "--receipts", dir); r.lines()[0] != "mediator "+s.refs["stranger"]+" accord "+s.id+" card "+s.card {
+	if r := must(t, "verify", "--mediator", s.keys(t, "stranger"), "--receipts", dir); r.lines()[0] != "mediator "+s.refs["stranger"]+" accord "+s.id+" card "+s.card {
 		t.Fatalf("verify under the other key: %v", r)
 	}
-	r := run(t, env(), "verify", "--mediator", s.refs["stranger"], "--receipts", dir, "--founding", filepath.Join(s.dir, "founding.json"))
+	r := run(t, env(), "verify", "--mediator", s.keys(t, "stranger"), "--receipts", dir, "--founding", filepath.Join(s.dir, "founding.json"))
 	if r.code != 3 || r.stdout != "" || r.stderr != "error founding\n" {
 		t.Fatalf("verify --founding under a key that is not the set's mediator: %v", r)
 	}
-	if r := must(t, "verify", "--mediator", s.refs["mediator"], "--receipts", s.journal(), "--founding", filepath.Join(s.dir, "founding.json")); r.lines()[1] != "operator "+s.refs["operator"]+" runs process" {
+	if r := must(t, "verify", "--mediator", s.keys(t, "mediator"), "--receipts", s.journal(), "--founding", filepath.Join(s.dir, "founding.json")); r.lines()[1] != "operator "+s.refs["operator"]+" runs process" {
 		t.Fatalf("verify --founding under the set's mediator: %v", r)
 	}
 }

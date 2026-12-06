@@ -13,7 +13,7 @@ import (
 // logRows runs log and returns its rows, from JSON or CSV, as maps of the columns.
 func logRows(t testing.TB, s *sixRun, format string, kept bool, more ...string) ([]map[string]string, result) {
 	t.Helper()
-	args := []string{"log", "--mediator", s.refs["mediator"], "--receipts", s.journal(), "--format", format}
+	args := []string{"log", "--mediator", s.keys(t, "mediator"), "--receipts", s.journal(), "--format", format}
 	if kept {
 		for _, who := range []string{"proposer", "applier", "decider"} {
 			args = append(args, "--kept", s.state(who))
@@ -123,7 +123,7 @@ func TestTheLogOfTheWorkedExample(t *testing.T) {
 
 	// The state directories in the other order: changed_text is still the version, the one kept part
 	// whose digest the closing receipt holds, whatever part is read after it.
-	r := must(t, "log", "--mediator", s.refs["mediator"], "--receipts", s.journal(), "--words",
+	r := must(t, "log", "--mediator", s.keys(t, "mediator"), "--receipts", s.journal(), "--words",
 		"--kept", s.state("decider"), "--kept", s.state("applier"), "--kept", s.state("proposer"))
 	var reversed struct{ Rows []map[string]any }
 	if err := json.Unmarshal([]byte(r.stdout), &reversed); err != nil || len(reversed.Rows) != 4 {
@@ -142,7 +142,7 @@ func TestTheLogOfTheWorkedExample(t *testing.T) {
 	if err := os.WriteFile(p, []byte(strings.Replace(string(b), "Rename the column total to amount.", "Rename the column total to amounT.", 1)), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	r = must(t, "log", "--mediator", s.refs["mediator"], "--receipts", s.journal(), "--kept", applier, "--words")
+	r = must(t, "log", "--mediator", s.keys(t, "mediator"), "--receipts", s.journal(), "--kept", applier, "--words")
 	var lg struct{ Rows []map[string]any }
 	_ = json.Unmarshal([]byte(r.stdout), &lg)
 	if lg.Rows[0]["text"] != "" || r.stderr != "a kept part of receipt "+lg.Rows[0]["receipts"].([]any)[2].(string)+" is covered by no receipt; left out\n" {
@@ -160,11 +160,11 @@ func TestTheLogOfTheWorkedExample(t *testing.T) {
 		b[i] = 'A'
 	}
 	_ = os.WriteFile(p, b, 0o600)
-	r = run(t, env(), "log", "--mediator", s.refs["mediator"], "--receipts", journal, "--format", "csv")
+	r = run(t, env(), "log", "--mediator", s.keys(t, "mediator"), "--receipts", journal, "--format", "csv")
 	if r.code != 3 || r.stdout != "" || r.stderr != "error verify signature receipts.jsonl line 1\n" {
 		t.Fatalf("a changed journal: %v", r)
 	}
-	r = run(t, env(), "verify", "--mediator", s.refs["mediator"], "--receipts", journal)
+	r = run(t, env(), "verify", "--mediator", s.keys(t, "mediator"), "--receipts", journal)
 	if r.code != 1 || r.stdout != "" || r.stderr != "error verify signature receipts.jsonl line 1\n" {
 		t.Fatalf("verify of a changed journal: %v", r)
 	}
