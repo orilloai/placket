@@ -96,6 +96,23 @@ func TestTheDoorChecksInOrder(t *testing.T) {
 	}
 }
 
+// TestACallIsAtMostOneMiB holds the door's cap on a call at 1 MiB, its line feed aside: a call of
+// exactly 1 MiB passes the size check and is read for its form, and one byte more is too-large.
+func TestACallIsAtMostOneMiB(t *testing.T) {
+	t.Parallel()
+	const mib = 1 << 20
+	if local.MaxCall != mib {
+		t.Fatalf("MaxCall is %d, want %d", local.MaxCall, mib)
+	}
+	line := bytes.Repeat([]byte{' '}, mib)
+	if _, code := local.ParseCall(line); code != local.BadCall {
+		t.Fatalf("a call of 1 MiB: got %q, want %q", code, local.BadCall)
+	}
+	if _, code := local.ParseCall(append(line, ' ')); code != local.TooLarge {
+		t.Fatalf("a call of 1 MiB and a byte: got %q, want %q", code, local.TooLarge)
+	}
+}
+
 // TestTheDoorPassesTheBytes gives, as a member with a valid envelope signature, a message the
 // canonical form refuses: the door hands the bytes on as decoded, and the reply is the mediator's
 // rejection not-canonical, not a door code (door-passes-bytes).
