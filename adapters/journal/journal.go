@@ -339,8 +339,21 @@ func (j *Journal) RemoveStrays(r *Record) error {
 
 // Found writes the accord file of a journal no window has founded an Accord in, and an empty
 // receipts.jsonl beside it, so that a founded journal always has one for its readers. keys is the
-// mediator's key record, in canonical form.
+// mediator's key record, in canonical form. A line ParseAccord would not read back, such as one
+// whose keys are no JSON object, is CodeJournal for the accord file, and writes nothing.
 func (j *Journal) Found(accord, card, mediatorRef string, keys []byte, foundedAt string) error {
+	line, err := json.Marshal(accordLine{Accord: accord, Card: card, FoundedAt: foundedAt, Keys: keys, Mediator: mediatorRef})
+	if err != nil {
+		return &Error{Code: CodeJournal, File: FileAccord}
+	}
+	c, err := canonical.Form(line)
+	if err != nil {
+		return &Error{Code: CodeJournal, File: FileAccord}
+	}
+	c = append(c, '\n')
+	if _, _, _, _, _, ok := ParseAccord(c); !ok {
+		return &Error{Code: CodeJournal, File: FileAccord}
+	}
 	f, err := lines.OpenOwn(j.path(FileReceipts), os.O_WRONLY|os.O_CREATE, 0o600)
 	if err != nil {
 		return fileErr(FileReceipts, err)
@@ -349,9 +362,7 @@ func (j *Journal) Found(accord, card, mediatorRef string, keys []byte, foundedAt
 	if err := errors.Join(serr, f.Close()); err != nil {
 		return &Error{Code: CodeJournal, File: FileReceipts}
 	}
-	line, _ := json.Marshal(accordLine{Accord: accord, Card: card, FoundedAt: foundedAt, Keys: keys, Mediator: mediatorRef})
-	c, _ := canonical.Form(line)
-	if _, err := j.lock.WriteAt(append(c, '\n'), 0); err != nil || j.lock.Sync() != nil {
+	if _, err := j.lock.WriteAt(c, 0); err != nil || j.lock.Sync() != nil {
 		return &Error{Code: CodeJournal, File: FileAccord}
 	}
 	if err := syncDir(j.dir); err != nil {

@@ -87,6 +87,40 @@ func TestASecondWindowIsLocked(t *testing.T) {
 	}
 }
 
+// TestAFoundingWithAnUnreadableKeyRecordWritesNothing founds a journal with key records the accord
+// file could not hold: each is journal for the accord file, leaves the accord file empty and no
+// receipts.jsonl, so the journal reads as one no window founded, and a founding with the mediator's
+// key record then passes and reads back.
+func TestAFoundingWithAnUnreadableKeyRecordWritesNothing(t *testing.T) {
+	t.Parallel()
+	dir := filepath.Join(t.TempDir(), "j")
+	j, err := journal.Open(dir, &bytes.Buffer{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer j.Close()
+	for _, bad := range []string{`{"actor":`, `not json`, `["a"]`, `"a"`, ``} {
+		if err := j.Found(accord, card, med, []byte(bad), "2026-11-12T09:00:00Z"); jerr(err) == nil || jerr(err).Code != journal.CodeJournal || jerr(err).File != journal.FileAccord {
+			t.Fatalf("a founding with keys %q: %v, want journal for the accord file", bad, err)
+		}
+		if b, err := os.ReadFile(filepath.Join(dir, journal.FileAccord)); err != nil || len(b) != 0 {
+			t.Fatalf("keys %q: the accord file holds %q, %v", bad, b, err)
+		}
+		if _, err := os.Stat(filepath.Join(dir, journal.FileReceipts)); !errors.Is(err, os.ErrNotExist) {
+			t.Fatalf("keys %q: receipts.jsonl was made: %v", bad, err)
+		}
+		if r, err := j.Read(); err != nil || !r.Empty {
+			t.Fatalf("keys %q: the journal reads %+v, %v", bad, r, err)
+		}
+	}
+	if err := j.Found(accord, card, med, keys, "2026-11-12T09:00:00Z"); err != nil {
+		t.Fatal(err)
+	}
+	if r, err := j.Read(); err != nil || r.Empty || !bytes.Equal(r.Keys, keys) {
+		t.Fatalf("the journal founded after: %+v, %v", r, err)
+	}
+}
+
 // TestAJournalRoundTrips founds a journal, writes an ask, its receipt and a held delivery, and reads
 // back what was written; an empty journal is Empty.
 func TestAJournalRoundTrips(t *testing.T) {
