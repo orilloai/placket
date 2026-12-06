@@ -1,11 +1,11 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://placket.tech/api/0.1/wire/get.reply.json",
+  "$id": "https://placket.tech/api/0.2/wire/get.reply.json",
   "title": "get: the reply",
   "description": "A delivery, taken from the queue; queued, to a get that waited, which takes none; the close, on a closed Accord with nothing queued; nothing; or a refusal.",
   "oneOf": [
     {
-      "$ref": "https://placket.tech/api/0.1/wire/common.json#/$defs/empty"
+      "$ref": "https://placket.tech/api/0.2/wire/common.json#/$defs/empty"
     },
     {
       "type": "object",
@@ -59,7 +59,7 @@
       }
     },
     {
-      "$ref": "https://placket.tech/api/0.1/wire/common.json#/$defs/refusal"
+      "$ref": "https://placket.tech/api/0.2/wire/common.json#/$defs/refusal"
     }
   ]
 }

@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://placket.tech/api/0.1/request/give.json",
+  "$id": "https://placket.tech/api/0.2/request/give.json",
   "title": "give: the request",
   "description": "Gives one part to a member: the client builds the message, mints its id and salt, and signs the envelope at the key's next seq. Returns the receipt; when the part is asked about, the question's id, at once.",
   "type": "object",

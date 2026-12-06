@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://placket.tech/api/0.1/wire/resolve.call.json",
+  "$id": "https://placket.tech/api/0.2/wire/resolve.call.json",
   "title": "resolve: the call",
   "description": "Answers a question with the answerer's signed answer call, or withdraws it, the asker's cancel. For an accept or a change, the answer's text and the salt the answerer minted travel beside the call.",
   "type": "object",
@@ -27,18 +27,18 @@
           "const": "resolve"
         },
         "caller": {
-          "$ref": "https://placket.tech/api/0.1/wire/common.json#/$defs/actor"
+          "$ref": "https://placket.tech/api/0.2/wire/common.json#/$defs/actor"
         },
         "accord": {
-          "$ref": "https://placket.tech/api/0.1/wire/common.json#/$defs/hash",
+          "$ref": "https://placket.tech/api/0.2/wire/common.json#/$defs/hash",
           "description": "The Accord id the caller expects the window to serve."
         },
         "at": {
-          "$ref": "https://placket.tech/api/0.1/wire/common.json#/$defs/timestamp",
+          "$ref": "https://placket.tech/api/0.2/wire/common.json#/$defs/timestamp",
           "description": "The caller's clock; the door refuses a call more than 60 seconds from its own (stale)."
         },
         "nonce": {
-          "$ref": "https://placket.tech/api/0.1/wire/common.json#/$defs/nonce"
+          "$ref": "https://placket.tech/api/0.2/wire/common.json#/$defs/nonce"
         },
         "args": {
           "type": "object",
@@ -65,7 +65,7 @@
       }
     },
     "sig": {
-      "$ref": "https://placket.tech/api/0.1/wire/common.json#/$defs/sig"
+      "$ref": "https://placket.tech/api/0.2/wire/common.json#/$defs/sig"
     }
   }
 }
