@@ -67,7 +67,7 @@ func init() {
 // toolchainSteps are the steps of make ci that the checker does not own, each a target of the
 // Makefile that ci must name, with modules, the checker's build (guard), the shared test run (tests),
 // the conformance runner and the shell tests.
-var toolchainSteps = []string{"vet", "lint", "vulnerabilities", "secrets", "race", "fuzz-seeds", "coverage-reported"}
+var toolchainSteps = []string{"vet", "lint", "vulnerabilities", "secrets", "race", "fuzz-seeds", "coverage-reported", "mutants"}
 
 var otherSteps = []string{"modules", "guard", "tests", "runner-no-silent-pass", "scripts"}
 

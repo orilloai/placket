@@ -1,0 +1,9 @@
+package signing
+
+import "testing"
+
+func TestDouble(t *testing.T) {
+	if Double(4) != 8 {
+		t.Fatal("Double(4) is not 8")
+	}
+}
