@@ -113,10 +113,12 @@ pr)
 esac
 EOF
 # The stand-in for go: the real one, after it adds a line to the file TOUCH names, if any, as a
-# person might edit a file of the clone while the script runs.
+# person might edit a file of the clone while the script runs, and, when INTERRUPT is set, sends the
+# script that ran it a TERM, as an interrupt would.
 cat >"$tmp/bin/go" <<'EOF'
 #!/bin/sh
 [ -z "${TOUCH:-}" ] || echo 'Edited while the script ran.' >>"$TOUCH"
+[ -z "${INTERRUPT:-}" ] || kill -TERM "$PPID"
 exec "$REAL_GO" "$@"
 EOF
 chmod +x "$tmp/bin/gh" "$tmp/bin/go"
@@ -421,6 +423,68 @@ $(pushed 0.5.0)
 release-prep: opened https://github.com/orilloai/placket/pull/7" &&
 	released "the run once GitHub signs" 0.5.0 2026-12-10 "$three" "$three"
 
+# R7: the script interrupted once the core tag is pushed, while go runs on the release branch: the
+# worktree and the release branch are removed, and a run for the same version takes the core tag.
+back_to_main
+publish v0.6.0 "$three"
+INTERRUPT=1
+export INTERRUPT
+run 0.6.0 --date 2026-12-10
+unset INTERRUPT
+expect "an interrupt once the core tag is pushed" 1 "release-prep: origin/main is $three, and its checks ci and red-green-tests passed
+release-prep: tagged core/v0.6.0 at $three and pushed it
+release-prep: interrupted"
+same "an interrupt: the clone is on main, with no release branch here or on origin, and no worktree left" main \
+	"$(git -C "$clone" symbolic-ref --short HEAD; git -C "$clone" status --porcelain; git -C "$clone" for-each-ref 'refs/heads/release-*'
+		git -C "$origin" for-each-ref 'refs/heads/release-*'; git -C "$clone" worktree list --porcelain | grep '^worktree ' | sed 1d)"
+run 0.6.0 --date 2026-12-10
+expect "a run after an interrupt takes the core tag" 0 "release-prep: origin/main is $three, and its checks ci and red-green-tests passed
+release-prep: core/v0.6.0 is already at $three, whose core/ is origin/main's, so this release takes it
+release-prep: release-0.6.0: the root requires core v0.6.0, CHANGELOG.md's Unreleased entries are under 0.6.0, dated 2026-12-10, and the README's go get names core@v0.6.0
+$(pushed 0.6.0)
+release-prep: opened https://github.com/orilloai/placket/pull/7" &&
+	released "the run after an interrupt" 0.6.0 2026-12-10 "$three" "$three"
+
+# R8: a clone of one other branch alone, whose origin/main is an old commit that a fetch of its own
+# branches would not move: the script reads origin's main as it is now.
+back_to_main
+git -C "$origin" branch -q topic "$first"
+git clone -q --single-branch --branch topic "$origin" "$tmp/single"
+git -C "$tmp/single" update-ref refs/remotes/origin/main "$first"
+publish v0.7.0 "$three"
+write_checks success success
+: >"$GH_LOG"
+(cd "$tmp/single" && "$prep" 0.7.0 --date 2026-12-10) >"$out" 2>&1
+rc=$?
+expect "a clone of one other branch, its origin/main old, reads origin's main" 0 "release-prep: origin/main is $three, and its checks ci and red-green-tests passed
+release-prep: tagged core/v0.7.0 at $three and pushed it
+release-prep: release-0.7.0: the root requires core v0.7.0, CHANGELOG.md's Unreleased entries are under 0.7.0, dated 2026-12-10, and the README's go get names core@v0.7.0
+$(pushed 0.7.0)
+release-prep: opened https://github.com/orilloai/placket/pull/7"
+same "a clone of one other branch: release-0.7.0 there has origin's as its upstream" "origin refs/heads/release-0.7.0 $(git -C "$origin" rev-parse release-0.7.0)" \
+	"$(git -C "$tmp/single" config branch.release-0.7.0.remote) $(git -C "$tmp/single" config branch.release-0.7.0.merge) $(git -C "$tmp/single" rev-parse -q --verify release-0.7.0)"
+git -C "$origin" branch -q -D topic
+
+# R9: the script interrupted while it pushes the core tag, before origin takes it: the tag is not
+# left in the clone, and a run for the same version tags the core and goes on.
+back_to_main
+publish v0.8.0 "$three"
+printf '#!/bin/sh\nkill -TERM "$(ps -o ppid= -p "$PPID" | tr -d " ")"\nexit 1\n' >"$clone/.git/hooks/pre-push"
+chmod +x "$clone/.git/hooks/pre-push"
+run 0.8.0 --date 2026-12-10
+rm "$clone/.git/hooks/pre-push"
+expect "an interrupt while the core tag is pushed" 1 "release-prep: origin/main is $three, and its checks ci and red-green-tests passed
+release-prep: interrupted"
+same "an interrupt while the core tag is pushed: no core/v0.8.0 here or on origin" '' \
+	"$(git -C "$clone" tag -l core/v0.8.0; git -C "$origin" tag -l core/v0.8.0)"
+run 0.8.0 --date 2026-12-10
+expect "a run after an interrupt while the core tag is pushed tags the core" 0 "release-prep: origin/main is $three, and its checks ci and red-green-tests passed
+release-prep: tagged core/v0.8.0 at $three and pushed it
+release-prep: release-0.8.0: the root requires core v0.8.0, CHANGELOG.md's Unreleased entries are under 0.8.0, dated 2026-12-10, and the README's go get names core@v0.8.0
+$(pushed 0.8.0)
+release-prep: opened https://github.com/orilloai/placket/pull/7" &&
+	released "the run after an interrupt while the core tag is pushed" 0.8.0 2026-12-10 "$three" "$three"
+
 # The refusals: each prints its one line and changes nothing. Versions compare by number.
 back_to_main
 git -C "$seed" tag -a core/v0.10.0 -m "placket core v0.10.0" "$first"
@@ -473,6 +537,19 @@ refused "a core tag in the clone that is not on origin is refused" 1 \
 	"release-prep: refused: core/v0.11.0 is a tag in this clone that is not on origin as it is here; delete it with git tag -d core/v0.11.0" 0.11.0
 git -C "$clone" tag -d core/v0.11.0 >/dev/null
 
+# A core tag on origin for the version, its core/ origin/main's, that is not annotated as the script
+# annotates one: a tag with no annotation, and one annotated otherwise.
+git -C "$origin" tag core/v0.11.0 main
+refused "a core tag with no annotation is refused" 1 \
+	"release-prep: refused: core/v0.11.0 is not a tag annotated \"placket core v0.11.0\"; release the next version" 0.11.0
+git -C "$origin" tag -d core/v0.11.0 >/dev/null
+git -C "$clone" tag -d core/v0.11.0 >/dev/null
+git -C "$origin" tag -a core/v0.11.0 -m "placket core v0.11.0, by hand" main
+refused "a core tag annotated otherwise is refused" 1 \
+	"release-prep: refused: core/v0.11.0 is not a tag annotated \"placket core v0.11.0\"; release the next version" 0.11.0
+git -C "$origin" tag -d core/v0.11.0 >/dev/null
+git -C "$clone" tag -d core/v0.11.0 >/dev/null
+
 cp "$seed/CHANGELOG.md" "$tmp/changelog"
 printf '# Changelog\n\n## Unreleased\n\n## [0.1.0] - 2026-11-24\n\n### Added\n\n- The first release.\n' >"$seed/CHANGELOG.md"
 seed_commit 'Nothing under Unreleased' >/dev/null
@@ -501,6 +578,25 @@ refused "a day past the end of its month is a usage error" 2 "release-prep: usag
 refused "February 29 in a common year is a usage error" 2 "release-prep: usage: --date YYYY-MM-DD" 0.11.0 --date 2100-02-29
 refused "a thirteenth month is a usage error" 2 "release-prep: usage: --date YYYY-MM-DD" 0.11.0 --date 2026-13-01
 refused "a day zero is a usage error" 2 "release-prep: usage: --date YYYY-MM-DD" 0.11.0 --date 2026-12-00
+# The make target gives VERSION and DATE to the script as they are: a value that holds shell syntax
+# is refused as a usage error, and runs nothing.
+# make_prep <name> <usage> <assignment>...: make release-prep with the assignments prints exactly the
+# usage line <usage>, and the file ran is not made.
+make_prep() {
+	name=$1 want=$2
+	shift 2
+	env -u MAKEFLAGS -u MAKELEVEL make -s --no-print-directory -C "$root" release-prep "$@" >"$out" 2>&1
+	same "make release-prep with $name: refused as a usage error, running nothing" \
+		"$(printf 'release-prep: usage: %s\nnothing ran' "$want")" \
+		"$(sed -n 1p "$out"; if [ -e "$tmp/ran" ]; then echo ran; else echo nothing ran; fi)"
+	rm -f "$tmp/ran"
+}
+usage='release-prep.sh X.Y.Z [--date YYYY-MM-DD]'
+make_prep 'a VERSION that closes its quotes' "$usage" "VERSION=x\"; touch $tmp/ran; \""
+make_prep 'a VERSION with a command substitution' "$usage" "VERSION=x\$\$(touch $tmp/ran)"
+make_prep 'a DATE that closes its quotes' '--date YYYY-MM-DD' VERSION=0.11.0 "DATE=x\"; touch $tmp/ran; \""
+make_prep 'a DATE with backquotes' '--date YYYY-MM-DD' VERSION=0.11.0 "DATE=x\`touch $tmp/ran\`"
+
 mkdir "$tmp/nowhere"
 (cd "$tmp/nowhere" && GIT_CEILING_DIRECTORIES=$tmp "$prep" 0.11.0) >"$out" 2>&1
 rc=$?

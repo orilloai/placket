@@ -277,11 +277,14 @@ judge-eval:
 # release section dated other than today: it tags the core core/vVERSION at origin/main, makes a
 # branch, its commit signed by GitHub, on which the root requires it and CHANGELOG.md's Unreleased
 # entries are under VERSION, and opens the release pull request (docs/release.md). Not a step of ci: tests/test_release_prep_script.sh
-# runs the same script in scripts, against a scratch repository.
+# runs the same script in scripts, against a scratch repository. VERSION and DATE reach the recipe
+# in its environment, as make passes a variable set on its command line, and the shell gives them to
+# the script as quoted arguments, which it checks before it acts on them.
 .PHONY: release-prep
 release-prep:
-	@[ -n "$(VERSION)" ] || { echo "release-prep: give VERSION=X.Y.Z, and DATE=YYYY-MM-DD for a day other than today"; exit 2; }; \
-		sh scripts/release-prep.sh "$(VERSION)" $(if $(DATE),--date "$(DATE)")
+	@[ -n "$${VERSION:-}" ] || { echo "release-prep: give VERSION=X.Y.Z, and DATE=YYYY-MM-DD for a day other than today"; exit 2; }; \
+		if [ -n "$${DATE:-}" ]; then sh scripts/release-prep.sh "$$VERSION" --date "$$DATE"; \
+		else sh scripts/release-prep.sh "$$VERSION"; fi
 
 # red-green-tests: every test the change adds or changes fails without its code and passes with it,
 # and no test is removed or skipped unexplained (docs/rules/tests.md#red-green-tests). Not a step of ci: it

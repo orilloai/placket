@@ -9,14 +9,15 @@
 # The core and the binary are released at one version, so every release tags the core, whether or
 # not core/ changed since its last tag. In order:
 #
-# 1. It fetches origin, and refuses, before it changes anything, unless the working tree is clean;
+# 1. It fetches origin's main into origin/main, and the tags, and refuses, before it changes anything, unless the working tree is clean;
 #    X.Y.Z is above the latest vX.Y.Z tag and the latest core/vX.Y.Z tag; CHANGELOG.md has entries
 #    under Unreleased and the README a line go get github.com/orilloai/placket/core@vX.Y.Z, both at
 #    origin/main; no branch release-X.Y.Z is in this clone or on origin; and the jobs ci and
 #    red-green-tests of the loom workflow's run on the push of origin/main passed, as gh reads them.
 #    A core/vX.Y.Z tag that is already on origin, left by an earlier run for X.Y.Z, is taken when its
 #    commit's core/ is origin/main's, and refused otherwise: no core tag can be moved, so the release
-#    then takes the next version. A core/vX.Y.Z tag in this clone that is not on origin is refused.
+#    then takes the next version; so is one that is not annotated "placket core vX.Y.Z". A
+#    core/vX.Y.Z tag in this clone that is not on origin is refused.
 # 2. It tags origin/main core/vX.Y.Z, annotated "placket core vX.Y.Z", and pushes the tag.
 # 3. In a worktree of its own, on a new branch release-X.Y.Z from origin/main, it requires the core
 #    at vX.Y.Z in the root module (go get, then go mod tidy), moves CHANGELOG.md's Unreleased entries
@@ -30,9 +31,11 @@
 # It prints one line per step, "release-prep: <what it did>", the last one the pull request's URL. A
 # refusal prints "release-prep: refused: <reason>" and exits 1, with nothing changed. A step that
 # fails after the core tag is pushed prints the tool's output and "release-prep: failed: <step>: ...",
-# removes its worktree, deletes release-X.Y.Z unless it is on origin, and exits 1; a run for X.Y.Z
-# again then takes the core tag as it is. A malformed argument, or a date that is not a day of the
-# calendar, prints "release-prep: usage: ..." and exits 2.
+# and exits 1; an interrupt prints "release-prep: interrupted" and exits 1. Either way the script
+# removes its worktree, deletes release-X.Y.Z unless it is on origin, and deletes the core tag it
+# made unless it reached origin, so a run for X.Y.Z again then tags the core or takes its tag. A
+# malformed argument, or a date that is not a day of the calendar, prints "release-prep: usage: ..."
+# and exits 2.
 set -u
 
 repo=orilloai/placket
@@ -82,9 +85,21 @@ top=$(git rev-parse --show-toplevel 2>/dev/null) || refuse "not in a git clone"
 cd "$top" || refuse "cannot enter $top"
 tmp=$(mktemp -d) || refuse "cannot make a scratch directory"
 wt=$tmp/release
-# The worktree is removed on any exit; the clone's own checkout is never touched.
-trap 'git -C "$top" worktree remove --force "$wt" >/dev/null 2>&1; rm -rf "$tmp"; git -C "$top" worktree prune >/dev/null 2>&1' EXIT
-trap 'exit 1' INT TERM
+# ourtag and ours: set while the core tag, and the release branch, in this clone are ones this run
+# made and has not seen reach origin.
+ourtag='' ours=''
+# On any exit the worktree is removed, and the core tag and the release branch while they are this
+# run's alone, so that a run again finds neither left in the clone; the clone's own checkout is
+# never touched.
+cleanup() {
+	git -C "$top" worktree remove --force "$wt" >/dev/null 2>&1
+	rm -rf "$tmp"
+	git -C "$top" worktree prune >/dev/null 2>&1
+	[ -z "$ours" ] || git -C "$top" branch -q -D "$branch" >/dev/null 2>&1
+	[ -z "$ourtag" ] || git -C "$top" tag -d "$tag" >/dev/null 2>&1
+}
+trap cleanup EXIT
+trap 'say interrupted; exit 1' INT TERM
 log=$tmp/log
 
 # versions <prefix>: the X.Y.Z of each tag <prefix>X.Y.Z, greatest last.
@@ -103,7 +118,7 @@ above() {
 
 # 1. The refusals, in order, before anything changes.
 [ -z "$(git status --porcelain)" ] || refuse "the working tree has changes; commit or stash them first"
-git fetch -q --tags origin main >"$log" 2>&1 || {
+git fetch -q --tags origin '+refs/heads/main:refs/remotes/origin/main' >"$log" 2>&1 || {
 	sed 's/^/    | /' "$log"
 	refuse "cannot fetch main and the tags from origin"
 }
@@ -116,7 +131,7 @@ fi
 latest=$(versions core/v | tail -n 1)
 if at=$(git rev-parse -q --verify "refs/tags/$tag^{commit}"); then
 	# Left by an earlier run for this version: taken when it is on origin as it is here, it is the
-	# latest core tag, and its core/ is origin/main's.
+	# latest core tag, it is annotated as this script annotates it, and its core/ is origin/main's.
 	git ls-remote --tags --refs origin "refs/tags/$tag" >"$log" 2>&1 || {
 		sed 's/^/    | /' "$log"
 		refuse "cannot list origin's tags"
@@ -126,6 +141,9 @@ if at=$(git rev-parse -q --verify "refs/tags/$tag^{commit}"); then
 	if above "$latest" "$v"; then
 		refuse "$v is not above the latest core tag core/v$latest"
 	fi
+	[ "$(git for-each-ref --format='%(objecttype) %(*objecttype)|%(contents:subject)|%(contents:body)' "refs/tags/$tag")" = \
+		"tag commit|placket core v$v|" ] ||
+		refuse "$tag is not a tag annotated \"placket core v$v\"; release the next version"
 	[ "$(git rev-parse -q --verify "$at:core")" = "$(git rev-parse -q --verify "$sha:core")" ] ||
 		refuse "$tag is at $at, whose core/ differs from origin/main's; release the next version"
 else
@@ -176,37 +194,37 @@ say "origin/main is $sha, and its checks ci and red-green-tests passed"
 
 # 2. The core tag, every release.
 if [ -z "$at" ]; then
+	ourtag=1
 	git tag -a "$tag" -m "placket core v$v" "$sha" >"$log" 2>&1 || {
 		sed 's/^/    | /' "$log"
 		refuse "cannot tag $tag"
 	}
 	if ! git push -q origin "refs/tags/$tag" >"$log" 2>&1; then
 		sed 's/^/    | /' "$log"
-		git tag -d "$tag" >/dev/null 2>&1
 		refuse "cannot push $tag to origin"
 	fi
+	ourtag=''
 	say "tagged $tag at $sha and pushed it"
 else
 	say "$tag is already at $at, whose core/ is origin/main's, so this release takes it"
 fi
 
-# From here the core tag is pushed. fail <step>: prints the step's output, removes the worktree,
-# deletes the release branch unless it is on origin, and exits 1.
+# From here the core tag is pushed. fail <step>: prints the step's output and what is left, and
+# exits 1; on exit, the worktree is removed, and the release branch unless it is on origin.
 [ -n "$at" ] || at=$sha
 fail() {
 	sed 's/^/    | /' "$log"
-	cd "$top" || exit 1
-	git worktree remove --force "$wt" >/dev/null 2>&1
-	if [ -n "$(git ls-remote --heads origin "refs/heads/$branch" 2>/dev/null)" ]; then
+	if [ -n "$(git -C "$top" ls-remote --heads origin "refs/heads/$branch" 2>/dev/null)" ]; then
+		ours=''
 		say "failed: $1: $tag and the branch $branch are pushed; open the pull request by hand"
 	else
-		git branch -q -D "$branch" >/dev/null 2>&1
 		say "failed: $1: $tag is pushed; run release-prep.sh $v again once $1 can pass"
 	fi
 	exit 1
 }
 
-# 3. The release branch, in a worktree of its own.
+# 3. The release branch, in a worktree of its own. No branch of its name was here (step 1).
+ours=1
 git worktree add -q -b "$branch" "$wt" "$sha" >"$log" 2>&1 || fail "git worktree add"
 cd "$wt" || fail "git worktree add"
 go get "$core@v$v" >"$log" 2>&1 || fail "go get"
@@ -259,11 +277,13 @@ case $made in
 	;;
 esac
 jq -n --arg r "refs/heads/$branch" --arg s "$new" '{ref: $r, sha: $s}' | api "repos/$repo/git/refs" >/dev/null || fail "gh api"
+ours=''
 git fetch -q origin "+refs/heads/$branch:refs/remotes/origin/$branch" >"$log" 2>&1 || fail "git fetch"
 [ "$(git rev-parse "refs/remotes/origin/$branch")" = "$new" ] ||
 	{ echo "origin's $branch is not at $new" >"$log"; fail "git fetch"; }
-{ git reset -q --keep "refs/remotes/origin/$branch" && git branch -q --set-upstream-to="origin/$branch"; } >"$log" 2>&1 ||
-	fail "git reset"
+# The upstream is set in the branch's config, as a clone of one branch alone does not track others.
+{ git reset -q --keep "refs/remotes/origin/$branch" && git config "branch.$branch.remote" origin &&
+	git config "branch.$branch.merge" "refs/heads/$branch"; } >"$log" 2>&1 || fail "git reset"
 say "pushed $branch at $new, a commit GitHub signed"
 cd "$top" || fail "git worktree remove"
 git worktree remove --force "$wt" >"$log" 2>&1 || fail "git worktree remove"

@@ -30,7 +30,15 @@ if [ -z "$core" ]; then
 	echo "FAIL go.mod has no line 'require github.com/orilloai/placket/core vX.Y.Z'"
 	exit 1
 fi
-for want in "go get github.com/orilloai/placket/core@$core" '0.x, may change' 'internal/'; do
+# The go get line is a line of its own, exactly, so a version that only begins with the one go.mod
+# requires is not taken for it.
+line="go get github.com/orilloai/placket/core@$core"
+if grep -qxF "$line" "$tmp/section.md"; then
+	echo "ok   the Go section has the line: $line"
+else
+	fail "the Go section has no line exactly: $line"
+fi
+for want in '0.x, may change' 'internal/'; do
 	if grep -qF "$want" "$tmp/section.md"; then
 		echo "ok   the Go section says: $want"
 	else
