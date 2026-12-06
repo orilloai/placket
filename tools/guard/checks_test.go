@@ -133,14 +133,21 @@ var checksCases = []tcase{
 func TestChecks(t *testing.T) { runCases(t, checksCases) }
 
 // The root-module cases of a core required at a tag: with no replace it passes; a replace that comes
-// back beside it is refused, naming the replace's line; and a require at a pseudo-version, which no
-// tag names, is refused.
+// back beside it is refused, naming the replace's line, its module path bare or quoted as Go reads
+// it; and a require at a pseudo-version, which no tag names, is refused.
 var rootTaggedCases = []tcase{
 	{name: "root-replace-back", fixture: "root-replace-back", refuse: []string{"root-module"}, lines: []string{
 		"go.mod:7: github.com/orilloai/placket/core is replaced with ./core beside its tagged require v0.1.0; a tagged core takes no replace",
 	}},
 	{name: "root-pseudo", fixture: "root-pseudo", refuse: []string{"root-module"}, lines: []string{
 		"go.mod:5: github.com/orilloai/placket/core is required at v0.1.1-0.20261121120000-0123456789ab, neither v0.0.0 replaced with ./core nor a tagged version",
+	}},
+	{name: "root-replace-quoted", fixture: "root-tagged", setup: func(t *testing.T, dir string) {
+		write(t, dir, "go.mod", "module \"github.com/orilloai/placket\"\n\ngo 1.27\n\n"+
+			"require \"github.com/orilloai/placket/core\" v0.1.0\n\n"+
+			"replace \"github.com/orilloai/placket/\\x63ore\" => ../elsewhere\n")
+	}, refuse: []string{"root-module"}, lines: []string{
+		"go.mod:7: github.com/orilloai/placket/core is replaced with ../elsewhere beside its tagged require v0.1.0; a tagged core takes no replace",
 	}},
 	{name: "root-tagged", fixture: "root-tagged"},
 }

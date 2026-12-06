@@ -319,6 +319,23 @@ after=$(commit 'Release 0.2.0, the core required twice')
 expect "a release whose go.mod requires its core twice is refused" 1 \
 	"release: refused: go.mod requires core v0.2.0 v0.1.0, not v0.2.0" \
 	--before "$before" --after "$after" --today 2026-12-01 --release-state none
+# A replace of the core, with or without a version, its path bare or quoted, is refused beside the
+# release's own require, as a release and as a resume.
+printf 'module github.com/orilloai/placket\n\ngo 1.27\n\nrequire github.com/orilloai/placket/core v0.2.0\n\nreplace github.com/orilloai/placket/core => ../elsewhere\n' >"$repo/go.mod"
+after=$(commit 'Release 0.2.0, the core replaced with a directory')
+expect "a release whose go.mod replaces its core with a directory is refused" 1 \
+	"release: refused: go.mod replaces core v0.2.0 with ../elsewhere" \
+	--before "$before" --after "$after" --today 2026-12-01 --release-state none
+g tag -a v0.2.0 -m v0.2.0 "$after"
+expect "a resume whose go.mod replaces its core is refused" 1 \
+	"release: refused: go.mod replaces core v0.2.0 with ../elsewhere" \
+	--before "$before" --after "$after" --today 2026-12-01 --release-state draft
+g tag -d v0.2.0 >/dev/null
+printf 'module github.com/orilloai/placket\n\ngo 1.27\n\nrequire github.com/orilloai/placket/core v0.2.0\n\nreplace (\n\t"github.com/orilloai/placket/\\x63ore" v0.2.0 => example.com/fork v0.2.1 // a fork\n)\n' >"$repo/go.mod"
+after=$(commit 'Release 0.2.0, the core quoted and replaced with a module')
+expect "a release whose go.mod replaces its core, quoted, with a module is refused" 1 \
+	"release: refused: go.mod replaces core v0.2.0 with example.com/fork v0.2.1" \
+	--before "$before" --after "$after" --today 2026-12-01 --release-state none
 # A go.mod Go cannot parse is refused, not read as requiring no core.
 printf 'module github.com/orilloai/placket\n\nrequire `github.com/orilloai/placket/core` v0.2.0\n' >"$repo/go.mod"
 after=$(commit 'Release 0.2.0, a go.mod Go cannot parse')
