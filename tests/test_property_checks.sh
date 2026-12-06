@@ -123,6 +123,7 @@ P15	adapters/journal/journal.go	if err := os.Remove(path); err != nil {	if err :
 P15	adapters/journal/journal.go	if err := errors.Join(werr, serr, cerr); err != nil || !made {	_ = serr; if err := errors.Join(werr, cerr); err != nil || !made {	adapters/journal:TestAnAppendWhoseSyncFailsIsAnError
 P15	adapters/state/state.go	os.Rename(tmp, d.file(FileClose)) != nil || d.sync() != nil	os.Rename(tmp, d.file(FileClose)) != nil	adapters/state:TestAKeptCloseSyncsTheDirectory
 P15	adapters/local/window.go	if err := w.j.AddJudged(res.receipt, lines); err != nil {	if err := w.j.AddJudged(res.receipt, lines[:0]); err != nil {	adapters/local:TestAdviseNeverDecidesNorDelays
+P15	adapters/local/window.go	if err := w.j.AddJudged(res.receipt, lines); err != nil {	if err := w.j.AddJudged(res.receipt, lines); err != nil && false {	adapters/local:TestAnAdviseAppendThatFails
 P15	adapters/local/window.go	w.advise(out.ReceiptID, adv)	if err := w.advised(result{receipt: out.ReceiptID, records: judge.Advise(w.runs, adv.stack, adv.req, w.cfg.Budget)}); err != nil { return nil, err }	adapters/local:TestAdviseNeverDecidesNorDelays
 P16	core/receipts/verify.go	if q.answer == "" || q.released || i != q.closing+1 || p.By != q.decider {	if q.answer == "" || q.released || i != q.closing+1 {	core/receipts:TestByOfAReleaseIsItsClosings
 P16	core/receipts/receipts.go	return kind == KindCrossing && by.Decider == ByJudge && by.Judge == name	return kind == KindCrossing && by.Decider == ByJudge && (by.Judge == name || name != "")	core/receipts:TestByFitsTheReceipt
