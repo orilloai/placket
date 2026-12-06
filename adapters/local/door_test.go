@@ -117,9 +117,9 @@ func TestACallIsAtMostOneMiB(t *testing.T) {
 
 // TestTheSocketReadsNoCallPastOneMiB sends calls through the window's socket, so the reader that
 // receives them is held to the cap, not only the parser: a call of exactly 1 MiB and its line feed is
-// read whole and refused for its form, bad-call; one of twice that, with no line feed yet and the
-// connection left open, is refused too-large without waiting for its end, since the reader stops
-// once the call passes the cap.
+// read whole and refused for its form, bad-call; and with only 1 MiB and 64 KiB sent, no line feed
+// and the connection left open, the reply is too-large, so the reader stops within 64 KiB past the
+// cap, without waiting for more bytes or for the call's end.
 func TestTheSocketReadsNoCallPastOneMiB(t *testing.T) {
 	t.Parallel()
 	w := newWorld(t)
@@ -147,8 +147,9 @@ func TestTheSocketReadsNoCallPastOneMiB(t *testing.T) {
 	if got := send(append(bytes.Repeat([]byte{' '}, local.MaxCall), '\n')); got != local.BadCall {
 		t.Fatalf("a call of 1 MiB: got %q, want %q", got, local.BadCall)
 	}
-	if got := send(bytes.Repeat([]byte{' '}, 2*local.MaxCall)); got != local.TooLarge {
-		t.Fatalf("a call of 2 MiB, unended: got %q, want %q", got, local.TooLarge)
+	const readAhead = 64 << 10
+	if got := send(bytes.Repeat([]byte{' '}, local.MaxCall+readAhead)); got != local.TooLarge {
+		t.Fatalf("1 MiB and 64 KiB of a call, unended: got %q, want %q", got, local.TooLarge)
 	}
 }
 

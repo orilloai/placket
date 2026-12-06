@@ -96,6 +96,12 @@ P12	core/receipts/receipts.go	NotVerified,	"shown",	core/receipts:TestAForgedRec
 P12	adapters/cli/show.go	module := fmt.Sprintf(ModuleLine, p.Card)	module := fmt.Sprintf(ModuleLine, p.Card); LineNotVerified := "checked"	adapters/cli:TestEveryPrintedStringStopsAtTheCrossing
 P12	adapters/cli/show.go	memberVerified: false, memberReceiptID: st.ID	memberVerified: true, memberReceiptID: st.ID	adapters/cli:TestJSONAShownReceiptAndAVerifiedJournal
 P12	adapters/cli/released.go	fmt.Fprintln(r.stderr, LineNotVerified)	fmt.Fprintln(r.stderr, "checked")	adapters/cli:TestReleasedAFileAndOneByteChanged
+P12	adapters/cli/give.go	r.unverified = true	r.unverified = false	adapters/cli:TestGiveSaysNotVerified
+P12	adapters/cli/answer.go	r.unverified = true	r.unverified = false	adapters/cli:TestAnswerSaysNotVerified
+P12	adapters/cli/result.go	r.unverified = true	r.unverified = false	adapters/cli:TestResultSaysNotVerified
+P12	adapters/cli/result.go	s.r.notVerifiedOnce()	_ = s.r	adapters/cli:TestResultSaysNotVerified
+P12	adapters/cli/cli.go	r.put(memberVerified, false)	r.put(memberVerified, true)	adapters/cli:TestGiveSaysNotVerified
+P12	adapters/cli/cli.go	if !r.unverified || r.labelled {	if !r.unverified {	adapters/cli:TestGiveWaitSaysNotVerifiedOnce
 P13	adapters/export/export.go	if h != s.Predicate.Envelope.Hash || p.kind != s.Subject.Name {	if _ = h; p.kind != s.Subject.Name {	adapters/export:TestAKeptPartIsJoinedByWhatItsReceiptSigned
 P13	adapters/export/export.go	case k.receipt != s.ID:	case false:	adapters/cli:TestLogAllJoinsByDigestAndByEnvelope
 P13	adapters/export/export.go	case accords[i] != accords[0]:	case false:	adapters/export:TestALogOfTwoAccordsOrTwoCardsHasNoRow
@@ -178,6 +184,7 @@ P26	adapters/local/call.go	const MaxCall = 1 << 20	const MaxCall = 1 << 21	adapt
 P26	adapters/local/call.go	if len(line) > MaxCall {	if len(line) > MaxCall+1 {	adapters/local:TestACallIsAtMostOneMiB
 P26	adapters/local/window.go	if len(line) > MaxCall+1 {	if len(line) > 4*MaxCall {	adapters/local:TestTheSocketReadsNoCallPastOneMiB
 P26	adapters/local/window.go	tooLarge, line = true, nil	tooLarge, line = false, nil	adapters/local:TestTheSocketReadsNoCallPastOneMiB
+P26	adapters/local/window.go	br := bufio.NewReaderSize(c, 64<<10)	br := bufio.NewReaderSize(c, 128<<10)	adapters/local:TestTheSocketReadsNoCallPastOneMiB
 P27	adapters/local/call.go	const MaxReply = 4 * MaxCall	const MaxReply = 5 * MaxCall	adapters/local:TestAClientReadsNoReplyPastMaxReply
 P27	adapters/local/reply.go	case len(b) > MaxReply && err != nil:	case false && err != nil:	adapters/local:TestAClientReadsNoReplyPastMaxReply
 P27	adapters/local/window.go	if used+n > MaxReply {	if used+n > 2*MaxReply {	adapters/local:TestAQuestionsReplyLeavesOutWhatItsSizeCannotHold
