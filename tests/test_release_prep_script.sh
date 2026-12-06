@@ -11,7 +11,8 @@
 # bare repository on disk, with Go reading the core from a module proxy in a directory and gh a
 # stand-in that prints the workflow runs and jobs it is given, makes the blobs, trees, commits and
 # branches it is asked for in origin as GitHub's API does, the commits signed unless GH_UNSIGNED is
-# set, and records the pull request it is asked to open. Nothing reaches the network.
+# set, and records the pull request it is asked to open; with GH_RACE set, it makes the core tag of
+# that version in the clone as it reads the jobs, as another run would. Nothing reaches the network.
 set -u
 
 root=$(cd "$(dirname "$0")/.." && pwd)
@@ -61,7 +62,11 @@ case $1 in
 api)
 	g="git -C $GH_ORIGIN"
 	case $2 in
-	*/runs/*/jobs*) [ -f "$GH_JOBS" ] && cat "$GH_JOBS" ;;
+	*/runs/*/jobs*)
+		# Another run for GH_RACE makes its core tag in this clone while this one reads the checks.
+		[ -z "${GH_RACE:-}" ] || git tag -a "core/v$GH_RACE" -m "placket core v$GH_RACE" origin/main
+		[ -f "$GH_JOBS" ] && cat "$GH_JOBS"
+		;;
 	*/runs*) [ -f "$GH_RUNS" ] && cat "$GH_RUNS" ;;
 	*/git/blobs)
 		s=$(jq -j '.content | @base64d' | $g hash-object -w --stdin) || exit 1
@@ -195,6 +200,7 @@ git clone -q "$origin" "$clone"
 # run <args>...: the script, run in the clone, its output in $out and its exit code in $rc.
 run() {
 	: >"$GH_LOG"
+	branches_before=$(git -C "$clone" for-each-ref --format='%(refname)' refs/heads | tr '\n' ' ')
 	# shellcheck disable=SC2086 # the words checks gave
 	write_checks $checks_are
 	(cd "$clone" && "$prep" "$@") >"$out" 2>&1
@@ -287,19 +293,19 @@ released() {
 		"$(grep -c -F -e "Releases placket $v." -e "tagged core/v$v at $at," -e "under $v, dated $d." -e "from origin/main at $base," "$GH_BODY")"
 	same "$name: the clone's checkout is not touched, and no worktree is left" main \
 		"$(git -C "$clone" symbolic-ref --short HEAD; git -C "$clone" status --porcelain; git -C "$clone" worktree list --porcelain | grep '^worktree ' | sed 1d)"
+	same "$name: the clone has no new branch, and origin/release-$v is origin's" "$branches_before$head" \
+		"$(git -C "$clone" for-each-ref --format='%(refname)' refs/heads | tr '\n' ' ')$(git -C "$clone" rev-parse -q --verify "refs/remotes/origin/release-$v")"
 }
 
 # pushed <version>: the line the script prints once origin holds the branch release-<version>.
 pushed() { echo "release-prep: pushed release-$1 at $(git -C "$origin" rev-parse -q --verify "refs/heads/release-$1"), a commit GitHub signed"; }
 
-# back_to_main: the clone on main at origin's, with no release branch here or on origin.
+# back_to_main: the clone on main at origin's, and each release pull request abandoned, its branch
+# deleted on origin alone, as when it is closed on GitHub.
 back_to_main() {
 	git -C "$clone" checkout -q main
 	git -C "$clone" fetch -q origin
 	git -C "$clone" reset -q --hard origin/main
-	for b in $(git -C "$clone" for-each-ref --format='%(refname:short)' 'refs/heads/release-*'); do
-		git -C "$clone" branch -q -D "$b"
-	done
 	for b in $(git -C "$origin" for-each-ref --format='%(refname:short)' 'refs/heads/release-*'); do
 		git -C "$origin" branch -q -D "$b"
 	done
@@ -316,12 +322,13 @@ release-prep: release-0.2.0: the root requires core v0.2.0, CHANGELOG.md's Unrel
 $(pushed 0.2.0)
 release-prep: opened https://github.com/orilloai/placket/pull/7" &&
 	released "the first release" 0.2.0 2026-12-07 "$main" "$main"
-same "the clone keeps the branch release-0.2.0, at origin's" "$(git -C "$origin" rev-parse release-0.2.0)" \
-	"$(git -C "$clone" rev-parse -q --verify release-0.2.0)"
 
-# R2: the pull request abandoned, its branch deleted, and main moved on with no change to core/: a
-# run for the same version takes the core tag as it is, at its first commit.
+# R2: the pull request abandoned, its branch deleted on origin, and main moved on with no change to
+# core/: a run for the same version, in the same clone, takes the core tag as it is, at its first
+# commit. A branch release-0.2.0 someone made in the clone, as to read the pull request, is left as
+# it is.
 back_to_main
+git -C "$clone" branch -q release-0.2.0 "$main"
 echo 'Notes.' >"$seed/NOTES.md"
 docs=$(seed_commit 'A change outside the core')
 git -C "$clone" fetch -q origin
@@ -332,6 +339,8 @@ release-prep: release-0.2.0: the root requires core v0.2.0, CHANGELOG.md's Unrel
 $(pushed 0.2.0)
 release-prep: opened https://github.com/orilloai/placket/pull/7" &&
 	released "the second run" 0.2.0 2026-12-08 "$main" "$docs"
+same "the second run leaves the clone's own branch release-0.2.0 as it was" "$main" "$(git -C "$clone" rev-parse release-0.2.0)"
+git -C "$clone" branch -q -D release-0.2.0
 
 # R3: abandoned again, and the core changed on main since its tag: the same version is refused, and
 # the next one goes on, every release tagging the core.
@@ -392,8 +401,8 @@ release-prep: release-0.4.0: the root requires core v0.4.0, CHANGELOG.md's Unrel
 $(pushed 0.4.0)
     | could not create the pull request
 release-prep: failed: gh pr create: core/v0.4.0 and the branch release-0.4.0 are pushed; open the pull request by hand"
-same "a pull request gh cannot open: the clone is on main, clean, and the branch is kept" \
-	"$(printf 'main\nrefs/heads/release-0.4.0\nrefs/heads/release-0.4.0')" \
+same "a pull request gh cannot open: the clone is on main, clean, and the branch is kept on origin" \
+	"$(printf 'main\nrefs/heads/release-0.4.0')" \
 	"$(git -C "$clone" symbolic-ref --short HEAD; git -C "$clone" status --porcelain
 		git -C "$clone" for-each-ref --format='%(refname)' 'refs/heads/release-*'
 		git -C "$origin" for-each-ref --format='%(refname)' 'refs/heads/release-*')"
@@ -461,8 +470,8 @@ release-prep: tagged core/v0.7.0 at $three and pushed it
 release-prep: release-0.7.0: the root requires core v0.7.0, CHANGELOG.md's Unreleased entries are under 0.7.0, dated 2026-12-10, and the README's go get names core@v0.7.0
 $(pushed 0.7.0)
 release-prep: opened https://github.com/orilloai/placket/pull/7"
-same "a clone of one other branch: release-0.7.0 there has origin's as its upstream" "origin refs/heads/release-0.7.0 $(git -C "$origin" rev-parse release-0.7.0)" \
-	"$(git -C "$tmp/single" config branch.release-0.7.0.remote) $(git -C "$tmp/single" config branch.release-0.7.0.merge) $(git -C "$tmp/single" rev-parse -q --verify release-0.7.0)"
+same "a clone of one other branch: origin/release-0.7.0 there is origin's, and no branch is made" "refs/heads/topic $(git -C "$origin" rev-parse release-0.7.0)" \
+	"$(git -C "$tmp/single" for-each-ref --format='%(refname)' refs/heads) $(git -C "$tmp/single" rev-parse -q --verify refs/remotes/origin/release-0.7.0)"
 git -C "$origin" branch -q -D topic
 
 # R9: the script interrupted while it pushes the core tag, before origin takes it: the tag is not
@@ -508,10 +517,12 @@ refused "a working tree with a file not committed is refused" 1 \
 	"release-prep: refused: the working tree has changes; commit or stash them first" 0.11.0
 rm "$clone/scratch.txt"
 
-git -C "$clone" branch -q release-0.11.0
-refused "a release branch already in the clone is refused" 1 \
-	"release-prep: refused: a branch release-0.11.0 is already in this clone; delete it first" 0.11.0
-git -C "$clone" branch -q -D release-0.11.0
+cp "$clone/.git/index" "$tmp/index"
+echo 'not an index' >"$clone/.git/index"
+run 0.11.0
+same "a working tree whose status git cannot read is refused" \
+	"1 release-prep: refused: cannot read the working tree's status" "$rc $(sed -n '$p' "$out")"
+cp "$tmp/index" "$clone/.git/index"
 git -C "$origin" branch -q release-0.11.0 main
 refused "a release branch already on origin is refused" 1 \
 	"release-prep: refused: a branch release-0.11.0 is already on origin; close its pull request and delete it first" 0.11.0
@@ -536,6 +547,18 @@ git -C "$clone" tag -a core/v0.11.0 -m "placket core v0.11.0" origin/main
 refused "a core tag in the clone that is not on origin is refused" 1 \
 	"release-prep: refused: core/v0.11.0 is a tag in this clone that is not on origin as it is here; delete it with git tag -d core/v0.11.0" 0.11.0
 git -C "$clone" tag -d core/v0.11.0 >/dev/null
+
+# Another run makes core/v0.11.0 in the clone after this one found none: this one cannot make the
+# tag, and is refused, leaving the other's tag as it is.
+GH_RACE=0.11.0
+export GH_RACE
+run 0.11.0
+unset GH_RACE
+other=$(git -C "$clone" rev-parse -q --verify refs/tags/core/v0.11.0)
+same "a core tag another run made first: refused" "1 release-prep: refused: cannot tag core/v0.11.0" "$rc $(sed -n '$p' "$out")"
+same "a core tag another run made first is left in the clone, and is not on origin" "tag placket core v0.11.0 " \
+	"$(git -C "$clone" for-each-ref --format='%(objecttype) %(contents:subject)' refs/tags/core/v0.11.0) $(git -C "$origin" tag -l core/v0.11.0)"
+[ -z "$other" ] || git -C "$clone" tag -d core/v0.11.0 >/dev/null
 
 # A core tag on origin for the version, its core/ origin/main's, that is not annotated as the script
 # annotates one: a tag with no annotation, and one annotated otherwise.
@@ -596,6 +619,9 @@ make_prep 'a VERSION that closes its quotes' "$usage" "VERSION=x\"; touch $tmp/r
 make_prep 'a VERSION with a command substitution' "$usage" "VERSION=x\$\$(touch $tmp/ran)"
 make_prep 'a DATE that closes its quotes' '--date YYYY-MM-DD' VERSION=0.11.0 "DATE=x\"; touch $tmp/ran; \""
 make_prep 'a DATE with backquotes' '--date YYYY-MM-DD' VERSION=0.11.0 "DATE=x\`touch $tmp/ran\`"
+make_prep 'a VERSION that closes a single quote' "$usage" "VERSION=x'; touch $tmp/ran; '"
+make_prep 'a VERSION that names a function of make' "$usage" "VERSION=\$(shell touch $tmp/ran)"
+make_prep 'a DATE that names a function of make' '--date YYYY-MM-DD' VERSION=0.11.0 "DATE=\$(shell touch $tmp/ran)"
 
 mkdir "$tmp/nowhere"
 (cd "$tmp/nowhere" && GIT_CEILING_DIRECTORIES=$tmp "$prep" 0.11.0) >"$out" 2>&1
