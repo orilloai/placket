@@ -76,9 +76,11 @@ func TestGetKeepsABodyItCannotWrite(t *testing.T) {
 
 // TestGetHandsOverABodyItCannotRecord fetches a note when the state directory cannot take
 // delivered.jsonl, then salts.jsonl, then, with --keep, kept.jsonl: the directory is made read-only
-// with the files before the one that fails already there. The body is printed on standard output,
-// the delivery's line and then error state naming the file on standard error, exit 3; with --json
-// the object holds the delivery and the error.
+// with the files named already there. With --keep, kept.jsonl fails with salts.jsonl there, and with
+// neither there, when the error names kept.jsonl, the first record that fails. The body is printed
+// on standard output, the delivery's line and then error state naming the file on standard error,
+// exit 3; with --json the object holds the delivery and the error. No salt is recorded: with
+// --keep, a delivery that cannot be kept gets no salt.
 func TestGetHandsOverABodyItCannotRecord(t *testing.T) {
 	t.Parallel()
 	for _, c := range []struct {
@@ -89,8 +91,13 @@ func TestGetHandsOverABodyItCannotRecord(t *testing.T) {
 		{"delivered.jsonl", nil, nil},
 		{"salts.jsonl", []string{"delivered.jsonl"}, nil},
 		{"kept.jsonl", []string{"delivered.jsonl", "salts.jsonl"}, []string{"--keep"}},
+		{"kept.jsonl", []string{"delivered.jsonl"}, []string{"--keep"}},
 	} {
-		t.Run(c.file, func(t *testing.T) {
+		name := c.file + " with nothing there"
+		if len(c.there) > 0 {
+			name = c.file + " with " + strings.Join(c.there, " and ") + " there"
+		}
+		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			a := newAccord(t, "p1", "p2")
 			a.start(t)
@@ -126,6 +133,9 @@ func TestGetHandsOverABodyItCannotRecord(t *testing.T) {
 			if err := json.Unmarshal([]byte(r.stdout), &o); err != nil || r.code != 3 || o.Exit != 3 || o.Delivery.ReceiptID != ids[1] ||
 				o.Delivery.Text != "two" || o.Error != "state" || len(o.Detail) != 1 || o.Detail[0] != c.file {
 				t.Fatalf("get --json: %v", r)
+			}
+			if b, err := os.ReadFile(filepath.Join(dir, "salts.jsonl")); err != nil && !errors.Is(err, os.ErrNotExist) || len(b) != 0 {
+				t.Fatalf("salts.jsonl holds %q, %v, want no salt", b, err)
 			}
 		})
 	}
@@ -185,6 +195,206 @@ func TestAResultHandsOverWhatItCannotRecord(t *testing.T) {
 			if r.code != 3 || last(r.stdout) != c.body || len(l) != want || l[0]+"\n" != notVerified || !strings.HasPrefix(l[1], "accepted sha256:") ||
 				l[want-1] != "error state delivered.jsonl" || other && !strings.HasPrefix(l[2], "delivery ") {
 				t.Fatalf("result: %v", r)
+			}
+		})
+	}
+}
+
+// cannotSalt makes the state directory dir unable to take salts.jsonl: read-only, with
+// delivered.jsonl there and kept.jsonl there or made, and no salts.jsonl.
+func cannotSalt(t *testing.T, dir string) {
+	t.Helper()
+	if _, err := os.Stat(filepath.Join(dir, "salts.jsonl")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("salts.jsonl before: %v", err)
+	}
+	for _, f := range []string{"delivered.jsonl", "kept.jsonl"} {
+		h, err := os.OpenFile(filepath.Join(dir, f), os.O_WRONLY|os.O_CREATE, 0o600)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = h.Close()
+	}
+	if err := os.Chmod(dir, 0o500); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(dir, 0o700) })
+}
+
+// TestGetKeepsABodyItCannotSalt fetches a note with get --keep, with and without --json, when the
+// state directory cannot take salts.jsonl, with a standard output that takes the body and one that
+// fails every write. Each exits 3, and kept.jsonl holds the delivery once, kept before its salt is
+// recorded. Without --json, standard error is the delivery's line and then error state salts.jsonl
+// when the body is written, on standard output, and error file kept when it is not. With --json the
+// object written holds the delivery and the error state salts.jsonl; one that cannot be written
+// ends in error file kept.
+func TestGetKeepsABodyItCannotSalt(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		json, broken bool
+		want         string
+	}{
+		{false, false, "error state salts.jsonl"},
+		{false, true, "error file kept"},
+		{true, false, ""},
+		{true, true, "error file kept"},
+	} {
+		flags := []string{"--keep"}
+		if c.json {
+			flags = append(flags, "--json")
+		}
+		name := strings.Join(append([]string{"get"}, flags...), " ")
+		if c.broken {
+			name += " to a closed output"
+		}
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			a := newAccord(t, "p1", "p2")
+			a.start(t)
+			if r := must(t, a.as("p2", "get")...); r.stderr != "no delivery\n" {
+				t.Fatalf("the first get: %v", r)
+			}
+			ids := give(t, a, []string{"one"})
+			dir := a.state("p2")
+			cannotSalt(t, dir)
+			args := a.as("p2", append([]string{"get"}, flags...)...)
+			var r result
+			if c.broken {
+				r = runBroken(t, args...)
+			} else {
+				r = run(t, env(), args...)
+			}
+			switch l := r.lines(); {
+			case r.code != 3:
+				t.Fatalf("get: %v", r)
+			case c.json && !c.broken:
+				var o struct {
+					Delivery struct {
+						ReceiptID string `json:"receiptId"`
+						Text      string `json:"text"`
+					} `json:"delivery"`
+					Error  string   `json:"error"`
+					Detail []string `json:"detail"`
+					Exit   int      `json:"exit"`
+				}
+				if err := json.Unmarshal([]byte(r.stdout), &o); err != nil || o.Exit != 3 || o.Delivery.ReceiptID != ids[0] ||
+					o.Delivery.Text != "one" || o.Error != "state" || len(o.Detail) != 1 || o.Detail[0] != "salts.jsonl" {
+					t.Fatalf("get --json: %v", r)
+				}
+			case c.json:
+				if len(l) == 0 || l[len(l)-1] != c.want {
+					t.Fatalf("get --json: %v", r)
+				}
+			case len(l) != 2 || !strings.HasPrefix(l[0], "delivery "+ids[0]+" kind note ") || l[1] != c.want ||
+				!c.broken && r.stdout != "one\n":
+				t.Fatalf("get: %v", r)
+			}
+			if got := keptIDs(t, dir); len(got) != 1 || got[0] != ids[0] {
+				t.Fatalf("kept.jsonl holds %v, want %v", got, ids)
+			}
+		})
+	}
+}
+
+// TestAResultKeepsAnAnswerItCannotSalt asks a question that the decider accepts and runs result when
+// the proposer's state directory cannot take salts.jsonl, with a standard output that takes the
+// answer and one that fails every write. Each exits 3, and kept.jsonl gains the answer once, kept
+// before its salt is recorded. Standard error ends in error state salts.jsonl when the answer is
+// written and in error file kept when it is not.
+func TestAResultKeepsAnAnswerItCannotSalt(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		broken bool
+		want   string
+	}{{false, "error state salts.jsonl"}, {true, "error file kept"}} {
+		t.Run(c.want, func(t *testing.T) {
+			t.Parallel()
+			a := newAccord(t, "proposer", "applier", "decider")
+			a.start(t)
+			q := a.openOne(t, "Rename total.")
+			must(t, a.as("decider", "answer", "--question", q, "--text", "Yes.")...)
+			dir := a.state("proposer")
+			before := len(keptLines(t, dir))
+			cannotSalt(t, dir)
+			args := a.as("proposer", "result", "--question", q)
+			var r result
+			if c.broken {
+				r = runBroken(t, args...)
+			} else {
+				r = run(t, env(), args...)
+			}
+			if l := r.lines(); r.code != 3 || len(l) == 0 || l[len(l)-1] != c.want || !c.broken && last(r.stdout) != "Yes." {
+				t.Fatalf("result: %v", r)
+			}
+			k := keptLines(t, dir)
+			if len(k) != before+1 || str(k[before]["text"]) != "Yes." {
+				t.Fatalf("kept.jsonl holds %d lines, want %d, the last \"Yes.\"", len(k), before+1)
+			}
+		})
+	}
+}
+
+// TestAResultThatCanNeitherKeepNorSaltNamesKeptJSONL asks a question that the decider accepts and
+// runs result, with and without --json, when the proposer's state directory can take neither
+// kept.jsonl nor salts.jsonl: read-only, with delivered.jsonl there and neither of the others. The
+// answer is handed over, and the error names kept.jsonl, the first record that fails, since an
+// answer is kept before its salt is recorded: error state kept.jsonl, or the detail ["kept.jsonl"],
+// exit 3. Neither kept.jsonl nor salts.jsonl is made.
+func TestAResultThatCanNeitherKeepNorSaltNamesKeptJSONL(t *testing.T) {
+	t.Parallel()
+	for _, asJSON := range []bool{false, true} {
+		name := "result"
+		if asJSON {
+			name += " --json"
+		}
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			a := newAccord(t, "proposer", "applier", "decider")
+			a.start(t)
+			// Given without --keep, so the proposer keeps nothing before result.
+			g := run(t, env(), a.as("proposer", "give", "--to", a.refs["applier"], "--kind", "proposal", "--text", "Rename total.")...)
+			if g.code != 4 {
+				t.Fatalf("give: %v", g)
+			}
+			q := last(g.stdout)
+			must(t, a.as("decider", "answer", "--question", q, "--text", "Yes.")...)
+			dir := a.state("proposer")
+			for _, f := range []string{"kept.jsonl", "salts.jsonl"} {
+				if _, err := os.Stat(filepath.Join(dir, f)); !errors.Is(err, os.ErrNotExist) {
+					t.Fatalf("%s before: %v", f, err)
+				}
+			}
+			h, err := os.OpenFile(filepath.Join(dir, "delivered.jsonl"), os.O_WRONLY|os.O_CREATE, 0o600)
+			if err != nil {
+				t.Fatal(err)
+			}
+			_ = h.Close()
+			if err := os.Chmod(dir, 0o500); err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = os.Chmod(dir, 0o700) })
+			args := []string{"result", "--question", q}
+			if asJSON {
+				args = append(args, "--json")
+			}
+			r := run(t, env(), a.as("proposer", args...)...)
+			if asJSON {
+				var o struct {
+					Answer *struct{ Text string } `json:"answer"`
+					Error  string                 `json:"error"`
+					Detail []string               `json:"detail"`
+					Exit   int                    `json:"exit"`
+				}
+				if err := json.Unmarshal([]byte(r.stdout), &o); err != nil || r.code != 3 || o.Exit != 3 || o.Error != "state" ||
+					len(o.Detail) != 1 || o.Detail[0] != "kept.jsonl" || o.Answer == nil || o.Answer.Text != "Yes." {
+					t.Fatalf("result --json: %v", r)
+				}
+			} else if l := r.lines(); r.code != 3 || len(l) == 0 || l[len(l)-1] != "error state kept.jsonl" || last(r.stdout) != "Yes." {
+				t.Fatalf("result: %v", r)
+			}
+			for _, f := range []string{"kept.jsonl", "salts.jsonl"} {
+				if _, err := os.Stat(filepath.Join(dir, f)); !errors.Is(err, os.ErrNotExist) {
+					t.Fatalf("%s after: %v, want none", f, err)
+				}
 			}
 		})
 	}
