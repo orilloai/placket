@@ -227,6 +227,51 @@ func TestAGetThatCannotRecordStillHandsOver(t *testing.T) {
 	}
 }
 
+// TestAGetThatCannotRecordItsSaltKeepsTheBody fetches a note with client.Get, with keep, when the
+// state directory cannot take salts.jsonl, made read-only with delivered.jsonl and kept.jsonl
+// already there: Get returns the delivery and the
+// state directory's error naming salts.jsonl, delivered.jsonl holds its receipt, kept.jsonl holds
+// the delivery, and salts.jsonl holds nothing.
+func TestAGetThatCannotRecordItsSaltKeepsTheBody(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	if _, err := w.open(t, "proposer").Give(context.Background(), client.Message{To: w.refs["applier"], Kind: "note", Body: note("One.")}, false); err != nil {
+		t.Fatal(err)
+	}
+	a := w.open(t, "applier")
+	if err := a.Lock(); err != nil {
+		t.Fatal(err)
+	}
+	a.Unlock()
+	dir := a.Dir().Path()
+	for _, f := range []string{state.FileDelivered, state.FileKept} {
+		if err := os.WriteFile(filepath.Join(dir, f), nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.Chmod(dir, 0o500); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(dir, 0o700) })
+	g, err := a.Get(context.Background(), 0, true)
+	var se *state.Error
+	if !errors.As(err, &se) || se.Code != state.CodeState || se.File != state.FileSalts {
+		t.Fatalf("client.Get: %v, want the state error of %s", err, state.FileSalts)
+	}
+	if g.Delivery == nil || g.Delivery.Text == nil || *g.Delivery.Text != "One." {
+		t.Fatalf("client.Get handed over %+v", g.Delivery)
+	}
+	if d, err := a.Dir().Delivered(); err != nil || len(d) != 1 || !bytes.Equal(d[0], g.Delivery.Receipt) {
+		t.Fatalf("delivered.jsonl: %d lines, %v", len(d), err)
+	}
+	if kept, err := a.Dir().Kept(); err != nil || len(kept) != 1 || !bytes.Equal(kept[0], g.Kept) {
+		t.Fatalf("kept.jsonl: %q, %v", kept, err)
+	}
+	if s, err := a.Dir().Salts(); err != nil || len(s) != 0 {
+		t.Fatalf("salts.jsonl: %+v, %v", s, err)
+	}
+}
+
 // TestKilledAfterPersisting is the process TestADeliveryIsPersistedBeforeItIsReturned kills: it
 // fetches, with keep, and kills itself once the delivery is persisted. Run on its own it does nothing.
 func TestKilledAfterPersisting(t *testing.T) {

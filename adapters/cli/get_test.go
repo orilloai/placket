@@ -190,6 +190,112 @@ func TestAResultHandsOverWhatItCannotRecord(t *testing.T) {
 	}
 }
 
+// cannotSalt makes the state directory dir unable to take salts.jsonl: read-only, with
+// delivered.jsonl there and kept.jsonl there or made, and no salts.jsonl.
+func cannotSalt(t *testing.T, dir string) {
+	t.Helper()
+	if _, err := os.Stat(filepath.Join(dir, "salts.jsonl")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("salts.jsonl before: %v", err)
+	}
+	for _, f := range []string{"delivered.jsonl", "kept.jsonl"} {
+		h, err := os.OpenFile(filepath.Join(dir, f), os.O_WRONLY|os.O_CREATE, 0o600)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = h.Close()
+	}
+	if err := os.Chmod(dir, 0o500); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(dir, 0o700) })
+}
+
+// TestGetKeepsABodyItCannotSalt fetches a note with get --keep, with and without --json, when the
+// state directory cannot take salts.jsonl, with a standard output that takes the body and one that
+// fails every write. Each exits 3, and kept.jsonl holds the delivery once, kept before its salt is
+// recorded. Without --json, standard error ends in error state salts.jsonl when the body is written
+// and in error file kept when it is not.
+func TestGetKeepsABodyItCannotSalt(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		flags  []string
+		broken bool
+		want   string
+	}{
+		{[]string{"--keep"}, false, "error state salts.jsonl"},
+		{[]string{"--keep"}, true, "error file kept"},
+		{[]string{"--keep", "--json"}, false, ""},
+		{[]string{"--keep", "--json"}, true, ""},
+	} {
+		name := strings.Join(append([]string{"get"}, c.flags...), " ")
+		if c.broken {
+			name += " to a closed output"
+		}
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			a := newAccord(t, "p1", "p2")
+			a.start(t)
+			if r := must(t, a.as("p2", "get")...); r.stderr != "no delivery\n" {
+				t.Fatalf("the first get: %v", r)
+			}
+			ids := give(t, a, []string{"one"})
+			dir := a.state("p2")
+			cannotSalt(t, dir)
+			args := a.as("p2", append([]string{"get"}, c.flags...)...)
+			var r result
+			if c.broken {
+				r = runBroken(t, args...)
+			} else {
+				r = run(t, env(), args...)
+			}
+			if l := r.lines(); r.code != 3 || c.want != "" && (len(l) != 2 || !strings.HasPrefix(l[0], "delivery "+ids[0]+" kind note ") || l[1] != c.want) {
+				t.Fatalf("get: %v", r)
+			}
+			if got := keptIDs(t, dir); len(got) != 1 || got[0] != ids[0] {
+				t.Fatalf("kept.jsonl holds %v, want %v", got, ids)
+			}
+		})
+	}
+}
+
+// TestAResultKeepsAnAnswerItCannotSalt asks a question that the decider accepts and runs result when
+// the proposer's state directory cannot take salts.jsonl, with a standard output that takes the
+// answer and one that fails every write. Each exits 3, and kept.jsonl gains the answer once, kept
+// before its salt is recorded. Standard error ends in error state salts.jsonl when the answer is
+// written and in error file kept when it is not.
+func TestAResultKeepsAnAnswerItCannotSalt(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		broken bool
+		want   string
+	}{{false, "error state salts.jsonl"}, {true, "error file kept"}} {
+		t.Run(c.want, func(t *testing.T) {
+			t.Parallel()
+			a := newAccord(t, "proposer", "applier", "decider")
+			a.start(t)
+			q := a.openOne(t, "Rename total.")
+			must(t, a.as("decider", "answer", "--question", q, "--text", "Yes.")...)
+			dir := a.state("proposer")
+			before := len(keptLines(t, dir))
+			cannotSalt(t, dir)
+			args := a.as("proposer", "result", "--question", q)
+			var r result
+			if c.broken {
+				r = runBroken(t, args...)
+			} else {
+				r = run(t, env(), args...)
+			}
+			if l := r.lines(); r.code != 3 || len(l) == 0 || l[len(l)-1] != c.want || !c.broken && last(r.stdout) != "Yes." {
+				t.Fatalf("result: %v", r)
+			}
+			k := keptLines(t, dir)
+			if len(k) != before+1 || str(k[before]["text"]) != "Yes." {
+				t.Fatalf("kept.jsonl holds %d lines, want %d, the last \"Yes.\"", len(k), before+1)
+			}
+		})
+	}
+}
+
 // TestAResultKeepsWhatItCanNeitherRecordNorWrite asks a question that the decider accepts, with and
 // without a part of kind answer given to the proposer first, and runs result when the proposer's
 // state directory cannot take delivered.jsonl, made read-only with kept.jsonl already there, and its
