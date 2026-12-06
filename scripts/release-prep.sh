@@ -9,7 +9,8 @@
 # The core and the binary are released at one version, so every release tags the core, whether or
 # not core/ changed since its last tag. In order:
 #
-# 1. It fetches origin's main into origin/main, and the tags, and refuses, before it changes anything, unless the working tree is clean;
+# 1. It fetches origin's main into origin/main, and the tags, and refuses, before it changes anything,
+#    unless the working tree is clean, a file git does not track included;
 #    X.Y.Z is above the latest vX.Y.Z tag and the latest core/vX.Y.Z tag; CHANGELOG.md has entries
 #    under Unreleased and the README a line go get github.com/orilloai/placket/core@vX.Y.Z, both at
 #    origin/main; no branch release-X.Y.Z is on origin; and the jobs ci and
@@ -18,7 +19,7 @@
 #    commit's core/ is origin/main's, and refused otherwise: no core tag can be moved, so the release
 #    then takes the next version; so is one that is not annotated "placket core vX.Y.Z". A
 #    core/vX.Y.Z tag in this clone that is not on origin is refused.
-# 2. It tags origin/main core/vX.Y.Z, annotated "placket core vX.Y.Z", and pushes the tag.
+# 2. It tags origin/main core/vX.Y.Z, annotated "placket core vX.Y.Z", and pushes that tag alone.
 # 3. In a worktree of its own, detached at origin/main, it requires the core
 #    at vX.Y.Z in the root module (go get, then go mod tidy), moves CHANGELOG.md's Unreleased entries
 #    under "## [X.Y.Z] - DATE", DATE from --date or else today, and sets the README's go get line to
@@ -35,8 +36,8 @@
 # and exits 1; an interrupt prints "release-prep: interrupted" and exits 1. Either way the script
 # removes its worktree, and deletes the core tag it made unless it reached origin, so a run for X.Y.Z
 # again then tags the core or takes its tag. A
-# malformed argument, or a date that is not a day of the calendar, prints "release-prep: usage: ..."
-# and exits 2.
+# malformed argument, or a date that is not a day of the calendar alone on one line, prints
+# "release-prep: usage: ..." and exits 2, before anything is tagged.
 set -u
 
 repo=orilloai/placket
@@ -68,12 +69,20 @@ while [ $# -gt 0 ]; do
 		;;
 	esac
 done
-printf '%s\n' "$version" | grep -Eqx '(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)' ||
+# oneline <text>: whether the text is one line, with no newline in it or at its end, so that a check
+# of its lines with grep -x reads all of it.
+oneline() {
+	case $1 in
+	*'
+'*) return 1 ;;
+	esac
+}
+oneline "$version" && printf '%s\n' "$version" | grep -Eqx '(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)' ||
 	usage "release-prep.sh X.Y.Z [--date YYYY-MM-DD]"
 [ -n "$date" ] || date=$(date +%Y-%m-%d)
-# A day of the calendar: the month 01 to 12, and the day within that month, February 29 in a leap
-# year alone.
-printf '%s\n' "$date" | grep -Eqx '[0-9]{4}-[0-9]{2}-[0-9]{2}' && awk -v s="$date" 'BEGIN {
+# A day of the calendar, and nothing before or after it: the month 01 to 12, and the day within that
+# month, February 29 in a leap year alone.
+oneline "$date" && printf '%s\n' "$date" | grep -Eqx '[0-9]{4}-[0-9]{2}-[0-9]{2}' && awk -v s="$date" 'BEGIN {
 	y = substr(s, 1, 4) + 0; m = substr(s, 6, 2) + 0; d = substr(s, 9, 2) + 0
 	split("31 28 31 30 31 30 31 31 30 31 30 31", n, " ")
 	if (y % 4 == 0 && (y % 100 != 0 || y % 400 == 0)) n[2] = 29
@@ -117,7 +126,8 @@ above() {
 }
 
 # 1. The refusals, in order, before anything changes.
-status=$(git status --porcelain 2>"$log") || {
+# Every file git does not track counts, whatever status.showUntrackedFiles says.
+status=$(git status --porcelain --untracked-files=all 2>"$log") || {
 	sed 's/^/    | /' "$log"
 	refuse "cannot read the working tree's status"
 }
@@ -196,14 +206,21 @@ say "origin/main is $sha, and its checks ci and red-green-tests passed"
 
 # 2. The core tag, every release.
 if [ -z "$at" ]; then
-	# git refuses to make a tag of a name already in the clone, as when another run made it first, so
-	# the tag is this run's once git has made it.
-	git tag -a "$tag" -m "placket core v$v" "$sha" >"$log" 2>&1 || {
+	# The tag object is made first, with no name pointing at it, and recorded in ourtag; only then is
+	# refs/tags/core/vX.Y.Z made, pointing at it, so an interrupt the moment the name exists still
+	# finds it to delete. The name is made only where none is, so a tag another run made first is
+	# never taken; nor is it deleted, since ourtag is cleared when git refuses the name. (A tag
+	# another run made in the same second, by the same tagger, is the same object as this run's.)
+	ident=$(git var GIT_COMMITTER_IDENT 2>"$log") &&
+		ourtag=$(printf 'object %s\ntype commit\ntag %s\ntagger %s\n\nplacket core v%s\n' "$sha" "$tag" "$ident" "$v" |
+			git mktag 2>"$log") &&
+		git update-ref "refs/tags/$tag" "$ourtag" '' >"$log" 2>&1 || {
+		ourtag=''
 		sed 's/^/    | /' "$log"
 		refuse "cannot tag $tag"
 	}
-	ourtag=$(git rev-parse "refs/tags/$tag")
-	if ! git push -q origin "refs/tags/$tag" >"$log" 2>&1; then
+	# The core tag alone: --no-follow-tags, so that push.followTags pushes no other tag with it.
+	if ! git push -q --no-follow-tags origin "refs/tags/$tag" >"$log" 2>&1; then
 		sed 's/^/    | /' "$log"
 		refuse "cannot push $tag to origin"
 	fi
