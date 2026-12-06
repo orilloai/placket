@@ -398,3 +398,59 @@ func FuzzKeysVerifyPayload(f *testing.F) {
 		}
 	})
 }
+
+// fuzzSigner is a signer of any public key that returns any bytes as its signature.
+type fuzzSigner struct{ public, sig []byte }
+
+func (s fuzzSigner) PublicKey() []byte             { return s.public }
+func (s fuzzSigner) SignMu([]byte) ([]byte, error) { return s.sig, nil }
+
+// FuzzNewPair makes a pair of the mediator's Ed25519 key and a signer whose public key and signature
+// are any bytes, as a signer outside the core may return. It never panics. A public key that is no
+// ML-DSA-87 key is refused with the code signer; a pair that is made signs only when the signer's
+// signature verifies as pure ML-DSA-87 under placket's context, and otherwise is the code signer with
+// no signature, and writes no key record.
+func FuzzNewPair(f *testing.F) {
+	k := testMLDSA(f, "mediator")
+	p := testPair(f, "mediator")
+	_, ml, err := p.SignPayload("application/vnd.in-toto+json", []byte(`{"seq":1}`))
+	if err != nil {
+		f.Fatal(err)
+	}
+	for _, public := range [][]byte{k.PublicKey(), k.PublicKey()[:MLDSAPublicKeySize-1], {}, bytes.Repeat([]byte{0xff}, MLDSAPublicKeySize)} {
+		for _, sig := range [][]byte{ml, ml[:len(ml)-1], {}, make([]byte, MLDSASignatureSize)} {
+			f.Add(public, sig)
+		}
+	}
+	ed := testKey(f, "mediator")
+	f.Fuzz(func(t *testing.T, public, sig []byte) {
+		pair, err := NewPair(ed, fuzzSigner{public: public, sig: sig})
+		if _, perr := mldsa.NewPublicKey(mldsa.MLDSA87(), public); perr != nil {
+			if e, ok := err.(*Error); !ok || e.Code != CodeSigner || pair.KeyID() != "" {
+				t.Fatalf("a public key of %d bytes that is no ML-DSA-87 key: %v", len(public), err)
+			}
+			return
+		}
+		if err != nil {
+			t.Fatalf("an ML-DSA-87 public key: %v", err)
+		}
+		message := PAE("application/vnd.in-toto+json", []byte(`{"seq":1}`))
+		valid := mldsa.Verify(mlPublic(t, public), message, sig, &mldsa.Options{Context: MLDSAContext}) == nil
+		e, m, err := pair.SignPayload("application/vnd.in-toto+json", []byte(`{"seq":1}`))
+		if valid != (err == nil) {
+			t.Fatalf("a signature that verifies %v: %v", valid, err)
+		}
+		if err != nil {
+			if code, ok := err.(*Error); !ok || code.Code != CodeSigner || e != nil || m != nil {
+				t.Fatalf("a signer whose signature does not verify: %v", err)
+			}
+		}
+		if rec, rerr := pair.Record(); rerr == nil {
+			if _, ok := ReadKeys(rec); !ok {
+				t.Fatal("a pair wrote a key record that does not read")
+			}
+		} else if rec != nil {
+			t.Fatal("a pair that cannot sign wrote a key record")
+		}
+	})
+}
