@@ -1,6 +1,8 @@
 package main
 
 import (
+	"encoding/json"
+	"io/fs"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -15,8 +17,76 @@ import (
 const (
 	protocolMD = "spec/protocol.md"
 	draft      = "https://json-schema.org/draft/2020-12/schema"
-	uri        = "https://placket.tech/schema/0.1"
+	// another is a protocol number the live card does not name.
+	another = "9.9"
 )
+
+// liveProtocol is the protocol number the live card.json's spec holds as its const, read here
+// without the checker's code.
+func liveProtocol(t *testing.T) string {
+	t.Helper()
+	b, err := os.ReadFile(filepath.Join(live, "spec", "schema", "card.json"))
+	if err != nil {
+		t.Fatalf("reading card.json: %v", err)
+	}
+	var card struct {
+		Properties struct {
+			Spec struct {
+				Const string `json:"const"`
+			} `json:"spec"`
+		} `json:"properties"`
+	}
+	if err := json.Unmarshal(b, &card); err != nil || card.Properties.Spec.Const == "" {
+		t.Fatalf("card.json names no protocol number: %v", err)
+	}
+	if card.Properties.Spec.Const == another {
+		t.Fatalf("card.json names %s, the number the tests take for another", another)
+	}
+	return card.Properties.Spec.Const
+}
+
+// liveURI is the prefix of every live schema's $id, without its last slash.
+func liveURI(t *testing.T) string { return "https://placket.tech/schema/" + liveProtocol(t) }
+
+// renumber moves every schema and example under spec/schema/ of the copy from one protocol number to
+// another: each $id and reference under the schemas' prefix, and each spec member and const that
+// holds the number.
+func renumber(t *testing.T, dir, from, to string) {
+	t.Helper()
+	root := filepath.Join(dir, "spec", "schema")
+	err := filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() || !strings.HasSuffix(p, ".json") {
+			return err
+		}
+		rel, err := filepath.Rel(dir, p)
+		if err != nil {
+			return err
+		}
+		edit(t, dir, filepath.ToSlash(rel), strings.NewReplacer(
+			"placket.tech/schema/"+from+"/", "placket.tech/schema/"+to+"/",
+			`"spec": "`+from+`"`, `"spec": "`+to+`"`,
+			`"const": "`+from+`"`, `"const": "`+to+`"`,
+		).Replace)
+		return nil
+	})
+	if err != nil {
+		t.Fatalf("setup: %v", err)
+	}
+}
+
+// liveSchemas lists the names of the live spec/schema/*.json, in lexical order.
+func liveSchemas(t *testing.T) []string {
+	t.Helper()
+	ps, err := filepath.Glob(filepath.Join(live, "spec", "schema", "*.json"))
+	if err != nil || len(ps) == 0 {
+		t.Fatalf("no schema in spec/schema/: %v", err)
+	}
+	var names []string
+	for _, p := range ps {
+		names = append(names, strings.TrimSuffix(filepath.Base(p), ".json"))
+	}
+	return names
+}
 
 // move renames a file of the copy into another directory.
 func move(t *testing.T, dir, rel, toDir string) {
@@ -37,6 +107,11 @@ func appendTo(t *testing.T, dir, rel, text string) {
 // lines are computed from it.
 func specCases(t *testing.T) []tcase {
 	text := liveLines(t, protocolMD)
+	uri, protocol := liveURI(t), liveProtocol(t)
+	var idsElsewhere []string
+	for _, n := range liveSchemas(t) {
+		idsElsewhere = append(idsElsewhere, "schemas-hold: spec/schema/"+n+".json: its $id is not https://placket.tech/schema/"+another+"/"+n+".json")
+	}
 	ids := liveLines(t, "spec/ids.txt")
 	reserved := liveLines(t, "spec/reserved.txt")
 	if len(reserved) == 0 {
@@ -195,6 +270,26 @@ func specCases(t *testing.T) []tcase {
 		{name: "an example that is not JSON", setup: func(t *testing.T, dir string) {
 			write(t, dir, "spec/schema/testdata/envelope/refused/cut-short.json", `{"seq":`)
 		}, refuse: schemas, set: []string{H + ": spec/schema/testdata/envelope/refused/cut-short.json: not JSON"}},
+
+		// schemas-hold: the schemas' prefix follows the protocol number of the card's spec.
+		{name: "every schema moved to another protocol number with the card", setup: func(t *testing.T, dir string) {
+			renumber(t, dir, protocol, another)
+		}},
+		{name: "a card that moves to another protocol number alone", setup: func(t *testing.T, dir string) {
+			edit(t, dir, "spec/schema/card.json", func(s string) string {
+				return strings.Replace(s, `"const": "`+protocol+`"`, `"const": "`+another+`"`, 1)
+			})
+		}, refuse: schemas, set: idsElsewhere},
+		{name: "a card whose spec is no protocol number", setup: func(t *testing.T, dir string) {
+			edit(t, dir, "spec/schema/card.json", func(s string) string {
+				return strings.Replace(s, `"const": "`+protocol+`"`, `"const": "v`+protocol+`"`, 1)
+			})
+		}, refuse: schemas, set: []string{H + ": spec/schema/card.json: names no protocol number: properties.spec.const is not a version such as 0.1, and every $id holds it"}},
+		{name: "no card", setup: func(t *testing.T, dir string) {
+			if err := os.Remove(filepath.Join(dir, "spec", "schema", "card.json")); err != nil {
+				t.Fatalf("setup: %v", err)
+			}
+		}, refuse: schemas, set: []string{H + ": spec/schema/card.json: names no protocol number: properties.spec.const is not a version such as 0.1, and every $id holds it"}},
 	}
 }
 
@@ -212,20 +307,21 @@ func TestSpecChecks(t *testing.T) { runCases(t, specCases(t)) }
 // schemaFetchCases: a schema that refers, under the schemas' own prefix, to a file spec/schema/ does
 // not hold, and one that refers outside the prefix through a relative reference, which the check of
 // its members cannot see, are each refused: the loader serves the tree and fetches nothing.
-func schemaFetchCases() []tcase {
+func schemaFetchCases(t *testing.T) []tcase {
 	const H = "schemas-hold"
+	uri := liveURI(t)
 	return []tcase{
 		{name: "a reference to a schema the tree does not hold", setup: func(t *testing.T, dir string) {
 			plantSchema(t, dir, "absent", `{"$schema":"`+draft+`","$id":"`+uri+`/absent.json","$ref":"`+uri+`/missing.json"}`)
 		}, refuse: []string{H}, set: []string{H + ": spec/schema/absent.json: does not compile as JSON Schema draft 2020-12 with nothing fetched"}},
 		{name: "a relative reference outside the prefix", setup: func(t *testing.T, dir string) {
-			plantSchema(t, dir, "away", `{"$schema":"`+draft+`","$id":"`+uri+`/away.json","$ref":"../0.2/away.json"}`)
+			plantSchema(t, dir, "away", `{"$schema":"`+draft+`","$id":"`+uri+`/away.json","$ref":"../`+another+`/away.json"}`)
 		}, refuse: []string{H}, set: []string{H + ": spec/schema/away.json: does not compile as JSON Schema draft 2020-12 with nothing fetched"}},
 	}
 }
 
 func TestSchemasFetchNothing(t *testing.T) {
-	runCases(t, schemaFetchCases())
+	runCases(t, schemaFetchCases(t))
 
 	// The loader itself: it serves the tree's schemas, and refuses a URL outside the prefix, or one
 	// that climbs out of spec/schema/, without a request.
@@ -235,11 +331,13 @@ func TestSchemasFetchNothing(t *testing.T) {
 		_, _ = w.Write([]byte(`{"type":"string"}`))
 	}))
 	defer srv.Close()
-	l := treeLoader{newTree(live)}
-	if _, err := l.Load(schemaURL + "hash.json"); err != nil {
+	prefix := liveURI(t) + "/"
+	l := treeLoader{t: newTree(live), prefix: prefix}
+	if _, err := l.Load(prefix + "hash.json"); err != nil {
 		t.Fatalf("the loader did not serve hash.json from the tree: %v", err)
 	}
-	for _, u := range []string{srv.URL + "/x.json", "https://example.com/x.json", schemaURL + "../0.2/x.json", schemaURL + "missing.json", "file:///etc/hostname"} {
+	elsewhere := "https://placket.tech/schema/" + another + "/hash.json"
+	for _, u := range []string{srv.URL + "/x.json", "https://example.com/x.json", prefix + "../" + another + "/x.json", prefix + "missing.json", elsewhere, "file:///etc/hostname"} {
 		if _, err := l.Load(u); err == nil {
 			t.Fatalf("the loader loaded %s", u)
 		}
