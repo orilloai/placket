@@ -50,6 +50,11 @@ endif
 # together. Every step still runs once, and a step that reads another's output names it as a
 # prerequisite. `make ci CI_JOBS=1` runs them one by one.
 MAKEFLAGS += -j$(CI_JOBS) --output-sync=target
+# One step waits for another it does not read: in ci, mutants starts once tests has ended. Mutating
+# the whole core, as GitHub's job ci does on a push to main, keeps every processor busy for minutes,
+# and beside it the modules' test runs, with the race detector, ran past go test's time limit of ten
+# minutes. Run alone, `make mutants` still runs no test step first.
+mutants: tests
 endif
 
 # TURNS opens, on descriptor 9, a queue of $$turns turns in the directory given: a job of a step

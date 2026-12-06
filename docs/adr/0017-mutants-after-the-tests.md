@@ -1,0 +1,20 @@
+# 0017. Mutants after the tests
+
+Status: accepted. Date: 2026-12-06. Changes record 0016.
+
+## Context
+
+Record 0016 let the step `mutants` run beside the other steps of `make ci`, since Gremlins writes no source file. On a push to `main`, GitHub's job `ci` mutates the whole core: about 2,500 mutants, each a build and a test run, on every processor for many minutes. From the first push of that change on, the job failed on every push to `main`. The step `tests`, which runs every module's tests with the race detector, ran beside it on the same four processors, and the checker's own tests, in `tools/guard/`, ran past `go test`'s time limit of ten minutes. A timing test of `adapters/local` failed in the same runs. A pull request mutates only the gated packages' changed files, most often none, so its run stayed green and did not show it.
+
+The checker's tests had not grown: on macOS, where nothing is mutated, they took between 200 and 320 seconds before that change and after it. Each of their cases runs every rule over a copy of the repository, and `docs-tree-holds` read the headings of a linked page again for each link to it, which was close to half of a case's time.
+
+## Decision
+
+- **In `make ci`, `mutants` starts once `tests` has ended.** The `Makefile` names `tests` as a prerequisite of `mutants` only when `ci` is among the goals: the step reads nothing of the shared run, and `make mutants` run by hand starts no test run. The other steps still run side by side.
+- **The checker works out a page's anchors once for each tree**, and skips a line that cannot match a pattern before it runs the pattern. What each rule refuses does not change.
+- What the step `mutants` measures, its floors and when it mutates the whole core do not change.
+
+## Consequences
+
+- On a push to `main`, the whole core's mutants run after the modules' tests, with the processors mostly to themselves, so fewer of them time out. The job takes about as long as before, since the processors were already full: the run is still held to the workflow's limit of 30 minutes.
+- A step that slows the others enough to break their time limits shows only where it runs in full. A pull request that changes a gated package's tests mutates that whole package beside the shell tests.
