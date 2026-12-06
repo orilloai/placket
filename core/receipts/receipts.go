@@ -34,9 +34,16 @@ const (
 	PredicateType = "https://placket.tech/receipt/0.2"
 )
 
-// Algorithms is the list of the schemes that sign a receipt or a close, in the order of its
-// signatures: a predicate's algorithms, exactly this in this version (receipt-1, receipt-3, signing-5).
-var Algorithms = []string{signing.AlgorithmEd25519, signing.AlgorithmMLDSA87}
+// algorithmList is the list of the schemes that sign a receipt or a close, in the order of its
+// signatures: a predicate's algorithms, exactly this in this version (receipt-1, receipt-3,
+// signing-5). It is what Build writes and what the verifier holds a receipt to, so no caller can
+// change it.
+var algorithmList = [...]string{signing.AlgorithmEd25519, signing.AlgorithmMLDSA87}
+
+// Algorithms returns the list of the schemes that sign a receipt or a close, in the order of its
+// signatures: a predicate's algorithms, exactly this in this version (receipt-1, receipt-3,
+// signing-5). Each call returns a new copy.
+func Algorithms() []string { return append([]string(nil), algorithmList[:]...) }
 
 // reservedKeyID starts the key id of the signature slot reserved for a later version's SLH-DSA
 // signature over chain heads, read for shape only (receipt-1).
@@ -274,10 +281,10 @@ func (p Predicate) value() shape.Object {
 	return o
 }
 
-// algorithms returns Algorithms as a predicate's value.
+// algorithms returns the list of the schemes as a predicate's value.
 func algorithms() []any {
-	out := make([]any, len(Algorithms))
-	for i, a := range Algorithms {
+	out := make([]any, len(algorithmList))
+	for i, a := range algorithmList {
 		out[i] = a
 	}
 	return out
@@ -308,7 +315,7 @@ func Build(subject Subject, predicate Predicate, key signing.Pair) ([]byte, Veri
 }
 
 // envelope signs a statement with both keys of the pair and writes the receipt's envelope: its
-// payload, and one signature entry per scheme of Algorithms, in that order (receipt-1, signing-5).
+// payload, and one signature entry per scheme of the list, in that order (receipt-1, signing-5).
 func envelope(statement []byte, key signing.Pair) ([]byte, error) {
 	ed, ml, err := key.SignPayload(PayloadType, statement)
 	if err != nil {
@@ -370,7 +377,7 @@ func open(receipt []byte, keys signing.Keys) ([]byte, Code) {
 		return nil, CodeSignature
 	}
 	sigs, ok := o["signatures"].([]any)
-	if !ok || len(sigs) < len(Algorithms) || len(sigs) > len(Algorithms)+1 {
+	if !ok || len(sigs) < len(algorithmList) || len(sigs) > len(algorithmList)+1 {
 		return nil, CodeSignature
 	}
 	ed, ok := signature(sigs[0], keys.Reference(), 64)
@@ -381,7 +388,7 @@ func open(receipt []byte, keys signing.Keys) ([]byte, Code) {
 	if !ok {
 		return nil, CodeSignature
 	}
-	if len(sigs) > len(Algorithms) && !reserved(sigs[len(Algorithms)]) {
+	if len(sigs) > len(algorithmList) && !reserved(sigs[len(algorithmList)]) {
 		return nil, CodeSignature
 	}
 	if !keys.VerifyPayload(PayloadType, payload, ed, ml) {
@@ -442,13 +449,14 @@ func (r reading) named() bool {
 	return ok && isReference(s)
 }
 
-// algorithmsHold reports whether a predicate's algorithms is exactly Algorithms (receipt-3).
+// algorithmsHold reports whether a predicate's algorithms is exactly the list of the schemes
+// (receipt-3).
 func algorithmsHold(v any) bool {
 	list, ok := v.([]any)
-	if !ok || len(list) != len(Algorithms) {
+	if !ok || len(list) != len(algorithmList) {
 		return false
 	}
-	for i, a := range Algorithms {
+	for i, a := range algorithmList {
 		if list[i] != a {
 			return false
 		}

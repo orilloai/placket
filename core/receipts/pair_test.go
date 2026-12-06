@@ -4,6 +4,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -247,3 +248,30 @@ type downSigner struct{ public []byte }
 func (d downSigner) PublicKey() []byte { return d.public }
 
 func (d downSigner) SignMu([]byte) ([]byte, error) { return nil, errors.New("unreachable") }
+
+// TestNoCallerChangesTheAlgorithms changes the list Algorithms returns: the next call returns the
+// two schemes again, and a receipt built and verified after the change still lists them, in their
+// order, and verifies (receipt-1, receipt-3).
+func TestNoCallerChangesTheAlgorithms(t *testing.T) {
+	t.Parallel()
+	got := receipts.Algorithms()
+	if want := []string{signing.AlgorithmEd25519, signing.AlgorithmMLDSA87}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("Algorithms() = %q, want %q", got, want)
+	}
+	got[0], got[1] = got[1], "slh-dsa"
+	if again := receipts.Algorithms(); again[0] != signing.AlgorithmEd25519 || again[1] != signing.AlgorithmMLDSA87 {
+		t.Fatalf("a caller's change reached the list: %q", again)
+	}
+	med := ptesting.Pair(t, "mediator")
+	list, _ := chain(t, med, 2)
+	var st struct {
+		Predicate struct{ Algorithms []string }
+	}
+	if err := json.Unmarshal(mustPayload(t, list[1]), &st); err != nil ||
+		!reflect.DeepEqual(st.Predicate.Algorithms, []string{signing.AlgorithmEd25519, signing.AlgorithmMLDSA87}) {
+		t.Fatalf("the predicate's algorithms: %q, %v", st.Predicate.Algorithms, err)
+	}
+	if _, err := receipts.Verify(ptesting.RecordOf(t, med), list); err != nil {
+		t.Fatalf("Verify after the change: %v", err)
+	}
+}
