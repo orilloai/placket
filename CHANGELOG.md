@@ -18,6 +18,7 @@ This file covers the tool and its Go API. Changes to the protocol's frozen forma
 - `SECURITY.md` and the threat model (L37) say a judge config, its host included, is trusted like a credential destination, and not to run one another party handed you.
 - `scripts/release-check.sh` says, in its header and its usage, that `--snapshot` is only for a snapshot built from this checkout, and that a download takes `--release`.
 - The approve guide starts from `placket` on your `PATH` right after its introduction, as the merge and handoff guides do.
+- `docs/security/property-checks.md` names, for each property of the threat model and each rule `AGENTS.md` says is always true, the checks that fail if it stops holding, with a verdict. `make ci` plants a fault for each and checks that its named test fails. Four properties are partly checked, P11, P15, P17 and P22, each with the reason; tests added beside it check the clauses no test checked before.
 
 ### Fixed
 
