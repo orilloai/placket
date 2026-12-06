@@ -169,3 +169,19 @@ func TestTheLogOfTheWorkedExample(t *testing.T) {
 		t.Fatalf("verify of a changed journal: %v", r)
 	}
 }
+
+// TestALogUnderAnotherKeyRecordPrintsNoRow logs a copy of a journal, whose accord file holds its
+// own mediator's key record, under another pair's key record: the log is taken under the key record
+// given, never the journal's own, so it prints no row and exits 3 at the first receipt (log-1).
+func TestALogUnderAnotherKeyRecordPrintsNoRow(t *testing.T) {
+	t.Parallel()
+	a, _ := accepted(t)
+	journal := copyDir(t, a.journal())
+	if r := must(t, "log", "--mediator", a.keys(t, "mediator"), "--receipts", journal); !strings.Contains(r.stdout, `"rows":[{`) {
+		t.Fatalf("log under the journal's mediator: %v", r)
+	}
+	r := run(t, env(), "log", "--mediator", a.keys(t, "proposer"), "--receipts", journal)
+	if r.code != 3 || r.stdout != "" || r.stderr != "error verify signature receipts.jsonl line 1\n" {
+		t.Fatalf("log under another key record: %v", r)
+	}
+}

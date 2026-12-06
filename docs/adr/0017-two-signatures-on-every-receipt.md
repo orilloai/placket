@@ -1,6 +1,6 @@
 # 0017. Two signatures on every receipt: protocol 0.2
 
-Status: accepted. Date: 2026-12-06. Changes records 0002, 0005, 0010 and 0013.
+Status: accepted. Date: 2026-12-06. Changes records 0002, 0005, 0010, 0012 and 0013.
 
 ## Context
 
@@ -16,7 +16,7 @@ Record 0005 says that a new protocol number changes every URI, the card's `spec`
 
 ### Protocol 0.2
 
-- **Every placket URI and the card's `spec` move to `0.2`** in this change, as record 0005 requires: the five type URIs of signing-4, the receipt's and the close's predicate types, the crossing extension's URI, every schema's `$id`, and the vector header's `spec`. A card whose `spec` is `0.1` is `invalid-shape` at founding. The 0.2 tool verifies 0.2 only.
+- **Every placket URI and the card's `spec` move to `0.2`** in this change, as record 0005 requires: the five type URIs of signing-4, the receipt's and the close's predicate types, the crossing extension's URI, every schema's `$id`, the mediator API's under `https://placket.tech/api/0.2/` among them, and the vector header's `spec`. A card whose `spec` is `0.1` is `invalid-shape` at founding. The 0.2 tool verifies 0.2 only.
 - **A 0.1 receipt is refused by its version.** Section 8 gains row 2a, `version`, after the payload type and before the signatures: a payload whose statement names a predicate type under `https://placket.tech/` other than this version's two (`.../receipt/0.2`, `.../close/0.2`) is `version`. A 0.1 receipt, a 0.1 close and any later version's receipt fail there, before any signature is read, so a verifier says why it refuses them. A statement of no placket predicate type still fails `statement-type` at row 4.
 - **Signing-4 takes the rule of record 0015 into its text**: no payload signature is made or checked under a payload type that starts with `https://placket.tech/`.
 
@@ -59,7 +59,7 @@ Record 0005 says that a new protocol number changes every URI, the card's `spec`
 ### The core's names
 
 - `core/signing`: `URIRoot`, `TypeKeys`, `MLDSAContext`, `MLDSAPublicKeySize`, `MLDSASignatureSize`, `MLDSAKeyIDPrefix`, `AlgorithmEd25519`, `AlgorithmMLDSA87`, `MuSigner`, `MLDSAKey`, `NewMLDSAKey`, `Pair`, `NewPair`, `Keys`, `ReadKeys`, and the code `CodeSigner`. `Pair.Record` makes the key record; `Pair.SignPayload` makes both signatures; `Pair.KeyID` and `Keys.KeyID` name the ML-DSA-87 key; `Keys.VerifyPayload` checks both signatures.
-- `core/receipts`: `PredicateType` and `ClosePredicateType` at `0.2`; `Algorithms`; `CodeVersion`; `CodeSigner`, a misuse code of `Build` and `BuildClose`, not of the protocol. `Build`, `BuildClose` take a `signing.Pair`; `Verify`, `VerifySubset` and `Reconcile` take the key record's bytes.
+- `core/receipts`: `PredicateType` and `ClosePredicateType` at `0.2`; `Algorithms`, a function that returns a new copy of the list each call, so no caller can change what `Build` writes or what the verifier holds a receipt to; `CodeVersion`; `CodeSigner`, a misuse code of `Build` and `BuildClose`, not of the protocol. `Build`, `BuildClose` take a `signing.Pair`; `Verify`, `VerifySubset` and `Reconcile` take the key record's bytes.
 - `core/setup`: `CodeMediatorKeys`; `Accord.Keys` returns the set's key record.
 - `core/mediator`: `Found`, `Reload` and `Close` take a `signing.Pair`; `CodeSigner` reports a signer that failed.
 - `core/conform`: `Evidence.Mediator` is the key record's bytes.
@@ -72,4 +72,4 @@ Record 0005 says that a new protocol number changes every URI, the card's `spec`
 - A mediator whose ML-DSA key is in a key manager plugs it in as a `MuSigner` and never puts the key in memory.
 - The independent OpenSSL check of the vectors keeps recomputing the Ed25519 half; the ML-DSA half needs an OpenSSL that verifies ML-DSA-87, and comes with the regenerated vector set.
 
-This changes record 0002, whose list of the core's names gains the names above and whose `Build`, `Verify` and mediator functions now take the pair or the key record; record 0005, whose one protocol number is now `0.2` and whose five type URIs gain a sixth; record 0010, whose close receipt now carries two signatures and `algorithms`; and record 0013, whose verifier is given the key record and refuses a receipt of another version.
+This changes record 0002, whose list of the core's names gains the names above and whose `Build`, `Verify` and mediator functions now take the pair or the key record; record 0005, whose one protocol number is now `0.2` and whose five type URIs gain a sixth; record 0010, whose close receipt now carries two signatures and `algorithms`; record 0012, whose schema ids move to `https://placket.tech/api/0.2/` with the protocol number; and record 0013, whose verifier is given the key record and refuses a receipt of another version.
