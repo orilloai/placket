@@ -78,6 +78,73 @@ func TestASignerThatFailsWritesNothing(t *testing.T) {
 	}
 }
 
+// counting is an ML-DSA-87 signer that counts its calls and fails the one numbered *failOn, as a key
+// manager that goes down between two signatures of one answer.
+type counting struct {
+	key           signing.MLDSAKey
+	calls, failOn *int
+}
+
+func (c counting) PublicKey() []byte { return c.key.PublicKey() }
+
+func (c counting) SignMu(mu []byte) ([]byte, error) {
+	*c.calls++
+	if *c.calls == *c.failOn {
+		return nil, errors.New("the key manager cannot be reached")
+	}
+	return c.key.SignMu(mu)
+}
+
+// TestASignerThatFailsOnTheReleaseWritesNothing answers a question with an accept asking for release,
+// with a signer that signs the resolution receipt and fails on the release receipt: the answer
+// returns signer, the question stays open, no receipt is written and nothing is queued for the
+// asker or the receiver. Once the signer is back, the same answer writes both receipts, which
+// verify, and queues both deliveries (signing-5, release-in-resolve).
+func TestASignerThatFailsOnTheReleaseWritesNothing(t *testing.T) {
+	t.Parallel()
+	calls, failOn := 0, 0
+	pair, err := signing.NewPair(ptesting.Key(t, "mediator"), counting{key: ptesting.MLDSAKey(t, "mediator"), calls: &calls, failOn: &failOn})
+	if err != nil {
+		t.Fatal(err)
+	}
+	set, at := askAndLog(t)
+	m, err := mediator.Found(set, pair, at)
+	if err != nil {
+		t.Fatal(err)
+	}
+	q := ask(t, m, 1, "p-1", "2026-11-12T09:00:00Z")
+	before, pending := m.Receipts(), m.Pending()
+	d := ptesting.Key(t, "decider").Reference()
+	r := accept(t, m, d, q, true)
+	failOn = calls + 2
+	if _, err := m.Resolve(d, r, "2026-11-12T09:01:00Z"); !errorCode(err, mediator.CodeSigner) {
+		t.Fatalf("an answer whose release the signer fails: %v, want signer", err)
+	}
+	if calls != failOn {
+		t.Fatalf("the signer was asked %d times, want the failure on the release, call %d", calls, failOn)
+	}
+	unchanged(t, m, before, pending)
+	p, ap := ptesting.Key(t, "proposer").Reference(), ptesting.Key(t, "applier").Reference()
+	for _, to := range []string{p, ap} {
+		if got, err := m.Get(to); got != nil || err != nil {
+			t.Fatalf("a delivery escaped the failed answer: %s, %v", got, err)
+		}
+	}
+	outs, err := m.Resolve(d, r, "2026-11-12T09:01:00Z")
+	if err != nil || len(outs) != 2 || outs[0].Verdict != "pass" || outs[1].Verdict != "pass" {
+		t.Fatalf("the same answer once the signer is back: %+v, %v", outs, err)
+	}
+	statement(t, m, outs[1].ReceiptID)
+	if len(m.Receipts()) != len(before)+2 || len(m.Pending()) != len(pending)-1 {
+		t.Fatalf("after the retry: %d receipts, pending %v", len(m.Receipts()), m.Pending())
+	}
+	for _, to := range []string{p, ap} {
+		if got, err := m.Get(to); got == nil || err != nil {
+			t.Fatalf("no delivery for %s after the retry: %v", to, err)
+		}
+	}
+}
+
 // TestFoundOnlyWithBothKeysOfTheRecord founds the ask-and-log set with the mediator's Ed25519 key
 // paired with another ML-DSA-87 key: the set's key record does not name that pair, so it is
 // ErrOtherMediator (setup-contract-7).
