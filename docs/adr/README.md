@@ -23,3 +23,4 @@ A new record takes the next free number, from 0015 on, and adds its row here. A 
 | [0013](0013-what-a-verifier-checks-and-says.md) | What a verifier checks and says | verify |
 | [0014](0014-releases-and-versions.md) | Releases and versions | release |
 | [0015](0015-no-payload-signature-under-a-placket-uri.md) | No payload signature under a placket URI | core |
+| [0016](0016-the-core-and-the-binary-at-one-version.md) | The core and the binary at one version | release |

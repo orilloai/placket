@@ -136,14 +136,32 @@ done
 
 ### Cutting a release
 
-A release PR does two things only:
+The core and the binary are released at one version: each release tags the core `core/vX.Y.Z` and the root `vX.Y.Z`, and the binary is built against that core. One command prepares a release, and one merge makes it. In a clone of your own, on any branch with no changes, with git set up to sign your commits, `gh` signed in, Go and `jq`:
+
+```sh
+make release-prep VERSION=X.Y.Z
+```
+
+`DATE=YYYY-MM-DD` dates the release section another day than today. It runs `scripts/release-prep.sh X.Y.Z`, which, in order:
+
+1. Fetches `origin`, and refuses, changing nothing, unless the working tree is clean; `X.Y.Z` is above the latest `vX.Y.Z` tag and the latest `core/vX.Y.Z` tag; `CHANGELOG.md` at `origin/main` has entries under `Unreleased`, and the README a line `go get github.com/orilloai/placket/core@vX.Y.Z`; no branch `release-X.Y.Z` is in the clone or on `origin`; and `origin/main`'s checks `ci` and `red-green-tests` passed, as `gh` reads them.
+2. Tags `origin/main` `core/vX.Y.Z`, annotated `placket core vX.Y.Z`, and pushes the tag. It does this every release, whether or not `core/` changed since the last core tag, so no one has to check. The tag can point at `origin/main` because the release pull request does not touch `core/`; it must exist before that pull request, since Go downloads only a tagged module version.
+3. On a new branch, `release-X.Y.Z` from `origin/main`, runs `go get github.com/orilloai/placket/core@vX.Y.Z` and `go mod tidy` at the root, moves `CHANGELOG.md`'s `Unreleased` entries under `## [X.Y.Z] - YYYY-MM-DD`, and sets the README's `go get` line to `core@vX.Y.Z`. It commits that as your git does, so with your signature, which `main` requires, and pushes the branch.
+4. Opens the release pull request with `gh`, and prints its URL.
+
+The release pull request does three things only:
 
 - it moves `CHANGELOG.md`'s `Unreleased` section under the new version, `## [X.Y.Z] - YYYY-MM-DD`, dated the day it merges;
-- it marks the formats in `spec/frozen-formats.md` released at that version.
+- it bumps the root's `go.mod` to the core tag of the same version, `core/vX.Y.Z`, and the README's `go get` line with it;
+- it marks the formats in `spec/frozen-formats.md` released at that version. The script does not: when a format changed since the last release, add that to the branch before merging.
 
-Approving it is the decision to release, the register's change included. Once it merges, the release workflow, `.github/workflows/release.yml`, does the rest in one run on the push to `main`. The job runs in the `release` environment, which admits `main` alone, so the token that signs and attests comes only from a run on `main`:
+A step that fails after the core tag is pushed prints the tool's output and what is left: the script puts the clone back on the branch it was on, and deletes `release-X.Y.Z` unless it is already on `origin`. Run it again for the same version once the step can pass. When `release-X.Y.Z` was pushed but `gh` could not open the pull request, open it by hand.
 
-1. `scripts/release-detect.sh` reads the push. It prints `release X.Y.Z` when the push added exactly one version section and `vX.Y.Z` is not a tag; `resume X.Y.Z` when `vX.Y.Z` is a tag at the push and its release is missing or a draft; `not a release push` otherwise, and the run ends there. It refuses two new sections, a version not above the latest tag, a version tagged at another commit, a section dated more than a day from the run, and any release while the repository is private.
+If a release pull request is abandoned after `core/vX.Y.Z` is pushed, the core tag stays, since no `core/v*` tag can be moved or deleted. Close the pull request and delete its branch: a run for the same version then takes `core/vX.Y.Z` as it is when its commit's `core/` is `origin/main`'s, and refuses when `core/` differs, and the release takes the next version.
+
+Approving the release pull request is the decision to release, the register's change included. Once it merges, the release workflow, `.github/workflows/release.yml`, does the rest in one run on the push to `main`. The job runs in the `release` environment, which admits `main` alone, so the token that signs and attests comes only from a run on `main`:
+
+1. `scripts/release-detect.sh` reads the push. It prints `release X.Y.Z` when the push added exactly one version section and `vX.Y.Z` is not a tag; `resume X.Y.Z` when `vX.Y.Z` is a tag at the push and its release is missing or a draft; `not a release push` otherwise, and the run ends there. It refuses two new sections, a version not above the latest tag, a version tagged at another commit, a push whose root `go.mod` does not require `github.com/orilloai/placket/core` at `vX.Y.Z`, the release's own version, a section dated more than a day from the run, and any release while the repository is private.
 2. For a release, `make ci` runs at the commit, and the workflow pushes the annotated tag `vX.Y.Z` at it.
 3. GoReleaser builds the archives, the SBOMs and `checksums.txt`, signs it, and uploads them to a draft release whose notes are the version's section.
 4. GitHub's build provenance is added for every archive and for `checksums.txt`.
@@ -248,8 +266,8 @@ jobs:
 ### Versions
 
 - Tags are `vMAJOR.MINOR.PATCH`, for the binary and the root module alike. The first release is `v0.1.0`.
-- The core module, `github.com/orilloai/placket/core`, has tags of its own, `core/vMAJOR.MINOR.PATCH`. The maintainer tags it by hand on `main`, after every core change a release needs has landed and before that release; the release workflow tags only `vMAJOR.MINOR.PATCH`. The first is `core/v0.1.0`. GitHub refuses to move or delete a core tag, as it does a release tag. The release workflow names the version GoReleaser builds, so a release or a snapshot takes it only from a `vX.Y.Z` tag, never from a core tag.
-- The root module requires the tagged core, with no `replace` (`root-module`), so the binary is built against the core a Go user outside placket gets. A root change that needs a new core name waits for the next core tag; the core's own tests and the vectors run on the core in the tree.
+- The core module, `github.com/orilloai/placket/core`, has tags of its own, `core/vMAJOR.MINOR.PATCH`, and the core and the binary are tagged at the same version every release: `scripts/release-prep.sh` tags the core `core/vX.Y.Z` at `main` before the release pull request, whether or not the core changed, and the release workflow tags the binary `vX.Y.Z` when that pull request merges. So a core version may hold nothing new. Up to `v0.1.1`, the maintainer tagged the core by hand. GitHub refuses to move or delete a core tag, as it does a release tag. The release workflow names the version GoReleaser builds, so a release or a snapshot takes it only from a `vX.Y.Z` tag, never from a core tag.
+- The root module requires the tagged core, with no `replace` (`root-module`), so the binary is built against the core a Go user outside placket gets. A release requires the core of its own version, which release-detect checks. Between releases, a root change that needs a new core name waits for the next release's core tag; the core's own tests and the vectors run on the core in the tree.
 - The protocol's version and each frozen format's version are their own, in the register `spec/frozen-formats.md` (`format-change-noted`); each release's notes name them.
 - Go's version is set in two places that change together: the `toolchain` line of `go.mod`, which the release workflow builds with, and `GO_VERSION` in `.github/workflows/loom.yml`, which `make ci` runs with.
 - GoReleaser, cosign and syft are pinned by version in the release workflow; a change of any of them may change the archives' bytes, so it lands in its own pull request.

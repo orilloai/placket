@@ -15,7 +15,10 @@
 #   not a release push   no section was added, or the version is tagged here and published; exit 0
 #   release: refused: <reason>, exit 1
 #
-# For a release or a resume, --notes FILE gets the body of the version's section. "The latest tag" is
+# A release or a resume is refused unless go.mod at the push requires the core,
+# github.com/orilloai/placket/core, at vX.Y.Z, the release's own version: the core and the binary are
+# released at one version. For a release or a resume, --notes FILE gets the body of the version's
+# section. "The latest tag" is
 # the greatest vX.Y.Z tag other than one at the push. A malformed argument prints
 # "release-detect: usage: ..." and exits 2.
 set -u
@@ -108,6 +111,20 @@ write_notes() {
 		}' >"$notes" || usage "--notes: cannot write $notes"
 }
 
+# core_required <version>: refuses a push whose go.mod does not require the core at v<version>. It
+# reads go.mod's require lines, alone or in a block, with comments left out.
+core_required() {
+	required=$(git show "$after:go.mod" 2>/dev/null | awk '
+		{ sub(/\/\/.*/, "") }
+		block && $1 == ")" { block = 0; next }
+		$1 == "require" && $2 == "(" { block = 1; next }
+		block && $1 == "github.com/orilloai/placket/core" { print $2 }
+		!block && $1 == "require" && $2 == "github.com/orilloai/placket/core" { print $3 }')
+	[ "$required" = "v$1" ] && return 0
+	[ -n "$required" ] || refuse "go.mod does not require core v$1"
+	refuse "go.mod requires core $(echo $required), not v$1"
+}
+
 # not_above_latest <version> <tag at the push>: refuses a version not greater than the latest tag.
 not_above_latest() {
 	latest=$(git tag -l 'v*' | grep -v -x -F "${2:-none}" | versions | tail -n 1)
@@ -125,6 +142,7 @@ if [ -n "$here" ]; then
 	sections "$after" | awk -v v="$here" '$1 == v { found = 1 } END { exit !found }' ||
 		refuse "v$here is a tag at this push, and CHANGELOG.md has no section for $here"
 	not_above_latest "$here" "v$here"
+	core_required "$here"
 	[ "$private" = false ] || refuse "repository is private"
 	write_notes "$here"
 	echo "resume $here"
@@ -144,6 +162,7 @@ version=${new% *}
 dated=${new#* }
 git rev-parse -q --verify "refs/tags/v$version" >/dev/null && refuse "v$version is a tag at another commit"
 not_above_latest "$version" ""
+core_required "$version"
 [ "$(days "$dated" "$today")" -le 1 ] || refuse "$version is dated $dated, more than one day from $today"
 [ "$private" = false ] || refuse "repository is private"
 write_notes "$version"

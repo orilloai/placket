@@ -1,0 +1,22 @@
+# 0016. The core and the binary at one version
+
+Status: accepted. Date: 2026-12-06. Changes record 0014.
+
+## Context
+
+Up to v0.1.1, the core module and the binary were versioned apart. The maintainer tagged the core `core/vX.Y.Z` by hand, and only when it had changed; the release workflow tagged the binary `vX.Y.Z`. The root module requires the core at a tag, with no `replace` (`root-module`), so a release whose core had changed needed three steps in order: the core tag, a pull request that bumps the root's `go.mod` to it, then the release pull request. Leaving out the first two built the binary against the previous core, without the core's change, and nothing refused it. Each release also asked someone to check whether `core/` had changed since its last tag.
+
+## Decision
+
+- **One version, every release.** Each release tags the core `core/vX.Y.Z` and the binary `vX.Y.Z`, at the same `X.Y.Z`, whether or not `core/` changed. One number, and no check that can be forgotten. A core version may hold nothing new; this is to be revisited once the core has outside Go users who would rather not see such versions.
+- **One command prepares it.** `scripts/release-prep.sh X.Y.Z`, through `make release-prep`, is run by the maintainer. It refuses unless the working tree is clean, `origin/main`'s checks `ci` and `red-green-tests` passed, and `X.Y.Z` is above the latest `vX.Y.Z` and `core/vX.Y.Z` tags. It tags `origin/main` `core/vX.Y.Z`, annotated, and pushes the tag; then, on a new branch, requires that core at the root, moves `CHANGELOG.md`'s `Unreleased` entries under `X.Y.Z`, sets the README's `go get` line, pushes the branch and opens the release pull request. The order is forced: Go downloads only a tagged module version, so the core tag must exist before a pull request that requires it can build. The tag can point at `origin/main` because the release pull request does not touch `core/`.
+- **The maintainer's own git signs the release commit**, since the script runs as them, and `main` requires a verified signature.
+- **An abandoned release pull request leaves its core tag.** No `core/v*` tag can be moved or deleted. A later run for the same version takes the tag as it is when its commit's `core/` is `origin/main`'s, and refuses when `core/` differs; the release then takes the next version.
+- **release-detect checks the core.** A release or resume push whose root `go.mod` does not require the core at the release's own version is refused, so a binary is never released against another core.
+- **What does not change.** The release workflow still tags only `vX.Y.Z`: it neither pushes the core tag nor opens the pull request, since the organization does not let GitHub Actions open pull requests and tag creation is kept to a few identities. The release build has no `replace` and no `go.work`, and `root-module` stays.
+
+## Consequences
+
+- A release is one command and one merge for the maintainer, and its binary is always built against the core of its own version.
+- A Go user sees a core version every release, some with nothing new in them.
+- A run that stops after the core tag is pushed is run again for the same version; one whose `core/` moved on since takes the next version.
