@@ -5,7 +5,7 @@
   },
   "inputText": "[\\ud800]",
   "operation": "canonical",
-  "spec": "0.1",
+  "spec": "0.2",
   "tests": "canonical-11: a surrogate escape outside every quoted span is a grammar defect",
   "vector": "canonical/surrogate-outside-quotes"
 }

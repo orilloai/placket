@@ -18,7 +18,7 @@ import (
 // 9, receipt-7).
 func TestReconcileReadsPartiesInReferenceOrder(t *testing.T) {
 	t.Parallel()
-	med := ptesting.Key(t, "mediator")
+	med := ptesting.Pair(t, "mediator")
 	sender := ptesting.Key(t, "proposer").Reference()
 	parties := []string{ptesting.Key(t, "applier").Reference(), ptesting.Key(t, "decider").Reference(), ptesting.Key(t, "stranger").Reference()}
 	sort.Slice(parties, func(i, j int) bool { return canonical.Less(parties[i], parties[j]) })
@@ -32,7 +32,7 @@ func TestReconcileReadsPartiesInReferenceOrder(t *testing.T) {
 	t.Run("the first failing party", func(t *testing.T) {
 		t.Parallel()
 		// Each party keeps the receipt addressed to the other, which fails kept at its index 0.
-		_, err := receipts.Reconcile(med.Reference(), accord, card, list, []receipts.Kept{
+		_, err := receipts.Reconcile(ptesting.RecordOf(t, med), accord, card, list, []receipts.Kept{
 			{Actor: second, Delivered: [][]byte{list[0]}},
 			{Actor: first, Delivered: [][]byte{list[1]}},
 		})
@@ -58,7 +58,7 @@ func TestReconcileReadsPartiesInReferenceOrder(t *testing.T) {
 			{Actor: first, Delivered: [][]byte{list[0]}, Envelopes: []receipts.Envelope{other(7), other(3)}},
 		}
 		// Presented empty: every kept receipt is removed and nothing is echoed.
-		rep, err := receipts.Reconcile(med.Reference(), accord, card, nil, kept)
+		rep, err := receipts.Reconcile(ptesting.RecordOf(t, med), accord, card, nil, kept)
 		want := receipts.Report{
 			Removed: []receipts.Item{{Actor: first, ReceiptID: ids[0]}, {Actor: second, ReceiptID: ids[1]}},
 			Missing: []receipts.Missed{{Actor: first, Seq: 3}, {Actor: first, Seq: 7}, {Actor: second, Seq: 8}, {Actor: second, Seq: 9}},
@@ -68,7 +68,7 @@ func TestReconcileReadsPartiesInReferenceOrder(t *testing.T) {
 		}
 		// Presented in full, kept with nothing delivered: each pass is unrecorded for its party.
 		kept[0].Delivered, kept[1].Delivered = nil, nil
-		rep, err = receipts.Reconcile(med.Reference(), accord, card, list, kept)
+		rep, err = receipts.Reconcile(ptesting.RecordOf(t, med), accord, card, list, kept)
 		if err != nil || !reflect.DeepEqual(rep.Unrecorded, []receipts.Item{{Actor: first, ReceiptID: ids[0]}, {Actor: second, ReceiptID: ids[1]}}) {
 			t.Fatalf("unrecorded: got %+v, %v", rep.Unrecorded, err)
 		}

@@ -17,6 +17,7 @@
 package conform
 
 import (
+	"bytes"
 	"strconv"
 
 	"github.com/orilloai/placket/core/answer"
@@ -27,17 +28,20 @@ import (
 	"github.com/orilloai/placket/core/internal/shape"
 	"github.com/orilloai/placket/core/receipts"
 	"github.com/orilloai/placket/core/setup"
+	"github.com/orilloai/placket/core/signing"
 )
 
-// Evidence is what a verifier is given (verify-1): the Accord id; the mediator's reference, used
-// only when no founding set is given, and otherwise empty or the set's; the founding set, its
+// Evidence is what a verifier is given (verify-1): the Accord id; the mediator's key record
+// (signing-5), used only when no founding set is given, and otherwise empty or, in its canonical
+// bytes, the set's; the founding set, its
 // acceptances and the openings the verifier holds, none, some or every member's (setup-contract-16);
 // the receipts in the order the mediator wrote them; answer calls, each a call's bytes; whether the
 // receipts are a subset; Kernel, the kernel hash whose module this verifier trusts to decide
 // again; and View, one member's view as that member kept it, read only with a founding set
 // (verify-1 rows 0a and 4a).
 type Evidence struct {
-	Accord, Mediator  string
+	Accord            string
+	Mediator          []byte
 	Founding          []byte
 	Acceptances       []byte
 	Openings          setup.Openings
@@ -175,7 +179,8 @@ func Check(e Evidence) (Report, error) {
 		if err != nil {
 			return Report{}, err
 		}
-		r := Report{Mediator: e.Mediator, Subset: sub}
+		keys, _ := signing.ReadKeys(e.Mediator)
+		r := Report{Mediator: keys.Reference(), Subset: sub}
 		for i, v := range sub.Verified {
 			if c, ok := v.Close(); ok {
 				r.Close = c.ID
@@ -190,7 +195,7 @@ func Check(e Evidence) (Report, error) {
 	// close is the first (close-4), or with no receipt at none.
 	a, err := founding.Found(founding.Inputs{Set: e.Founding, Openings: e.Openings, Acceptances: e.Acceptances}, FoundedAt(e.Receipts))
 	if id, herr := canonical.TypedHash(e.Founding); err != nil || herr != nil || id != e.Accord ||
-		(e.Mediator != "" && e.Mediator != a.Mediator()) {
+		(e.Mediator != nil && !sameRecord(e.Mediator, a.Keys())) {
 		return Report{}, &Error{Code: CodeFounding, Index: -1}
 	}
 	// Row 0a: the view given is the one its viewer accepted, before validity.
@@ -201,7 +206,7 @@ func Check(e Evidence) (Report, error) {
 			return Report{}, &Error{Code: CodeAcceptanceView, Index: -1}
 		}
 	}
-	sub, err := verify(a.Mediator(), e.Receipts, e.Subset)
+	sub, err := verify(a.Keys(), e.Receipts, e.Subset)
 	if err != nil {
 		return Report{}, err
 	}
@@ -248,8 +253,15 @@ func callID(b []byte) string {
 	return answer.ID(b)
 }
 
+// sameRecord reports whether given is, in its canonical bytes, the key record the founding set holds
+// (verify-1 row 0). Bytes the canonical form refuses are no record.
+func sameRecord(given, record []byte) bool {
+	c, err := canonical.Form(given)
+	return err == nil && bytes.Equal(c, record)
+}
+
 // verify is the validity the evidence asks for: of a whole list, or of a subset.
-func verify(mediator string, list [][]byte, subset bool) (receipts.Subset, error) {
+func verify(mediator []byte, list [][]byte, subset bool) (receipts.Subset, error) {
 	if subset {
 		return receipts.VerifySubset(mediator, list)
 	}

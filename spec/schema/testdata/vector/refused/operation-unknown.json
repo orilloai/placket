@@ -1,6 +1,6 @@
 {
   "vector": "canonical/members-sorted-and-no-whitespace",
-  "spec": "0.1",
+  "spec": "0.2",
   "tests": "Members are sorted and whitespace between tokens is dropped.",
   "operation": "evaluate",
   "inputText": "{ \"b\": 1, \"a\": [ true ] }",

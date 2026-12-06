@@ -38,7 +38,7 @@ Two results need no agent and no key, only a clone of this repository.
 
 ```
 go build -o placket ./cmd/placket
-./placket verify --accord sha256:2d5527e5e4dc89d956aa8422443200ee84294ad349cbac96462eaf6b6e38d09b --receipts scripts/demo/journal --founding scripts/demo/founding.json
+./placket verify --accord sha256:d506b4fb36bd6a12ec5d2cee9d3dd61a0f4d7402371b0d50f4543485d888a2bf --receipts scripts/demo/journal --founding scripts/demo/founding.json
 ```
 
 With `placket` installed, skip the build and run `placket verify` with the same flags. It prints each receipt's statement, then its report, which includes `valid: 13 receipts signed by mediator ...`. [Run the demo](#run-the-demo) says what it checks.
@@ -55,9 +55,9 @@ It prints what `patterns/github-merge/expected.txt` holds. Among its lines is `a
 
 Placket mediates content crossing between parties, and records what crossed in receipts anyone can verify.
 
-It sits at a handoff between parties that do not fully trust each other: agents, people, tools. Each party declares, and signs, the terms under which a part may cross to the other. For every part offered, placket decides whether it passes, is blocked, or must be asked about: then a named person, holding the role the terms name, accepts it, changes it or declines it. Placket signs a receipt for every decision, chained per pair of parties, and a third party verifies the receipts with the mediator's public key alone.
+It sits at a handoff between parties that do not fully trust each other: agents, people, tools. Each party declares, and signs, the terms under which a part may cross to the other. For every part offered, placket decides whether it passes, is blocked, or must be asked about: then a named person, holding the role the terms name, accepts it, changes it or declines it. Placket signs a receipt for every decision, with Ed25519 and with ML-DSA-87 over the same bytes, chained per pair of parties, and a third party verifies the receipts with the mediator's two public keys alone.
 
-Each part crosses as an [A2A 1.0](https://a2a-protocol.org) message carrying placket's crossing extension, `https://placket.tech/crossing/0.1` ([crossing-1](spec/protocol.md#crossing-1-the-crossing-message)). In 0.1 a party reaches the mediator through placket's own door, a signed call on a local socket, or through the MCP tools `placket mcp` serves.
+Each part crosses as an [A2A 1.0](https://a2a-protocol.org) message carrying placket's crossing extension, `https://placket.tech/crossing/0.2` ([crossing-1](spec/protocol.md#crossing-1-the-crossing-message)). In 0.1 a party reaches the mediator through placket's own door, a signed call on a local socket, or through the MCP tools `placket mcp` serves.
 
 The first job is ask and log: one system proposes, another applies, and a named person is asked about every proposal. An accepted proposal is released to the applier exactly as it was sent; a changed one is released as the person's version and returned to the proposer; a declined one releases nothing. The deliverable is the signed log of what was asked, answered and released.
 
@@ -102,7 +102,7 @@ go get github.com/orilloai/placket/core@v0.1.1
 
 Its packages outside `internal/`, which `core/README.md` lists, are its API, and what it promises is "0.x, may change": a later 0.x version may change or remove an exported name, and `CHANGELOG.md` says which. The root module's packages, under `adapters/` and `cmd/`, are not a supported Go API.
 
-This program verifies a mediator's receipts with the mediator's reference alone. It reads, on standard input, a JSON object whose `reference` is the mediator's reference and whose `receipts` lists `{"receipt": ...}` in the order the mediator wrote them, as a receipts vector does, such as `vectors/receipts/a-chain-verifies.json`:
+This program verifies a mediator's receipts with the mediator's key record alone, its two public keys signed by both. It reads, on standard input, a JSON object whose `mediatorKeys` is the mediator's key record and whose `receipts` lists `{"receipt": ...}` in the order the mediator wrote them, as a receipts vector does, such as `vectors/receipts/a-chain-verifies.json`:
 
 ```go
 package main
@@ -132,17 +132,19 @@ func main() {
 	}
 	// Members are taken by their exact names: a struct field would also match a name in another case.
 	var in map[string]json.RawMessage
-	var reference string
 	var entries []map[string]json.RawMessage
-	if json.Unmarshal(input, &in) != nil || json.Unmarshal(in["reference"], &reference) != nil ||
-		json.Unmarshal(in["receipts"], &entries) != nil || entries == nil {
-		refuse("the input is not a JSON object of reference and receipts")
+	if json.Unmarshal(input, &in) != nil || json.Unmarshal(in["receipts"], &entries) != nil || entries == nil {
+		refuse("the input is not a JSON object of mediatorKeys and receipts")
+	}
+	keys, err := canonical.Form(in["mediatorKeys"])
+	if err != nil {
+		refuse("the mediator's key record is not JSON the canonical form accepts")
 	}
 	list := make([][]byte, len(entries))
 	for i, e := range entries {
 		list[i] = e["receipt"]
 	}
-	verified, err := receipts.Verify(reference, list)
+	verified, err := receipts.Verify(keys, list)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "not verified:", err)
 		os.Exit(1)
@@ -187,7 +189,7 @@ A receipt also does not show that the mediator is honest, or that its clock is t
 The journal of one run is committed under `scripts/demo/`, with the founding set, its `acceptances.json`, the mediator's public reference and, for the demo only, every party's opening, and no key. Anyone can verify it, as [With no agent](#with-no-agent) does. Given only the Accord's id, its founding set and the acceptances beside it, it checks what every party signed: that every receipt is the mediator's and names this Accord, its card and its members, and that every member accepted its view. The terms behind each seal stay sealed, so it prints `valid: 13 receipts signed by mediator ...` and `terms: not checked: the declarations are sealed; with every member's opening, --open checks them`, and the journal's `answers.jsonl` shows each answer witnessed by the key that signed it. With every opening, as in a dispute, it checks each seal, each view and every decision:
 
 ```
-./placket verify --accord sha256:2d5527e5e4dc89d956aa8422443200ee84294ad349cbac96462eaf6b6e38d09b --receipts scripts/demo/journal --founding scripts/demo/founding.json $(for o in scripts/demo/openings/*; do printf ' --open %s' "$o"; done)
+./placket verify --accord sha256:d506b4fb36bd6a12ec5d2cee9d3dd61a0f4d7402371b0d50f4543485d888a2bf --receipts scripts/demo/journal --founding scripts/demo/founding.json $(for o in scripts/demo/openings/*; do printf ' --open %s' "$o"; done)
 ```
 
 It prints `terms: checked: every seal opens, and every view is the one its member accepted` and `conforms: every decision is one this Accord let its decider make`.
@@ -238,7 +240,7 @@ for a in proposer applier decider; do
 	placket bind --key principal.key --actor "$(cat "$a.ref")" --role "$a" --mediator "$(cat mediator.ref)" --until 2099-01-01T00:00:00Z \
 		--policy policy.json >"$a.binding"
 done
-echo "{\"actor\":\"$(cat mediator.ref)\",\"operator\":\"$(cat operator.ref)\",\"runs\":\"process\"}" >mediator.json
+echo "{\"actor\":\"$(cat mediator.ref)\",\"keys\":$(placket key record --key mediator.key),\"operator\":\"$(cat operator.ref)\",\"runs\":\"process\"}" >mediator.json
 # The card names the decision module this binary runs.
 placket card --default >card.json
 placket founding --policy policy.json --mediator mediator.json --card card.json \
@@ -264,27 +266,27 @@ Each party's binding is signed by that party's own principal, under the policy i
 The first receipt of the committed demo journal, line 1 of `scripts/demo/journal/receipts.jsonl`, is `seq` 1 of the proposer's chain to the applier, the first proposal's ask:
 
 ```
-{"payload":"eyJfdHlwZSI6Imh0dHBzOi8vaW4tdG90by5pby9TdGF0ZW1lbnQvdjEiLCJwcmVkaWNhdGUiOnsiYWNjb3JkIjoic2hhMjU2OjJkNTUyN2U1ZTRkYzg5ZDk1NmFhODQyMjQ0MzIwMGVlODQyOTRhZDM0OWNiYWM5NjQ2MmVhZjZiNmUzOGQwOWIiLCJhdCI6IjIwMjYtMTEtMjNUMTI6MzU6NTdaIiwiYnkiOiJ0ZXJtcyIsImNhcmQiOiJzaGEyNTY6MGY0OTAzYTVjZmY3NTBjZjU4ODYzYjk0NDEzMjg5M2M4ZTY4MzViYjc1OWM1NzhhNzdmY2UyZGQwM2M4OTA2NyIsImVudmVsb3BlIjp7Imhhc2giOiJzaGEyNTY6ODEwMTBlZTUxZmFiNGQ2Yjg1YWYyY2U0YmVkYzgzYjhlMjFiZDYwODdmYmY5ZDdkMDIxNGU0YzNmM2JjOTJjNiIsInNlbmRlciI6ImVkMjU1MTk6YjRjYWU0ZWJiYjE2NmRjN2YyMmUxZGQ4ZWE3YmIxNDA0ZjA4NGQ5ZTU2NDU0YTA5OTRjYjgyYjYyYzZkNjgyZCIsInNlcSI6MX0sImZyb20iOiJlZDI1NTE5OmI0Y2FlNGViYmIxNjZkYzdmMjJlMWRkOGVhN2JiMTQwNGYwODRkOWU1NjQ1NGEwOTk0Y2I4MmI2MmM2ZDY4MmQiLCJraW5kIjoiY3Jvc3NpbmciLCJtZWRpYXRvciI6ImVkMjU1MTk6ZjAwNzgyOTZkMmM5ZTUyY2ZlZGUwMzdlNmE2ZTJkZTU4MDYwYjg1YmMyZjVkODI0YWJiODRhNGNjYWVjNDU1MyIsInJlYXNvbiI6Im1heWJlIiwic2VxIjoxLCJ0byI6ImVkMjU1MTk6MjQ2YThmNjI1NDQzZTQwZDUzZTAwNmViNGZiZjg1OWM3ZDIwN2Y4ZTExOGVhZTQ0MzlkNDdhMWM5OTNkZGRkNCIsInZlcmRpY3QiOiJlc2NhbGF0ZSJ9LCJwcmVkaWNhdGVUeXBlIjoiaHR0cHM6Ly9wbGFja2V0LnRlY2gvcmVjZWlwdC8wLjEiLCJzdWJqZWN0IjpbeyJkaWdlc3QiOnsic2FsdGVkLXNoYTI1NiI6ImZmMDZkNzk4NTFjOTQwYzFmNWRhMzU4YWFjMDY4MDMwMGQ3M2Q2ZDI2MTMyZGQ3ZWY3ODRiYmQ5OGI1MzMxNjYifSwibmFtZSI6InByb3Bvc2FsIn1dfQ==","payloadType":"application/vnd.in-toto+json","signatures":[{"keyid":"ed25519:f0078296d2c9e52cfede037e6a6e2de58060b85bc2f5d824abb84a4ccaec4553","sig":"vbUxX0IwdyXmYiVnVlHZ6gYsWNZUrW9M14h6KxokZfDgpZ+o96Lu/dJaOCtSsYwCJuZuAnQa8xOyGuWIMSHjDw=="}]}
+{"payload":"eyJfdHlwZSI6Imh0dHBzOi8vaW4tdG90by5pby9TdGF0ZW1lbnQvdjEiLCJwcmVkaWNhdGUiOnsiYWNjb3JkIjoic2hhMjU2OmQ1MDZiNGZiMzZiZDZhMTJlYzVkMmNlZTlkM2RkNjFhMGY0ZDc0MDIzNzFiMGQ1MGY0NTQzNDg1ZDg4OGEyYmYiLCJhbGdvcml0aG1zIjpbImVkMjU1MTkiLCJtbC1kc2EtODciXSwiYXQiOiIyMDI2LTEyLTA2VDA5OjQxOjMzWiIsImJ5IjoidGVybXMiLCJjYXJkIjoic2hhMjU2OjAyMjQ5ZmE0Y2FmYmJlMjkyNjUwMjg5NGZjN2E4NmEzYmMyZmQ0NzNlOWU4YTM1N2JmYzYzNmJkMTUzNjEwOTAiLCJlbnZlbG9wZSI6eyJoYXNoIjoic2hhMjU2OmFhZTc5NmYxZmEyZGRlMWNmNzgzNDU2YTEyMDZlNjljZmJlYTUxMDE1YWJiNWNlZWExODYxNWQ0ODViOGYyOTUiLCJzZW5kZXIiOiJlZDI1NTE5Ojk2Njg3ZjAyMzk4NDJiZjg0NzU2MjQ4MTkxM2RiZTY5MDNhYTcyYjhhOGYzOTg4YTVkMjVmZGVhYzY3YjdkNWUiLCJzZXEiOjF9LCJmcm9tIjoiZWQyNTUxOTo5NjY4N2YwMjM5ODQyYmY4NDc1NjI0ODE5MTNkYmU2OTAzYWE3MmI4YThmMzk4OGE1ZDI1ZmRlYWM2N2I3ZDVlIiwia2luZCI6ImNyb3NzaW5nIiwibWVkaWF0b3IiOiJlZDI1NTE5OjVkMGFiZWE3ZGVhNzMzZjg2ODc0NTBmYzZhMGM2MjE5ZmM2NmRmYjlkMDFkNDFmNDdhNzc2NTA4YTUyOGFkOGIiLCJyZWFzb24iOiJtYXliZSIsInNlcSI6MSwidG8iOiJlZDI1NTE5Ojg0Y2JlOTJmNTgwZGE2ZTZlZGM5N2YwMTU3ZmZiMTcyNGVkODI0ZTg0MWQ2MTcwMmRlZWYyMjUwMmZmYTBjNTEiLCJ2ZXJkaWN0IjoiZXNjYWxhdGUifSwicHJlZGljYXRlVHlwZSI6Imh0dHBzOi8vcGxhY2tldC50ZWNoL3JlY2VpcHQvMC4yIiwic3ViamVjdCI6W3siZGlnZXN0Ijp7InNhbHRlZC1zaGEyNTYiOiJkYTc2Y2FmOTE4NDJlMTVhYjZiNjgxNzRhMTE0ZmNlY2ZlNzgyMmFlNDk5NmJlZmRkYmIxZjQzZDZhMmJlNmFkIn0sIm5hbWUiOiJwcm9wb3NhbCJ9XX0=","payloadType":"application/vnd.in-toto+json","signatures":[{"keyid":"ed25519:5d0abea7dea733f8687450fc6a0c6219fc66dfb9d01d41f47a776508a528ad8b","sig":"JC4zm0a27XvVdO5j0DOFat3JIqNKExCjOzWMSiIuS/gvjkMphcz9PsjDpt1Kf6R43XYXn7mzNbVGCkzbHYU/CA=="},{"keyid":"ml-dsa-87:da7d061eebc9d29c895e18b4acf7dc4e97adc989424ba1d852f20ac10743f10e","sig":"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"}]}
 ```
 
 and `placket show --receipt` prints, on standard error, then on standard output:
 
 ```
 not verified
-ask maybe proposal 2026-11-23T12:35:57Z
-from ed25519:b4cae4ebbb166dc7f22e1dd8ea7bb1404f084d9e56454a0994cb82b62c6d682d to ed25519:246a8f625443e40d53e006eb4fbf859c7d207f8e118eae4439d47a1c993dddd4
-module: named by card sha256:0f4903a5cff750cf58863b944132893c8e6835bb759c578a77fce2dd03c89067.
+ask maybe proposal 2026-12-06T09:41:33Z
+from ed25519:96687f0239842bf847562481913dbe6903aa72b8a8f3988a5d25fdeac67b7d5e to ed25519:84cbe92f580da6e6edc97f0157ffb1724ed824e841d61702deef22502ffa0c51
+module: named by card sha256:02249fa4cafbbe2926502894fc7a86a3bc2fd473e9e8a357bfc636bd15361090.
 claim: the mediator held this part and asked the roles its terms name. This receipt delivered nothing.
 not claimed: what any party did with a part after it crossed; anything that did not go through this mediator; reworded or derived content; who was at a key.
 not verified: this receipt was decoded without checking its signature, its mediator or its chain
-receipt sha256:a4e7f773f6ff192a9b4b84e287314104b97c0b837a4be3dd65bacecc18ddd282
-crossing from ed25519:b4cae4ebbb166dc7f22e1dd8ea7bb1404f084d9e56454a0994cb82b62c6d682d to ed25519:246a8f625443e40d53e006eb4fbf859c7d207f8e118eae4439d47a1c993dddd4
+receipt sha256:18d6aec63335b81fdc41ebd431af1f12651a504c361cf830a572e3a046f8d9ea
+crossing from ed25519:96687f0239842bf847562481913dbe6903aa72b8a8f3988a5d25fdeac67b7d5e to ed25519:84cbe92f580da6e6edc97f0157ffb1724ed824e841d61702deef22502ffa0c51
 verdict escalate, reason maybe
 by terms
-subject proposal, salted-sha256 ff06d79851c940c1f5da358aac0680300d73d6d26132dd7ef784bbd98b533166
-accord sha256:2d5527e5e4dc89d956aa8422443200ee84294ad349cbac96462eaf6b6e38d09b, card sha256:0f4903a5cff750cf58863b944132893c8e6835bb759c578a77fce2dd03c89067
-mediator ed25519:f0078296d2c9e52cfede037e6a6e2de58060b85bc2f5d824abb84a4ccaec4553, seq 1, at 2026-11-23T12:35:57Z
-envelope of ed25519:b4cae4ebbb166dc7f22e1dd8ea7bb1404f084d9e56454a0994cb82b62c6d682d, seq 1, hash sha256:81010ee51fab4d6b85af2ce4bedc83b8e21bd6087fbf9d7d0214e4c3f3bc92c6
+subject proposal, salted-sha256 da76caf91842e15ab6b68174a114fcecfe7822ae4996befddbb1f43d6a2be6ad
+accord sha256:d506b4fb36bd6a12ec5d2cee9d3dd61a0f4d7402371b0d50f4543485d888a2bf, card sha256:02249fa4cafbbe2926502894fc7a86a3bc2fd473e9e8a357bfc636bd15361090
+mediator ed25519:5d0abea7dea733f8687450fc6a0c6219fc66dfb9d01d41f47a776508a528ad8b, seq 1, at 2026-12-06T09:41:33Z
+envelope of ed25519:96687f0239842bf847562481913dbe6903aa72b8a8f3988a5d25fdeac67b7d5e, seq 1, hash sha256:aae796f1fa2dde1cf783456a1206e69cfbea51015abb5ceea18615d485b8f295
 ```
 
 ## Judges

@@ -5,7 +5,7 @@
   },
   "inputText": "[\"\\ufdcf\",\"\\ufdf0\"]",
   "operation": "canonical",
-  "spec": "0.1",
+  "spec": "0.2",
   "tests": "canonical-9: U+FDCF and U+FDF0 are not noncharacters",
   "vector": "canonical/noncharacter-neighbours"
 }

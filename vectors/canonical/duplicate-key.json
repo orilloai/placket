@@ -5,7 +5,7 @@
   },
   "inputText": "{\"a\":1,\"a\":2}",
   "operation": "canonical",
-  "spec": "0.1",
+  "spec": "0.2",
   "tests": "canonical-4: a repeated name is refused at the second name's quote",
   "vector": "canonical/duplicate-key"
 }

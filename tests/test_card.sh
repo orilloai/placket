@@ -54,7 +54,7 @@ mkdir openings
 echo "{\"roles\":[\"peer\"],\"principals\":[{\"principal\":\"$(cat principal.ref)\",\"roles\":[\"peer\"]}]}" >policy.json
 ./this bind --key principal.key --actor "$(cat party.ref)" --role peer --mediator "$(cat mediator.ref)" --until 2099-01-01T00:00:00Z \
 	--policy policy.json >party.binding || fail "bind"
-echo "{\"actor\":\"$(cat mediator.ref)\",\"operator\":\"$(cat operator.ref)\",\"runs\":\"process\"}" >mediator.json
+echo "{\"actor\":\"$(cat mediator.ref)\",\"keys\":$(./this key record --key mediator.key),\"operator\":\"$(cat operator.ref)\",\"runs\":\"process\"}" >mediator.json
 found() {
 	"$1" founding --policy policy.json --mediator mediator.json --card "$2" --seal party.seal --binding party.binding >"$3" 2>"$tmp/out"
 }

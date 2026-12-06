@@ -40,7 +40,7 @@ func askWith(t testing.TB, m *mediator.Mediator, seq int64, id, name string, val
 func TestQuestionReadsAnOpenQuestion(t *testing.T) {
 	t.Parallel()
 	p, ap, d := ptesting.Key(t, "proposer").Reference(), ptesting.Key(t, "applier").Reference(), ptesting.Key(t, "decider").Reference()
-	med := ptesting.Key(t, "mediator").Reference()
+	med := ptesting.Pair(t, "mediator").Reference()
 	m := found(t)
 	text := ask(t, m, 1, "p-1", "2026-11-12T09:00:00Z")
 	raw := askWith(t, m, 2, "p-2", "raw", base64.StdEncoding.EncodeToString([]byte{0x00, 0xff, 0x10}))
@@ -82,7 +82,7 @@ func TestQuestionReadsAnOpenQuestion(t *testing.T) {
 func TestQuestionRowsInOrder(t *testing.T) {
 	t.Parallel()
 	p, d := ptesting.Key(t, "proposer").Reference(), ptesting.Key(t, "decider").Reference()
-	stranger, med := ptesting.Key(t, "stranger").Reference(), ptesting.Key(t, "mediator").Reference()
+	stranger, med := ptesting.Key(t, "stranger").Reference(), ptesting.Pair(t, "mediator").Reference()
 	m := found(t)
 	open := ask(t, m, 1, "p-1", "2026-11-12T09:00:00Z")
 	closed := ask(t, m, 2, "p-2", "2026-11-12T09:00:00Z")
@@ -174,7 +174,7 @@ func TestQuestionNeverPrints(t *testing.T) {
 func FuzzQuestion(f *testing.F) {
 	m, q := opened(f)
 	f.Add(ptesting.Key(f, "decider").Reference(), q)
-	f.Add(ptesting.Key(f, "mediator").Reference(), q)
+	f.Add(ptesting.Pair(f, "mediator").Reference(), q)
 	f.Add(ptesting.Key(f, "proposer").Reference(), q)
 	f.Add(ptesting.Key(f, "stranger").Reference(), string(m.Receipts()[0][:8]))
 	f.Add("", "")

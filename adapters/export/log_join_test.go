@@ -26,6 +26,38 @@ func joinKey(t *testing.T, name string) signing.Key {
 	return k
 }
 
+// joinPair is the mediator's pair of a name: the Ed25519 key joinKey makes, and an ML-DSA-87 key from
+// a seed of its own (signing-5).
+func joinPair(t *testing.T, name string) signing.Pair {
+	t.Helper()
+	seed := sha256.Sum256([]byte("placket export join: ml-dsa-87 key " + name))
+	return pairOf(t, joinKey(t, name), seed[:])
+}
+
+// pairOf is the pair of the Ed25519 key ed and the ML-DSA-87 key whose seed is mlSeed.
+func pairOf(t *testing.T, ed signing.Key, mlSeed []byte) signing.Pair {
+	t.Helper()
+	ml, err := signing.NewMLDSAKey(mlSeed)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, err := signing.NewPair(ed, ml)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return p
+}
+
+// recordOf is the key record of a pair, under which the log verifies its receipts (signing-5).
+func recordOf(t *testing.T, p signing.Pair) []byte {
+	t.Helper()
+	r, err := p.Record()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return r
+}
+
 // joinHash is the typed hash of the JSON string s.
 func joinHash(s string) string { h, _ := canonical.TypedHash([]byte(`"` + s + `"`)); return h }
 
@@ -55,7 +87,7 @@ func givePart(t *testing.T, id, to, kind, topic, text string) givenPart {
 
 // passReceipt is the mediator's pass receipt of a given part, from from to to at seq of their pair,
 // under the Accord and card named by accord and card.
-func passReceipt(t *testing.T, med signing.Key, p givenPart, kind, from, to string, seq int64, prev, accord, card string) []byte {
+func passReceipt(t *testing.T, med signing.Pair, p givenPart, kind, from, to string, seq int64, prev, accord, card string) []byte {
 	t.Helper()
 	h, _ := canonical.TypedHash(p.message)
 	r, _, err := receipts.Build(receipts.Subject{Name: kind, Digest: receipts.Digest(p.salt, []byte(p.text))}, receipts.Predicate{
@@ -108,7 +140,7 @@ func keptFetched(t *testing.T, receipt []byte, kind string, salt []byte, text st
 // 12, log-2).
 func TestAKeptPartIsJoinedByWhatItsReceiptSigned(t *testing.T) {
 	t.Parallel()
-	med := joinKey(t, "mediator")
+	med := joinPair(t, "mediator")
 	from, to := joinKey(t, "giver").Reference(), joinKey(t, "receiver").Reference()
 	given := givePart(t, "n-1", to, "note", "ops", "The note.")
 	r := passReceipt(t, med, given, "note", from, to, 1, "", "accord", "card")
@@ -133,7 +165,7 @@ func TestAKeptPartIsJoinedByWhatItsReceiptSigned(t *testing.T) {
 	}
 	for _, c := range cases {
 		var notes []string
-		l, err := BuildAll(med.Reference(), [][]byte{r}, [][]byte{c.line}, nil, func(s string) { notes = append(notes, s) })
+		l, err := BuildAll(recordOf(t, med), [][]byte{r}, [][]byte{c.line}, nil, func(s string) { notes = append(notes, s) })
 		if err != nil || len(l.Rows) != 1 {
 			t.Fatalf("%s: %d rows, %v", c.name, len(l.Rows), err)
 		}
@@ -153,7 +185,7 @@ func TestAKeptPartIsJoinedByWhatItsReceiptSigned(t *testing.T) {
 // (section 12).
 func TestALogOfTwoAccordsOrTwoCardsHasNoRow(t *testing.T) {
 	t.Parallel()
-	med := joinKey(t, "mediator")
+	med := joinPair(t, "mediator")
 	from, to := joinKey(t, "giver").Reference(), joinKey(t, "receiver").Reference()
 	p := givePart(t, "n-1", to, "note", "", "The note.")
 	r := passReceipt(t, med, p, "note", from, to, 1, "", "accord", "card")
@@ -165,7 +197,7 @@ func TestALogOfTwoAccordsOrTwoCardsHasNoRow(t *testing.T) {
 		{"accord", "another card", Error{Code: CodeCard, Index: 1}},
 	} {
 		second := passReceipt(t, med, p, "note", from, to, 2, receiptID(t, r), c.accord, c.card)
-		l, err := BuildAll(med.Reference(), [][]byte{r, second}, nil, nil, func(string) {})
+		l, err := BuildAll(recordOf(t, med), [][]byte{r, second}, nil, nil, func(string) {})
 		e, ok := err.(*Error)
 		if !ok || *e != c.want || !reflect.DeepEqual(l, Log{}) {
 			t.Fatalf("%s, %s: got %+v, %v, want %+v", c.accord, c.card, l, err, c.want)
@@ -173,15 +205,15 @@ func TestALogOfTwoAccordsOrTwoCardsHasNoRow(t *testing.T) {
 	}
 }
 
-// TestALogOfAnotherKeysReceiptsHasNoRow builds the log, under the mediator's reference, of a receipt
+// TestALogOfAnotherKeysReceiptsHasNoRow builds the log, under the mediator's key record, of a receipt
 // another key signed and names in its keyid: it does not verify, so no row is made (section 12).
 func TestALogOfAnotherKeysReceiptsHasNoRow(t *testing.T) {
 	t.Parallel()
-	med, forger := joinKey(t, "mediator"), joinKey(t, "forger")
+	med, forger := joinPair(t, "mediator"), joinPair(t, "forger")
 	from, to := joinKey(t, "giver").Reference(), joinKey(t, "receiver").Reference()
 	p := givePart(t, "n-1", to, "note", "ops", "The note.")
 	r := passReceipt(t, forger, p, "note", from, to, 1, "", "accord", "card")
-	l, err := BuildAll(med.Reference(), [][]byte{r}, [][]byte{keptGiven(t, p.message, r)}, nil, func(string) {})
+	l, err := BuildAll(recordOf(t, med), [][]byte{r}, [][]byte{keptGiven(t, p.message, r)}, nil, func(string) {})
 	e, ok := err.(*Error)
 	if want := (Error{Code: CodeVerify, Core: "signature", Index: 0}); !ok || *e != want || !reflect.DeepEqual(l, Log{}) {
 		t.Fatalf("got %+v, %v, want %+v", l, err, want)

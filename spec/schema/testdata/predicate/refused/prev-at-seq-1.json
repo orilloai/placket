@@ -15,5 +15,9 @@
   "seq": 1,
   "to": "ed25519:810950cac0d0a30abe5ced6fdf42b93bb3da913b29d142a20ef043ca9691cd31",
   "verdict": "escalate",
-  "prev": "sha256:b6499fa4068d3595115eee30fd1ab3622c6000804991f643ff2d7303e9a7a528"
+  "prev": "sha256:b6499fa4068d3595115eee30fd1ab3622c6000804991f643ff2d7303e9a7a528",
+  "algorithms": [
+    "ed25519",
+    "ml-dsa-87"
+  ]
 }

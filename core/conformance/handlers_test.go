@@ -10,6 +10,8 @@ import (
 	"strings"
 	"testing"
 	"testing/fstest"
+
+	ptesting "github.com/orilloai/placket/core/internal/testing"
 )
 
 // TestDefaultRunsEveryOperation checks that the runner has a handler for every operation of
@@ -51,8 +53,8 @@ func runParts(t *testing.T, v map[string]any) []Part {
 }
 
 // TestAReceiptDifferingInOneByteFails is conformance-vectors-5's scenario: a give step whose
-// expected receipt differs from the one written in one byte of its signature fails the vector at
-// that step, and the vector as written passes.
+// expected receipt differs from the one written in one byte of its payload fails the vector at that
+// step, and the vector as written passes.
 func TestAReceiptDifferingInOneByteFails(t *testing.T) {
 	t.Parallel()
 	v := vectorFile(t, "crossing/a-give-then-the-end-state")
@@ -62,18 +64,49 @@ func TestAReceiptDifferingInOneByteFails(t *testing.T) {
 		}
 	}
 	step := v["steps"].([]any)[0].(map[string]any)
-	entry := step["expect"].(map[string]any)["receipt"].(map[string]any)["signatures"].([]any)[0].(map[string]any)
-	sig, _ := base64.StdEncoding.DecodeString(entry["sig"].(string))
-	sig[17] ^= 0x80
-	entry["sig"] = base64.StdEncoding.EncodeToString(sig)
+	receipt := step["expect"].(map[string]any)["receipt"].(map[string]any)
+	payload, _ := base64.StdEncoding.DecodeString(receipt["payload"].(string))
+	payload = []byte(strings.Replace(string(payload), `"seq":1`, `"seq":2`, 1))
+	receipt["payload"] = base64.StdEncoding.EncodeToString(payload)
 	parts := runParts(t, v)
 	if len(parts) == 0 || parts[0].Name != "step-0" || parts[0].Failure == "" {
 		t.Fatalf("parts %+v", parts)
 	}
 	for _, p := range parts[1:] {
-		if p.Failure != "" {
+		if p.Failure != "" && p.Name != "final.receipts" {
 			t.Fatalf("a part after the changed step failed: %+v", p)
 		}
+	}
+}
+
+// TestAReceiptSignedAgainPasses is conformance-vectors-5's other scenario: a give step whose
+// expected receipt differs from the one written only in its ML-DSA-87 signature, another valid
+// signature of the same bytes, passes, since signatures are verified and not compared; and the final
+// list still verifies every receipt the mediator wrote.
+func TestAReceiptSignedAgainPasses(t *testing.T) {
+	t.Parallel()
+	v := vectorFile(t, "crossing/a-give-then-the-end-state")
+	step := v["steps"].([]any)[0].(map[string]any)
+	receipt := step["expect"].(map[string]any)["receipt"].(map[string]any)
+	payload, _ := base64.StdEncoding.DecodeString(receipt["payload"].(string))
+	_, ml, err := ptesting.HedgedPair(t, "mediator").SignPayload(receipt["payloadType"].(string), payload)
+	if err != nil {
+		t.Fatal(err)
+	}
+	entry := receipt["signatures"].([]any)[1].(map[string]any)
+	if entry["sig"] == base64.StdEncoding.EncodeToString(ml) {
+		t.Fatal("the signature signed again is the one the vector holds")
+	}
+	entry["sig"] = base64.StdEncoding.EncodeToString(ml)
+	for _, p := range runParts(t, v) {
+		if p.Failure != "" || p.Pending != "" {
+			t.Fatalf("part %s: %s%s", p.Name, p.Failure, p.Pending)
+		}
+	}
+	// A signature that does not verify is still no receipt's: the scenario's own check of the
+	// receipts it wrote is what holds them, and a broken expected signature is not compared.
+	if !strings.HasPrefix(entry["keyid"].(string), "ml-dsa-87:") {
+		t.Fatalf("the second entry's keyid is %v", entry["keyid"])
 	}
 }
 

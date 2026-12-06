@@ -18,7 +18,7 @@ import (
 func closeOf(t *testing.T, m *mediator.Mediator, open []mediator.Open, at string) (*mediator.Mediator, []mediator.Outcome, mediator.Closed) {
 	t.Helper()
 	set, foundedAt := askAndLog(t)
-	c, outs, closed, err := mediator.Close(set, m.Receipts(), open, queuedOf(m), foundedAt, ptesting.Key(t, "mediator"), at)
+	c, outs, closed, err := mediator.Close(set, m.Receipts(), open, queuedOf(m), foundedAt, ptesting.Pair(t, "mediator"), at)
 	if err != nil {
 		t.Fatalf("Close: %v", err)
 	}
@@ -95,7 +95,7 @@ func TestCloseClosesOpenQuestionsFirst(t *testing.T) {
 	if p := c.Pending(); len(p) != 0 {
 		t.Fatalf("pending %v after the close", p)
 	}
-	if _, err := receipts.Verify(ptesting.Key(t, "mediator").Reference(), list); err != nil {
+	if _, err := receipts.Verify(ptesting.Record(t, "mediator"), list); err != nil {
 		t.Fatalf("the closed list does not verify: %v", err)
 	}
 	if _, ok := m.Closed(); ok {
@@ -252,7 +252,7 @@ func TestReloadOfClosedRecordWritesNothing(t *testing.T) {
 	b := record(t)
 	c, _, closed := closeOf(t, b.m, b.open, "2026-11-12T11:00:00Z")
 	set, foundedAt := askAndLog(t)
-	med := ptesting.Key(t, "mediator")
+	med := ptesting.Pair(t, "mediator")
 	r, outs, err := mediator.Reload(set, c.Receipts(), nil, queuedOf(c), foundedAt, med, "2026-11-13T09:00:00Z")
 	if err != nil || len(outs) != 0 {
 		t.Fatalf("Reload of a closed record: %+v, %v", outs, err)
@@ -296,7 +296,7 @@ func TestCloseAfterTornClose(t *testing.T) {
 	}
 	full := c.Receipts()
 	set, foundedAt := askAndLog(t)
-	med := ptesting.Key(t, "mediator")
+	med := ptesting.Pair(t, "mediator")
 	const later = "2026-11-13T09:00:00Z"
 	beforeClose := full[:len(full)-1]
 	if _, _, err := mediator.Reload(set, beforeClose, nil, queuedOf(b.m), foundedAt, med, later); !errorCode(err, mediator.CodeClose) {
@@ -323,7 +323,7 @@ func TestCloseAfterTornClose(t *testing.T) {
 func TestCloseOfAnEmptyRecord(t *testing.T) {
 	t.Parallel()
 	set, foundedAt := askAndLog(t)
-	med := ptesting.Key(t, "mediator")
+	med := ptesting.Pair(t, "mediator")
 	c, outs, closed, err := mediator.Close(set, nil, nil, nil, foundedAt, med, foundedAt)
 	if err != nil || len(outs) != 0 {
 		t.Fatalf("Close: %+v, %v", outs, err)
@@ -350,7 +350,7 @@ func FuzzClose(f *testing.F) {
 	f.Add(set, foundedAt, uint8(9), list[0], q, "2026-11-12T10:00:00Z", q2, "decider", []byte(nil), "2026-11-12T09:30:00Z")
 	f.Add(set, foundedAt, uint8(0), list[1], q, "2026-11-12T10:00:00Z", q2, "decider", []byte(`{}`), "2026-11-12T11:00:00Z")
 	f.Add([]byte(`{}`), "", uint8(0), []byte(`{}`), "", "", "", "", []byte(nil), "")
-	med := ptesting.Key(f, "mediator")
+	med := ptesting.Pair(f, "mediator")
 	f.Fuzz(func(t *testing.T, set []byte, foundedAt string, at uint8, receipt []byte, question, deadline, question2, role string, delivery []byte, closeAt string) {
 		l := append([][]byte(nil), list...)
 		if int(at) < len(l) {
@@ -372,7 +372,7 @@ func FuzzClose(f *testing.F) {
 			return
 		}
 		got := c.Receipts()
-		if _, err := receipts.Verify(med.Reference(), got); err != nil || !bytes.Equal(got[len(got)-1], closed.Receipt) {
+		if _, err := receipts.Verify(ptesting.RecordOf(t, med), got); err != nil || !bytes.Equal(got[len(got)-1], closed.Receipt) {
 			t.Fatalf("a closed mediator's receipts do not verify, or do not end in its close: %v", err)
 		}
 	})

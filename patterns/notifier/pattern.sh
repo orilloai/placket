@@ -77,7 +77,7 @@ for a in proposer approver receiver; do
 	placket bind --key principal.key --actor "$(ref "$a")" --role "$a" --mediator "$(ref mediator)" \
 		--until 2099-01-01T00:00:00Z --policy policy.json >"$a.binding"
 done
-echo "{\"actor\":\"$(ref mediator)\",\"operator\":\"$(ref operator)\",\"runs\":\"process\"}" >mediator.json
+echo "{\"actor\":\"$(ref mediator)\",\"keys\":$(placket key record --key mediator.key),\"operator\":\"$(ref operator)\",\"runs\":\"process\"}" >mediator.json
 placket card --default >card.json 2>/dev/null
 placket founding --json --policy policy.json --mediator mediator.json --card card.json \
 	--seal proposer.seal --seal approver.seal --seal receiver.seal \

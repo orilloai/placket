@@ -2,6 +2,10 @@
   "_type": "https://in-toto.io/Statement/v1",
   "predicate": {
     "accord": "sha256:26f6de282cb5b5b3f9e4d93046306b95974e796572c6aee9e10aec0652567189",
+    "algorithms": [
+      "ed25519",
+      "ml-dsa-87"
+    ],
     "at": "2026-11-12T09:00:00Z",
     "by": "terms",
     "card": "sha256:1aeeb6d581d8d29e1298145764d3df8d4c343ce775f3bc42af57cb205bbfaf6f",
@@ -18,7 +22,7 @@
     "to": "ed25519:810950cac0d0a30abe5ced6fdf42b93bb3da913b29d142a20ef043ca9691cd31",
     "verdict": "escalate"
   },
-  "predicateType": "https://placket.tech/receipt/0.2",
+  "predicateType": "https://placket.tech/receipt/0.1",
   "subject": [
     {
       "digest": {

@@ -5,7 +5,7 @@
   },
   "inputHex": "22ff22",
   "operation": "canonical",
-  "spec": "0.1",
+  "spec": "0.2",
   "tests": "canonical-6: invalid UTF-8 inside a string is invalid-string at that byte",
   "vector": "canonical/invalid-utf8-in-string"
 }

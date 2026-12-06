@@ -5,7 +5,7 @@
   },
   "inputText": "[ true , false , null , 0 , -0 ]",
   "operation": "canonical",
-  "spec": "0.1",
+  "spec": "0.2",
   "tests": "canonical-1: the three literals, and zero written as 0",
   "vector": "canonical/literals-and-zero"
 }

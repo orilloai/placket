@@ -5,7 +5,7 @@
   },
   "inputText": "[1.5e1,2500e-2,-1.0E+2]",
   "operation": "canonical",
-  "spec": "0.1",
+  "spec": "0.2",
   "tests": "canonical-5: 1.5e1 and 2500e-2 are the integers 15 and 25",
   "vector": "canonical/exponent-and-fraction"
 }

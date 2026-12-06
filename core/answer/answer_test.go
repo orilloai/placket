@@ -168,7 +168,7 @@ func TestIDOfBytesTheFormRefuses(t *testing.T) {
 // TestTypeURIIsSigningsFourth holds the call's type URI to signing-4's TypeAnswer.
 func TestTypeURIIsSigningsFourth(t *testing.T) {
 	t.Parallel()
-	if TypeURI != "https://placket.tech/answer/0.1" {
+	if TypeURI != "https://placket.tech/answer/0.2" {
 		t.Fatalf("TypeURI = %s", TypeURI)
 	}
 }

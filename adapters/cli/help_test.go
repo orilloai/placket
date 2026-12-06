@@ -24,7 +24,7 @@ type helpObject struct {
 // subcommands are the commands whose help names more than their flags: the subcommands of key and
 // window, and init's examples.
 var subcommands = map[string][]string{
-	"key":    {"key new", "key ref"},
+	"key":    {"key new", "key ref", "key record"},
 	"window": {"window close"},
 	"init":   {"init approve", "init merge", "init handoff"},
 }

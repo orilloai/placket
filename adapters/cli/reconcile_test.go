@@ -17,7 +17,7 @@ import (
 
 func (s *sixRun) reconcile(t testing.TB, kept ...string) result {
 	t.Helper()
-	args := []string{"reconcile", "--mediator", s.refs["mediator"], "--accord", s.id, "--card", s.card, "--receipts", s.journal()}
+	args := []string{"reconcile", "--mediator", s.keys(t, "mediator"), "--accord", s.id, "--card", s.card, "--receipts", s.journal()}
 	for _, k := range kept {
 		args = append(args, "--kept", k)
 	}
@@ -48,7 +48,7 @@ func TestReconcileVerifyAndCancel(t *testing.T) {
 	}
 
 	applier = copyDir(t, s.state("applier"))
-	k, err := keyfile.Read(s.key("mediator"))
+	k, err := keyfile.ReadPair(s.key("mediator"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -86,7 +86,7 @@ func TestReconcileVerifyAndCancel(t *testing.T) {
 		t.Fatalf("the asker's cancel: %v", r)
 	}
 
-	r = must(t, append([]string{"verify", "--mediator", s.refs["mediator"], "--receipts", s.journal(), "--founding", filepath.Join(s.dir, "founding.json")}, s.opens()...)...)
+	r = must(t, append([]string{"verify", "--mediator", s.keys(t, "mediator"), "--receipts", s.journal(), "--founding", filepath.Join(s.dir, "founding.json")}, s.opens()...)...)
 	l := r.lines()
 	if l[1] != "operator "+s.refs["operator"]+" runs process" || l[2] != "module "+composition.KernelVersion+" "+composition.KernelHash() ||
 		l[6] != fmt.Sprintf(cli.LineCustody, s.refs["operator"], 0, 3) ||
@@ -104,7 +104,7 @@ func TestReconcileVerifyAndCancel(t *testing.T) {
 		t.Fatalf("verify --founding members: %q, want %q", l[3:6], members)
 	}
 	other := newAccord(t, "proposer", "applier", "decider")
-	if r := run(t, env(), "verify", "--mediator", s.refs["mediator"], "--receipts", s.journal(), "--founding", filepath.Join(other.dir, "founding.json")); r.code != 3 || r.stderr != "error founding\n" {
+	if r := run(t, env(), "verify", "--mediator", s.keys(t, "mediator"), "--receipts", s.journal(), "--founding", filepath.Join(other.dir, "founding.json")); r.code != 3 || r.stderr != "error founding\n" {
 		t.Fatalf("verify with another Accord's founding set: %v", r)
 	}
 }
@@ -116,7 +116,7 @@ func TestReconcileOneActorTwice(t *testing.T) {
 	t.Parallel()
 	a, _ := accepted(t)
 	twin := copyDir(t, a.state("applier"))
-	r := run(t, env(), "reconcile", "--mediator", a.refs["mediator"], "--accord", a.id, "--card", a.card, "--receipts", a.journal(),
+	r := run(t, env(), "reconcile", "--mediator", a.keys(t, "mediator"), "--accord", a.id, "--card", a.card, "--receipts", a.journal(),
 		"--kept", a.state("applier"), "--kept", twin)
 	if r.code != cli.ExitTool || r.stdout != "" || r.stderr != "error verify kept --kept 2 actor\n" {
 		t.Fatalf("one actor twice: %v", r)

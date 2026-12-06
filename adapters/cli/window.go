@@ -66,7 +66,7 @@ func windowCommand(r *run, args []string) int {
 	if code != 0 {
 		return code
 	}
-	k, err := keyfile.Read(*keyPath)
+	k, err := keyfile.ReadPair(*keyPath)
 	if err != nil {
 		return r.failed(err)
 	}
@@ -197,7 +197,7 @@ func closeCommand(r *run, args []string) int {
 	if !r.parse(fs, args) || !accordID(*accord) {
 		return r.tool(codeUsage)
 	}
-	k, err := keyfile.Read(*keyPath)
+	k, err := keyfile.ReadPair(*keyPath)
 	if err != nil {
 		return r.failed(err)
 	}

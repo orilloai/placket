@@ -324,7 +324,16 @@ func (w *initWriter) found(x example, label, cfgDir string) ([]foundAccord, int)
 		}
 		keys[n], paths[n] = k, p
 	}
-	med := canonicalJSON(map[string]any{"actor": keys["mediator"].Reference(), "operator": keys["operator"].Reference(), "runs": "process"})
+	pair, err := keyfile.ReadPair(paths["mediator"])
+	if err != nil {
+		return nil, r.failed(err)
+	}
+	record, err := pair.Record()
+	if err != nil {
+		return nil, r.tool(codeFile, "key")
+	}
+	med := canonicalJSON(map[string]any{"actor": keys["mediator"].Reference(), "keys": json.RawMessage(record),
+		"operator": keys["operator"].Reference(), "runs": "process"})
 	card := composition.Card()
 	at := local.Stamp(r.env.Now())
 	var out []foundAccord

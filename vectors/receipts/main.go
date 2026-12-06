@@ -111,11 +111,30 @@ func list(rs ...kit.Obj) []any {
 
 func verify(name, tests string, receipts []any, expect kit.Obj) kit.Vector {
 	return kit.Vector{Name: "receipts/" + name, Tests: tests, Operation: "verify", Members: kit.Obj{
-		"reference": kit.Mediator.Ref, "receipts": receipts, "expect": expect,
+		"mediatorKeys": kit.Mediator.Record(), "receipts": receipts, "expect": expect,
 	}}
 }
 
 func failsAt(code string, i int) kit.Obj { return kit.Obj{"code": code, "index": i} }
+
+// notAReference is the mediator's key record with its actor the word mediator, which names no actor:
+// row 0 refuses it (signing-5).
+func notAReference() kit.Obj {
+	r := kit.Copy(kit.Mediator.Record()).(kit.Obj)
+	r["actor"] = "mediator"
+	return r
+}
+
+// versionOne writes a receipt as a mediator of protocol 0.1 wrote it: its statement without
+// algorithms, under the predicate type of 0.1, signed once by the Ed25519 key (receipt-12).
+func versionOne(r kit.Obj) kit.Obj {
+	st := decode(r)
+	st["predicateType"] = kit.Root + "receipt/0.1"
+	delete(st["predicate"].(kit.Obj), "algorithms")
+	b := kit.Canon(st)
+	return kit.Obj{"payloadType": kit.PayloadType, "payload": kit.B64(b),
+		"signatures": []any{kit.Obj{"keyid": kit.Mediator.Ref, "sig": kit.B64(kit.Mediator.Sign(kit.PAE(kit.PayloadType, b)))}}}
+}
 
 func verified(n int) kit.Obj { return kit.Obj{"verified": n} }
 
@@ -189,13 +208,15 @@ func main() {
 		verify("a-removed-middle-receipt", "receipt-6: three receipts of one pair with the second removed fail chain at 1", list(a, c), failsAt("chain", 1)),
 		verify("the-first-failure-of-the-first-failing-receipt", "receipt-6, section 8: a bad payloadType at 2 comes before bytes that are not JSON at 3",
 			append(list(a, b, badType), kit.Obj{"receiptHex": kit.HexOf([]byte("not json"))}), failsAt("payload-type", 2)),
-		kit.Vector{Name: "receipts/a-mediator-that-is-not-a-reference", Tests: "receipt-6, section 8 row 0: the mediator mediator is not a reference, and no receipt is read",
-			Operation: "verify", Members: kit.Obj{"reference": "mediator", "receipts": append(list(a), kit.Obj{"receiptHex": "00"}), "expect": kit.Obj{"code": "reference"}}},
+		kit.Vector{Name: "receipts/a-mediator-that-is-not-a-reference", Tests: "receipt-6, section 8 row 0: a key record whose actor, mediator, is not a reference does not read, and no receipt is read",
+			Operation: "verify", Members: kit.Obj{"mediatorKeys": notAReference(), "receipts": append(list(a), kit.Obj{"receiptHex": "00"}), "expect": kit.Obj{"code": "reference"}}},
+		verify("a-receipt-of-version-0-1", "receipt-12: a receipt of protocol 0.1, its one Ed25519 signature and its predicate type .../receipt/0.1, fails version before its signatures are read",
+			list(versionOne(a)), failsAt("version", 0)),
 	)
 
 	// Row 1 to row 3, one defect each.
-	twoSigs := kit.Copy(a).(kit.Obj)
-	twoSigs["signatures"] = append(twoSigs["signatures"].([]any), kit.Copy(twoSigs["signatures"].([]any)[0]))
+	edTwice := kit.Copy(a).(kit.Obj)
+	edTwice["signatures"] = append(edTwice["signatures"].([]any), kit.Copy(edTwice["signatures"].([]any)[0]))
 	extra := kit.Copy(a).(kit.Obj)
 	extra["note"] = "extra"
 	keyid := kit.Copy(a).(kit.Obj)
@@ -211,7 +232,7 @@ func main() {
 		verify("receipt-bytes-not-canonical", "section 8 row 1: receipt bytes with a repeated name are not-canonical", []any{kit.Obj{"receiptText": dupText}}, failsAt("not-canonical", 0)),
 		verify("payload-bytes-not-canonical", "section 8 row 1: a payload whose bytes repeat a name is not-canonical", list(dupPayload), failsAt("not-canonical", 0)),
 		verify("payload-not-in-base64", "section 8 row 3: a payload that is not standard base64 fails signature", list(notB64), failsAt("signature", 0)),
-		verify("two-signatures", "section 8 row 3: two signature entries fail signature", list(twoSigs), failsAt("signature", 0)),
+		verify("an-ed25519-signature-twice", "section 8 row 3: a third signature entry that repeats the Ed25519 one fails signature", list(edTwice), failsAt("signature", 0)),
 		verify("a-member-the-receipt-does-not-list", "section 8 row 3: a member beside the three fails signature", list(extra), failsAt("signature", 0)),
 		verify("a-keyid-of-another-mediator", "section 8 row 3: a keyid other than the given mediator's fails signature", list(keyid), failsAt("signature", 0)),
 		verify("a-signature-of-63-bytes", "section 8 row 3: a sig that is not 64 bytes fails signature", list(short), failsAt("signature", 0)),
@@ -486,7 +507,7 @@ func main() {
 
 func reconcileVector(name, tests string, presented []any, kept kit.Obj, expect kit.Obj, acc, crd string) kit.Vector {
 	return kit.Vector{Name: "receipts/" + name, Tests: tests, Operation: "reconcile", Members: kit.Obj{
-		"reference": kit.Mediator.Ref, "accord": acc, "card": crd,
+		"mediatorKeys": kit.Mediator.Record(), "accord": acc, "card": crd,
 		"parties":  kit.Obj{"proposer": kit.Proposer.Ref, "applier": kit.Applier.Ref, "decider": kit.Decider.Ref},
 		"receipts": presented, "kept": kept, "expect": expect,
 	}}
@@ -565,7 +586,7 @@ func reconcile() []kit.Vector {
 			list(r1), kit.Obj{"applier": keptOf(nil, blocked), "proposer": keptOf(nil, r1)}, kit.Obj{"code": "kept", "actor": "proposer", "index": 0}, accord, card),
 		kit.Vector{Name: "receipts/a-reconciling-mediator-that-is-not-a-reference", Tests: "section 9 row 1: a mediator that is not a reference fails reference",
 			Operation: "reconcile", Members: kit.Obj{
-				"reference": "mediator", "accord": accord, "card": card, "parties": kit.Obj{"applier": kit.Applier.Ref},
+				"mediatorKeys": notAReference(), "accord": accord, "card": card, "parties": kit.Obj{"applier": kit.Applier.Ref},
 				"receipts": list(r1), "kept": kit.Obj{"applier": keptOf(nil)}, "expect": kit.Obj{"code": "reference"},
 			}},
 	)

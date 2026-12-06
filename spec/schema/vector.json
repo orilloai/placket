@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://placket.tech/schema/0.1/vector.json",
+  "$id": "https://placket.tech/schema/0.2/vector.json",
   "title": "Conformance vector",
   "description": "One conformance vector (conformance-vectors-1 to conformance-vectors-11). Every object is closed. The header is vector, spec and tests; operation says what the vector runs and which other members it holds.",
   "type": "object",
@@ -10,7 +10,7 @@
       "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*/[a-z0-9]+(?:-[a-z0-9]+)*$"
     },
     "spec": {
-      "const": "0.1"
+      "const": "0.2"
     },
     "tests": {
       "type": "string",
@@ -58,6 +58,23 @@
     },
     "mediator": {
       "$ref": "#/$defs/name"
+    },
+    "mlDsaKeys": {
+      "description": "The mediator's ML-DSA-87 key, as its 32-byte seed in lowercase hex under the mediator's name (conformance-vectors-2, signing-5).",
+      "type": "object",
+      "minProperties": 1,
+      "maxProperties": 1,
+      "propertyNames": {
+        "$ref": "term.json#/$defs/label"
+      },
+      "additionalProperties": {
+        "type": "string",
+        "pattern": "^[0-9a-f]{64}$"
+      }
+    },
+    "mediatorKeys": {
+      "description": "The mediator's key record as a JSON value, under which a verify, reconcile or conform vector's receipts are verified (signing-5, section 8's row 0); a record that does not read is refused there, so its shape is the text's, not the schema's.",
+      "type": "object"
     },
     "founding": {
       "$ref": "founding.json"
@@ -444,6 +461,7 @@
             "tests",
             "operation",
             "keys",
+            "mlDsaKeys",
             "mediator",
             "founding",
             "foundedAt",
@@ -455,6 +473,7 @@
         },
         "required": [
           "keys",
+          "mlDsaKeys",
           "mediator",
           "founding",
           "foundedAt",
@@ -481,13 +500,13 @@
             "tests",
             "operation",
             "receipts",
-            "reference",
+            "mediatorKeys",
             "expect"
           ]
         },
         "required": [
           "receipts",
-          "reference",
+          "mediatorKeys",
           "expect"
         ],
         "properties": {
@@ -513,7 +532,7 @@
             "tests",
             "operation",
             "receipts",
-            "reference",
+            "mediatorKeys",
             "accord",
             "card",
             "kept",
@@ -523,7 +542,7 @@
         },
         "required": [
           "receipts",
-          "reference",
+          "mediatorKeys",
           "accord",
           "card",
           "kept",
@@ -553,7 +572,7 @@
             "tests",
             "operation",
             "accord",
-            "reference",
+            "mediatorKeys",
             "founding",
             "openings",
             "acceptances",
@@ -760,6 +779,7 @@
               "enum": [
                 "not-canonical",
                 "invalid-shape",
+                "mediator-keys",
                 "binding-duplicate",
                 "actor-reference",
                 "opening-missing",
@@ -817,6 +837,7 @@
               "enum": [
                 "not-canonical",
                 "invalid-shape",
+                "mediator-keys",
                 "binding-duplicate",
                 "actor-reference",
                 "opening-missing",
@@ -849,6 +870,7 @@
         "reference",
         "not-canonical",
         "payload-type",
+        "version",
         "signature",
         "statement-type",
         "mediator",
@@ -970,6 +992,7 @@
               "enum": [
                 "not-canonical",
                 "payload-type",
+                "version",
                 "signature",
                 "statement-type",
                 "mediator",
@@ -1737,6 +1760,7 @@
                 "reference",
                 "not-canonical",
                 "payload-type",
+                "version",
                 "signature",
                 "statement-type",
                 "mediator",

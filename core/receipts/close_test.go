@@ -21,7 +21,7 @@ const closeAt = "2026-11-12T09:10:00Z"
 // to the receiver, which passed and was never fetched; an ask from the asker to the receiver; a
 // second note, which passed and was never fetched; and the ask's closed closing from the answerer, at closeAt. It returns
 // the receipts and their ids.
-func closedLog(t testing.TB, med signing.Key) ([][]byte, []string) {
+func closedLog(t testing.TB, med signing.Pair) ([][]byte, []string) {
 	t.Helper()
 	asker, receiver, answerer, _ := questionParties(t)
 	env := receipts.Envelope{Sender: asker, Seq: 2, Hash: mhash}
@@ -59,7 +59,7 @@ func closeOfLog(t testing.TB, ids []string) receipts.Close {
 		Unfetched: []receipts.Unfetched{{To: receiver, Receipt: ids[0]}, {To: receiver, Receipt: ids[2]}}}
 }
 
-func buildClose(t testing.TB, c receipts.Close, med signing.Key) []byte {
+func buildClose(t testing.TB, c receipts.Close, med signing.Pair) []byte {
 	t.Helper()
 	r, _, err := receipts.BuildClose(c, med)
 	if err != nil {
@@ -75,7 +75,7 @@ func buildClose(t testing.TB, c receipts.Close, med signing.Key) []byte {
 // change the receipt (inputs-as-parameters).
 func TestBuildCloseStatement(t *testing.T) {
 	t.Parallel()
-	med := ptesting.Key(t, "mediator")
+	med := ptesting.Pair(t, "mediator")
 	_, ids := closedLog(t, med)
 	c := closeOfLog(t, ids)
 	r, v, err := receipts.BuildClose(c, med)
@@ -98,11 +98,11 @@ func TestBuildCloseStatement(t *testing.T) {
 	if canonical.Less(answerer, asker) {
 		first, second = second, first
 	}
-	want := `{"_type":"https://in-toto.io/Statement/v1","predicate":{"accord":"` + accord + `","at":"` + closeAt + `","card":"` + card +
+	want := `{"_type":"https://in-toto.io/Statement/v1","predicate":{"accord":"` + accord + `","algorithms":["ed25519","ml-dsa-87"],"at":"` + closeAt + `","card":"` + card +
 		`","chains":[{"from":"` + first[0] + `","receipt":"` + first[2] + `","seq":` + first[3] + `,"to":"` + first[1] + `"},` +
 		`{"from":"` + second[0] + `","receipt":"` + second[2] + `","seq":` + second[3] + `,"to":"` + second[1] + `"}],` +
 		`"mediator":"` + med.Reference() + `","unfetched":[{"receipt":"` + ids[0] + `","to":"` + receiver + `"},{"receipt":"` + ids[2] + `","to":"` + receiver + `"}]},` +
-		`"predicateType":"https://placket.tech/close/0.1","subject":[{"digest":{"sha256":"` + strings.TrimPrefix(accord, "sha256:") + `"},"name":"accord"}]}`
+		`"predicateType":"https://placket.tech/close/0.2","subject":[{"digest":{"sha256":"` + strings.TrimPrefix(accord, "sha256:") + `"},"name":"accord"}]}`
 	if string(payload) != want {
 		t.Fatalf("statement\n%s\nwant\n%s", payload, want)
 	}
@@ -112,7 +112,10 @@ func TestBuildCloseStatement(t *testing.T) {
 		t.Fatalf("BuildClose yields %+v, %v, statement %+v; want the close %s", got, ok, v.Statement(), id)
 	}
 	if !signing.VerifyPayload(receipts.PayloadType, payload, sigOf(t, r), med.Reference()) {
-		t.Fatal("the close's signature does not verify under the mediator's key")
+		t.Fatal("the close's Ed25519 signature does not verify under the mediator's key")
+	}
+	if k, ok := signing.ReadKeys(ptesting.RecordOf(t, med)); !ok || !k.VerifyPayload(receipts.PayloadType, payload, sigAt(t, r, 0), sigAt(t, r, 1)) {
+		t.Fatal("the close's two signatures do not verify under the mediator's key record")
 	}
 	if d, err := receipts.DecodeClose(r); err != nil || !reflect.DeepEqual(d, got) {
 		t.Fatalf("DecodeClose: %+v, %v; want %+v", d, err, got)
@@ -127,7 +130,7 @@ func TestBuildCloseStatement(t *testing.T) {
 	}
 	later := c
 	later.At = "2026-11-12T09:10:01Z"
-	if string(buildClose(t, later, med)) == string(r) || string(buildClose(t, c, ptesting.Key(t, "other"))) == string(r) {
+	if string(buildClose(t, later, med)) == string(r) || string(buildClose(t, c, ptesting.Pair(t, "other"))) == string(r) {
 		t.Fatal("the close does not depend on its time and its key")
 	}
 	for name, bad := range map[string]func(*receipts.Close){
@@ -143,7 +146,7 @@ func TestBuildCloseStatement(t *testing.T) {
 		}
 	}
 	// A close statement is refused by the receipt statement's reader, and a receipt's by the close's.
-	if _, err := receipts.Verify(med.Reference(), [][]byte{signedAs(t, med, payload, func(o map[string]any) {
+	if _, err := receipts.Verify(ptesting.RecordOf(t, med), [][]byte{signedAs(t, med, payload, func(o map[string]any) {
 		o["predicateType"] = receipts.PredicateType
 	})}); !isCode(err, receipts.CodeStatementType, 0) {
 		t.Fatalf("a close statement under the receipt's type: %v, want statement-type", err)
@@ -156,22 +159,25 @@ func TestBuildCloseStatement(t *testing.T) {
 		"no unfetched":     func(o map[string]any) { delete(o["predicate"].(map[string]any), "unfetched") },
 		"a second subject": func(o map[string]any) { o["subject"] = append(o["subject"].([]any), o["subject"].([]any)[0]) },
 	} {
-		if _, err := receipts.Verify(med.Reference(), [][]byte{signedAs(t, med, payload, change)}); !isCode(err, receipts.CodeStatementType, 0) {
+		if _, err := receipts.Verify(ptesting.RecordOf(t, med), [][]byte{signedAs(t, med, payload, change)}); !isCode(err, receipts.CodeStatementType, 0) {
 			t.Fatalf("%s: %v, want statement-type", name, err)
 		}
 	}
 }
 
 // sigOf is the signature bytes of a receipt's one entry.
-func sigOf(t testing.TB, r []byte) []byte {
+func sigOf(t testing.TB, r []byte) []byte { return sigAt(t, r, 0) }
+
+// sigAt is the signature of a receipt's entry i: 0 the Ed25519 one, 1 the ML-DSA-87 one (receipt-1).
+func sigAt(t testing.TB, r []byte, i int) []byte {
 	t.Helper()
 	var env struct {
 		Signatures []struct{ Sig string } `json:"signatures"`
 	}
-	if err := json.Unmarshal(r, &env); err != nil || len(env.Signatures) != 1 {
+	if err := json.Unmarshal(r, &env); err != nil || len(env.Signatures) != 2 {
 		t.Fatalf("signatures of %s: %v", r, err)
 	}
-	b, err := base64.StdEncoding.DecodeString(env.Signatures[0].Sig)
+	b, err := base64.StdEncoding.DecodeString(env.Signatures[i].Sig)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -179,7 +185,7 @@ func sigOf(t testing.TB, r []byte) []byte {
 }
 
 // signedAs signs, as med, the statement payload holds after change.
-func signedAs(t testing.TB, med signing.Key, payload []byte, change func(map[string]any)) []byte {
+func signedAs(t testing.TB, med signing.Pair, payload []byte, change func(map[string]any)) []byte {
 	t.Helper()
 	var o map[string]any
 	if err := json.Unmarshal(payload, &o); err != nil {
@@ -195,11 +201,11 @@ func signedAs(t testing.TB, med signing.Key, payload []byte, change func(map[str
 // verifies, and yields the close as one.
 func TestVerifyAfterClose(t *testing.T) {
 	t.Parallel()
-	med := ptesting.Key(t, "mediator")
+	med := ptesting.Pair(t, "mediator")
 	list, ids := closedLog(t, med)
 	c := buildClose(t, closeOfLog(t, ids), med)
 	closed := append(append([][]byte{}, list...), c)
-	v, err := receipts.Verify(med.Reference(), closed)
+	v, err := receipts.Verify(ptesting.RecordOf(t, med), closed)
 	if err != nil {
 		t.Fatalf("a closed list: %v", err)
 	}
@@ -218,20 +224,20 @@ func TestVerifyAfterClose(t *testing.T) {
 		"a give after the close": append(append([][]byte{}, closed...), after),
 		"a second close":         append(append([][]byte{}, closed...), c),
 	} {
-		if _, err := receipts.Verify(med.Reference(), l); !isCode(err, receipts.CodeAfterClose, 5) {
+		if _, err := receipts.Verify(ptesting.RecordOf(t, med), l); !isCode(err, receipts.CodeAfterClose, 5) {
 			t.Fatalf("%s: %v, want after-close at index 5", name, err)
 		}
-		if _, err := receipts.VerifySubset(med.Reference(), l); !isCode(err, receipts.CodeAfterClose, 5) {
+		if _, err := receipts.VerifySubset(ptesting.RecordOf(t, med), l); !isCode(err, receipts.CodeAfterClose, 5) {
 			t.Fatalf("%s as a subset: %v, want after-close at index 5", name, err)
 		}
 	}
 	// An Accord with no receipts can be closed: its close has empty lists.
 	empty := buildClose(t, receipts.Close{Accord: accord, Card: card, At: closeAt}, med)
-	if _, err := receipts.Verify(med.Reference(), [][]byte{empty}); err != nil {
+	if _, err := receipts.Verify(ptesting.RecordOf(t, med), [][]byte{empty}); err != nil {
 		t.Fatalf("the close of an empty list: %v", err)
 	}
 	// A close signed by another key fails signature, as any receipt does.
-	if _, err := receipts.Verify(med.Reference(), [][]byte{buildClose(t, receipts.Close{Accord: accord, Card: card, At: closeAt}, ptesting.Key(t, "other"))}); !isCode(err, receipts.CodeSignature, 0) {
+	if _, err := receipts.Verify(ptesting.RecordOf(t, med), [][]byte{buildClose(t, receipts.Close{Accord: accord, Card: card, At: closeAt}, ptesting.Pair(t, "other"))}); !isCode(err, receipts.CodeSignature, 0) {
 		t.Fatalf("a close of another key: %v, want signature", err)
 	}
 }
@@ -243,7 +249,7 @@ func TestVerifyAfterClose(t *testing.T) {
 // that receipt's index.
 func TestVerifyCloseMismatch(t *testing.T) {
 	t.Parallel()
-	med := ptesting.Key(t, "mediator")
+	med := ptesting.Pair(t, "mediator")
 	list, ids := closedLog(t, med)
 	asker, receiver, answerer, _ := questionParties(t)
 	for name, change := range map[string]func(*receipts.Close){
@@ -267,7 +273,7 @@ func TestVerifyCloseMismatch(t *testing.T) {
 		c := closeOfLog(t, ids)
 		change(&c)
 		l := append(append([][]byte{}, list...), buildClose(t, c, med))
-		if _, err := receipts.Verify(med.Reference(), l); !isCode(err, receipts.CodeClose, 4) {
+		if _, err := receipts.Verify(ptesting.RecordOf(t, med), l); !isCode(err, receipts.CodeClose, 4) {
 			t.Fatalf("%s: %v, want close at index 4", name, err)
 		}
 	}
@@ -279,11 +285,11 @@ func TestVerifyCloseMismatch(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := receipts.Verify(med.Reference(), append(append([][]byte{}, list...), after)); !isCode(err, receipts.CodeClose, 4) {
+	if _, err := receipts.Verify(ptesting.RecordOf(t, med), append(append([][]byte{}, list...), after)); !isCode(err, receipts.CodeClose, 4) {
 		t.Fatalf("a give after a closed closing: %v, want close at index 4", err)
 	}
 	// A torn close, its closings with no close after them, verifies: a list cut short still does.
-	if _, err := receipts.Verify(med.Reference(), list); err != nil {
+	if _, err := receipts.Verify(ptesting.RecordOf(t, med), list); err != nil {
 		t.Fatalf("a torn close: %v", err)
 	}
 }
@@ -295,7 +301,7 @@ func TestVerifyCloseMismatch(t *testing.T) {
 // A subset does not read unfetched.
 func TestVerifyCloseUnfetched(t *testing.T) {
 	t.Parallel()
-	med := ptesting.Key(t, "mediator")
+	med := ptesting.Pair(t, "mediator")
 	asker, receiver, answerer, _ := questionParties(t)
 	note := func(n byte, to string, seq int64) entry {
 		return entry{receipts.Subject{Name: "note", Digest: digestOf(n)},
@@ -330,10 +336,10 @@ func TestVerifyCloseUnfetched(t *testing.T) {
 		{"a later delivery to a member left out", closed(first, other)},
 		{"only the first delivery to a member", closed(first)},
 	} {
-		if _, err := receipts.Verify(med.Reference(), c.list); !isCode(err, receipts.CodeClose, 3) {
+		if _, err := receipts.Verify(ptesting.RecordOf(t, med), c.list); !isCode(err, receipts.CodeClose, 3) {
 			t.Fatalf("%s: %v, want close at index 3", c.name, err)
 		}
-		if _, err := receipts.VerifySubset(med.Reference(), c.list); err != nil {
+		if _, err := receipts.VerifySubset(ptesting.RecordOf(t, med), c.list); err != nil {
 			t.Fatalf("%s as a subset: %v", c.name, err)
 		}
 	}
@@ -347,7 +353,7 @@ func TestVerifyCloseUnfetched(t *testing.T) {
 		{"only the last delivery not fetched", closed(last)},
 		{"every delivery fetched", closed()},
 	} {
-		if _, err := receipts.Verify(med.Reference(), c.list); err != nil {
+		if _, err := receipts.Verify(ptesting.RecordOf(t, med), c.list); err != nil {
 			t.Fatalf("%s: %v", c.name, err)
 		}
 	}
@@ -357,12 +363,12 @@ func TestVerifyCloseUnfetched(t *testing.T) {
 // holds ends where the close says; its chains may start late, and its unfetched is not read.
 func TestVerifySubsetWithClose(t *testing.T) {
 	t.Parallel()
-	med := ptesting.Key(t, "mediator")
+	med := ptesting.Pair(t, "mediator")
 	list, ids := closedLog(t, med)
 	c := closeOfLog(t, ids)
 	c.Unfetched = []receipts.Unfetched{{To: questionPartiesTo(t), Receipt: ids[1]}}
 	closed := append(append([][]byte{}, list...), buildClose(t, c, med))
-	sub, err := receipts.VerifySubset(med.Reference(), closed[2:])
+	sub, err := receipts.VerifySubset(ptesting.RecordOf(t, med), closed[2:])
 	if err != nil {
 		t.Fatalf("the last three as a subset: %v", err)
 	}
@@ -380,16 +386,16 @@ func TestVerifySubsetWithClose(t *testing.T) {
 		}
 	}
 	l := [][]byte{list[0], list[3], buildClose(t, early, med)}
-	if _, err := receipts.VerifySubset(med.Reference(), l); err != nil {
+	if _, err := receipts.VerifySubset(ptesting.RecordOf(t, med), l); err != nil {
 		t.Fatalf("a subset whose chains end where the close says: %v", err)
 	}
-	if _, err := receipts.VerifySubset(med.Reference(), closed[2:4]); err != nil {
+	if _, err := receipts.VerifySubset(ptesting.RecordOf(t, med), closed[2:4]); err != nil {
 		t.Fatalf("a subset with no close: %v", err)
 	}
-	if _, err := receipts.VerifySubset(med.Reference(), [][]byte{list[0], closed[4]}); !isCode(err, receipts.CodeClose, 1) {
+	if _, err := receipts.VerifySubset(ptesting.RecordOf(t, med), [][]byte{list[0], closed[4]}); !isCode(err, receipts.CodeClose, 1) {
 		t.Fatalf("a chain that does not end where the close says: %v, want close at index 1", err)
 	}
-	if _, err := receipts.Verify(med.Reference(), closed[2:]); !isCode(err, receipts.CodeChain, 0) {
+	if _, err := receipts.Verify(ptesting.RecordOf(t, med), closed[2:]); !isCode(err, receipts.CodeChain, 0) {
 		t.Fatalf("the subset as a whole list: %v, want chain at index 0", err)
 	}
 }
@@ -405,9 +411,9 @@ func questionPartiesTo(t testing.TB) string {
 // of the asked part; and one of another subject fails release.
 func TestReleasesPlacesClose(t *testing.T) {
 	t.Parallel()
-	med := ptesting.Key(t, "mediator")
+	med := ptesting.Pair(t, "mediator")
 	list, ids := closedLog(t, med)
-	v, err := receipts.Verify(med.Reference(), append(append([][]byte{}, list...), buildClose(t, closeOfLog(t, ids), med)))
+	v, err := receipts.Verify(ptesting.RecordOf(t, med), append(append([][]byte{}, list...), buildClose(t, closeOfLog(t, ids), med)))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -436,7 +442,7 @@ func TestReleasesPlacesClose(t *testing.T) {
 // block by the mediator with the event close, and nothing else.
 func TestClosedFitsOnlyTheClose(t *testing.T) {
 	t.Parallel()
-	med := ptesting.Key(t, "mediator")
+	med := ptesting.Pair(t, "mediator")
 	asker, receiver, answerer, _ := questionParties(t)
 	env := receipts.Envelope{Sender: asker, Seq: 1, Hash: mhash}
 	asked := receipts.Subject{Name: "proposal", Digest: digestOf(1)}
@@ -463,13 +469,13 @@ func TestClosedFitsOnlyTheClose(t *testing.T) {
 			return p
 		}()},
 	} {
-		if _, err := receipts.Verify(med.Reference(), journal(t, med, []entry{ask, e})); !isCode(err, receipts.CodeStatementType, 1) {
+		if _, err := receipts.Verify(ptesting.RecordOf(t, med), journal(t, med, []entry{ask, e})); !isCode(err, receipts.CodeStatementType, 1) {
 			t.Fatalf("%s: %v, want statement-type at index 1", name, err)
 		}
 	}
 	ok := entry{asked, predicateOf(receipts.KindResolution, answerer, asker, "block", receipts.ReasonClosed, env)}
 	r := journal(t, med, []entry{ask, ok})
-	if _, err := receipts.Verify(med.Reference(), r); err != nil {
+	if _, err := receipts.Verify(ptesting.RecordOf(t, med), r); err != nil {
 		t.Fatalf("a closed closing: %v", err)
 	}
 	lines, err := receipts.Show(r[1])
@@ -483,7 +489,7 @@ func TestClosedFitsOnlyTheClose(t *testing.T) {
 // fetched.
 func TestShowAClose(t *testing.T) {
 	t.Parallel()
-	med := ptesting.Key(t, "mediator")
+	med := ptesting.Pair(t, "mediator")
 	_, ids := closedLog(t, med)
 	c := closeOfLog(t, ids)
 	r, v, err := receipts.BuildClose(c, med)
@@ -510,7 +516,7 @@ func TestShowAClose(t *testing.T) {
 // FuzzDecodeClose decodes any bytes as a close. It never panics, and a close it reads builds again
 // to the same id under the key it names (fuzz-parsers, core-no-panic).
 func FuzzDecodeClose(f *testing.F) {
-	med := ptesting.Key(f, "mediator")
+	med := ptesting.Pair(f, "mediator")
 	_, ids := closedLog(f, med)
 	f.Add(buildClose(f, closeOfLog(f, ids), med))
 	f.Add(buildClose(f, receipts.Close{Accord: accord, Card: card, At: closeAt}, med))
@@ -534,7 +540,7 @@ func FuzzDecodeClose(f *testing.F) {
 // FuzzBuildClose builds a close of any time and Accord. It never panics, and a close it builds
 // verifies as the one entry of a list with no receipts only when its lists are empty (core-no-panic).
 func FuzzBuildClose(f *testing.F) {
-	med := ptesting.Key(f, "mediator")
+	med := ptesting.Pair(f, "mediator")
 	f.Add(accord, card, closeAt)
 	f.Add("sha256:", "card", "2026-02-30T00:00:00Z")
 	f.Fuzz(func(t *testing.T, a, c, at string) {
@@ -546,7 +552,7 @@ func FuzzBuildClose(f *testing.F) {
 		if !ok || got.Accord != a || got.At != at {
 			t.Fatalf("BuildClose yields %+v", got)
 		}
-		if _, err := receipts.Verify(med.Reference(), [][]byte{r}); err != nil {
+		if _, err := receipts.Verify(ptesting.RecordOf(t, med), [][]byte{r}); err != nil {
 			t.Fatalf("a close BuildClose wrote does not verify: %v", err)
 		}
 	})

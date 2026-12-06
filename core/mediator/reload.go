@@ -42,7 +42,7 @@ type Open struct {
 // A record that ends in its close is a closed Accord (close-3): Reload returns a closed mediator and
 // writes nothing. A record that holds closed closings with no close after them was cut inside a close
 // (close-1), and only Close completes it: Reload refuses it with close.
-func Reload(in founding.Inputs, list [][]byte, open []Open, deliveries []Queued, foundedAt string, key signing.Key, at string) (*Mediator, []Outcome, error) {
+func Reload(in founding.Inputs, list [][]byte, open []Open, deliveries []Queued, foundedAt string, key signing.Pair, at string) (*Mediator, []Outcome, error) {
 	r, err := rebuild(in, list, open, deliveries, foundedAt, key, at, true)
 	if err != nil {
 		return nil, nil, err
@@ -96,7 +96,7 @@ func (r record) question(qi int) *question {
 // rebuild is what Reload and Close share (record 0008, record 0010): it checks the record in
 // Reload's order and makes the mediator its receipts leave, with nothing written. A close in the
 // list makes the mediator closed. With terms set it needs every member's opening, as Found does.
-func rebuild(in founding.Inputs, list [][]byte, open []Open, deliveries []Queued, foundedAt string, key signing.Key, at string, terms bool) (record, error) {
+func rebuild(in founding.Inputs, list [][]byte, open []Open, deliveries []Queued, foundedAt string, key signing.Pair, at string, terms bool) (record, error) {
 	fail := func(err error) (record, error) { return record{}, err }
 
 	if !shape.Timestamp(at) {
@@ -106,7 +106,7 @@ func rebuild(in founding.Inputs, list [][]byte, open []Open, deliveries []Queued
 	if err != nil {
 		return fail(err)
 	}
-	verified, err := receipts.Verify(key.Reference(), list)
+	verified, err := receipts.Verify(m.accord.Keys(), list)
 	if err != nil {
 		var re *receipts.Error
 		if errors.As(err, &re) {

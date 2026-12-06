@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://placket.tech/api/0.1/wire/view.reply.json",
+  "$id": "https://placket.tech/api/0.2/wire/view.reply.json",
   "title": "view: the reply",
   "description": "The caller's view, or a refusal. The view is the protocol's view.json (setup-contract-14).",
   "oneOf": [
@@ -29,7 +29,7 @@
       }
     },
     {
-      "$ref": "https://placket.tech/api/0.1/wire/common.json#/$defs/refusal"
+      "$ref": "https://placket.tech/api/0.2/wire/common.json#/$defs/refusal"
     }
   ]
 }

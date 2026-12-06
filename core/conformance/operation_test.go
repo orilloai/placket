@@ -17,13 +17,13 @@ func TestAVectorWithNoStringOperationFails(t *testing.T) {
 		}
 	}
 	spec["schema/vector.json"] = &fstest.MapFile{Data: []byte(`{"$schema":"https://json-schema.org/draft/2020-12/schema",` +
-		`"$id":"https://placket.tech/schema/0.1/vector.json","type":"object"}`)}
+		`"$id":"https://placket.tech/schema/0.2/vector.json","type":"object"}`)}
 	for _, op := range []string{``, `,"operation":1`} {
 		vectors := fstest.MapFS{
 			"coverage.json": {Data: []byte(`{"canonical-1":{"vectors":["founding/no-operation"],` +
 				`"scenarios":{"members sorted":{"vectors":["founding/no-operation"]}}},` +
 				`"receipt-6":{"open":"M1","scenarios":{"a chain that verifies":{"open":"M1"}}}}`)},
-			"founding/no-operation.json": {Data: []byte(`{"vector":"founding/no-operation","spec":"0.1",` +
+			"founding/no-operation.json": {Data: []byte(`{"vector":"founding/no-operation","spec":"0.2",` +
 				`"tests":"a vector with no operation","inputText":"{}"` + op + `}`)},
 		}
 		r := run(spec, vectors, Default())

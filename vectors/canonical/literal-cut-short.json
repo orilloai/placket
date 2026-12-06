@@ -5,7 +5,7 @@
   },
   "inputText": "[1,2,tru]",
   "operation": "canonical",
-  "spec": "0.1",
+  "spec": "0.2",
   "tests": "canonical-7: tru could still begin true until the ]",
   "vector": "canonical/literal-cut-short"
 }

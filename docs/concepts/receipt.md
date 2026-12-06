@@ -1,6 +1,6 @@
 # The receipt
 
-A receipt is the mediator's signed statement of one decision about one part, under one Accord. The mediator writes one for every decision it makes: every part given, every question closed, every release, and the close. A third party checks them with the mediator's public key alone ([section 7 of the protocol](../../spec/protocol.md#7-receipts-and-their-chains)).
+A receipt is the mediator's signed statement of one decision about one part, under one Accord. The mediator writes one for every decision it makes: every part given, every question closed, every release, and the close. Each carries two signatures by the mediator over the same bytes, one by its Ed25519 key and one by its ML-DSA-87 key, so a receipt stays evidence while either scheme stands. A third party checks them with the mediator's key record alone, its two public keys signed by both ([section 7 of the protocol](../../spec/protocol.md#7-receipts-and-their-chains)).
 
 ## What it holds
 

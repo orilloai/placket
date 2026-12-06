@@ -87,9 +87,9 @@ func TestEveryPrintedStringStopsAtTheCrossing(t *testing.T) {
 		printed = append(printed, r)
 	}
 	printed = append(printed,
-		must(t, "verify", "--mediator", s.refs["mediator"], "--receipts", s.journal(), "--founding", filepath.Join(s.dir, "founding.json")),
-		must(t, "log", "--mediator", s.refs["mediator"], "--receipts", s.journal(), "--format", "csv", "--words", "--kept", s.state("proposer")),
-		must(t, "log", "--mediator", s.refs["mediator"], "--receipts", s.journal(), "--format", "json", "--words", "--kept", s.state("proposer")))
+		must(t, "verify", "--mediator", s.keys(t, "mediator"), "--receipts", s.journal(), "--founding", filepath.Join(s.dir, "founding.json")),
+		must(t, "log", "--mediator", s.keys(t, "mediator"), "--receipts", s.journal(), "--format", "csv", "--words", "--kept", s.state("proposer")),
+		must(t, "log", "--mediator", s.keys(t, "mediator"), "--receipts", s.journal(), "--format", "json", "--words", "--kept", s.state("proposer")))
 	claims := 0
 	for _, r := range printed {
 		if notClaimed.MatchString(r.stdout + r.stderr) {

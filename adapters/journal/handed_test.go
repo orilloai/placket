@@ -80,7 +80,7 @@ func TestJournalErrorsQuoteNothing(t *testing.T) {
 			t.Fatal(err)
 		}
 		if c.file != journal.FileAccord {
-			if err := j.Found(accord, card, med, "2026-11-12T09:00:00Z"); err != nil {
+			if err := j.Found(accord, card, med, keys, "2026-11-12T09:00:00Z"); err != nil {
 				t.Fatal(err)
 			}
 		}

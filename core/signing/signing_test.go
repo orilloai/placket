@@ -142,16 +142,17 @@ var registration = strings.Replace(TypeDeclaration, "declaration", "registration
 
 // TestPayloadSignaturesRefuseEveryPlacketURI is signing-4's scenario, held by the stricter rule of
 // record 0015: a payload signature under a payload type that starts with https://placket.tech/ is
-// refused both ways, the five type URIs, other kinds and other protocol numbers included; any other
+// refused both ways, the six type URIs, other kinds and other protocol numbers included; any other
 // payload type signs and verifies, a near spelling of the host included; and objects are still signed
-// and verified under the five type URIs alone.
+// and verified under the six type URIs alone.
 func TestPayloadSignaturesRefuseEveryPlacketURI(t *testing.T) {
 	t.Parallel()
 	k := testKey(t, "proposer")
 	envelope := []byte(`{"hash":"sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a","seq":1}`)
 	placket := []string{
-		TypeDeclaration, TypeBinding, TypeEnvelope, TypeAnswer, TypeAcceptance,
+		TypeDeclaration, TypeBinding, TypeEnvelope, TypeAnswer, TypeAcceptance, TypeKeys,
 		registration,
+		"https://placket.tech/declaration/0.1",
 		"https://placket.tech/declaration/0.2",
 		"https://placket.tech/receipt/0.1",
 		"https://placket.tech/close/0.1",
@@ -187,9 +188,9 @@ func TestPayloadSignaturesRefuseEveryPlacketURI(t *testing.T) {
 			t.Fatalf("Sign under the payload type %s: got %v, want %s", pt, err, CodeTypeURI)
 		}
 	}
-	// No object is signed under a placket URI that is not one of the five: not a registration, which
+	// No object is signed under a placket URI that is not one of the six: not a registration, which
 	// no version reserves, and not a type URI of another protocol number.
-	for _, uri := range []string{registration, "https://placket.tech/declaration/0.2", "https://placket.tech/"} {
+	for _, uri := range []string{registration, "https://placket.tech/declaration/0.1", "https://placket.tech/declaration/0.3", "https://placket.tech/"} {
 		if _, err := Sign(envelope, uri, k); !isTypeURI(err) {
 			t.Fatalf("Sign under %s: got %v, want %s", uri, err, CodeTypeURI)
 		}
@@ -202,7 +203,7 @@ func TestPayloadSignaturesRefuseEveryPlacketURI(t *testing.T) {
 	if !Verify(signed, TypeEnvelope, k.Reference()) {
 		t.Fatal("an envelope does not verify under its own type URI")
 	}
-	for _, uri := range []string{TypeDeclaration, "https://placket.tech/envelope/0.2", "application/vnd.in-toto+json"} {
+	for _, uri := range []string{TypeDeclaration, "https://placket.tech/envelope/0.1", "application/vnd.in-toto+json"} {
 		if Verify(signed, uri, k.Reference()) {
 			t.Fatalf("an envelope verifies under %s", uri)
 		}
@@ -379,7 +380,7 @@ func TestTheAcceptanceIsAnObjectType(t *testing.T) {
 			t.Fatalf("an acceptance verifies under %s", other)
 		}
 	}
-	if TypeAcceptance != "https://placket.tech/acceptance/0.1" {
+	if TypeAcceptance != "https://placket.tech/acceptance/0.2" {
 		t.Fatalf("TypeAcceptance = %q", TypeAcceptance)
 	}
 	var e *Error

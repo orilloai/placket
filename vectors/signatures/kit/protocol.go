@@ -195,7 +195,13 @@ func (s Set) Open() Obj {
 	if card == nil {
 		card = Card()
 	}
-	return FoundingSet(policy, Obj{"actor": s.Mediator.Ref, "operator": s.Operator.Ref, "runs": "process"}, card, decls, binds)
+	return FoundingSet(policy, MediatorOf(s.Mediator, s.Operator), card, decls, binds)
+}
+
+// MediatorOf is a founding set's mediator (setup-contract-7): its actor, its key record, its
+// operator and the class of place it runs in.
+func MediatorOf(mediator, operator Key) Obj {
+	return Obj{"actor": mediator.Ref, "keys": mediator.Record(), "operator": operator.Ref, "runs": "process"}
 }
 
 // FoundingSet assembles a set from its parts, sorting the declarations and the bindings by actor.
@@ -317,7 +323,7 @@ func Statement(name, digest string, p Pred, mediator Key) Obj {
 		med = mediator.Ref
 	}
 	pred := Obj{
-		"accord": p.Accord, "card": p.Card, "mediator": med, "kind": p.Kind,
+		"accord": p.Accord, "card": p.Card, "mediator": med, "algorithms": Algorithms(), "kind": p.Kind,
 		"from": p.From, "to": p.To, "seq": p.Seq, "at": p.At,
 		"envelope": Obj{"sender": p.Sender, "seq": p.ESeq, "hash": p.EHash},
 		"verdict":  p.Verdict, "reason": p.Reason,
@@ -336,14 +342,18 @@ func Statement(name, digest string, p Pred, mediator Key) Obj {
 	}
 }
 
-// Receipt signs statement bytes as a receipt under the key (receipt-1) and returns it and its id,
-// the typed hash of the statement's bytes.
+// Receipt signs statement bytes as a receipt with both keys of the signer's pair, over the same
+// pre-authentication encoding (receipt-1, signing-5), and returns it and its id, the typed hash of
+// the statement's bytes.
 func Receipt(statement []byte, signer Key) (Obj, string) {
-	sig := signer.Sign(PAE(PayloadType, statement))
+	m := PAE(PayloadType, statement)
 	return Obj{
 		"payloadType": PayloadType,
 		"payload":     B64(statement),
-		"signatures":  []any{Obj{"keyid": signer.Ref, "sig": B64(sig)}},
+		"signatures": []any{
+			Obj{"keyid": signer.Ref, "sig": B64(signer.Sign(m))},
+			Obj{"keyid": signer.KeyID(), "sig": B64(signer.MLSign(m))},
+		},
 	}, Hash(statement)
 }
 
@@ -725,7 +735,7 @@ func (s *Scene) Vector(name, tests string, set Obj) Vector {
 	receipts := append([]any{}, s.written...)
 	pending := append([]any{}, s.pending...)
 	return Vector{Name: name, Tests: tests, Operation: "scenario", Members: Obj{
-		"keys": keys, "mediator": s.Mediator.Name, "founding": set, "foundedAt": s.FoundedAt,
+		"keys": keys, "mlDsaKeys": Obj{s.Mediator.Name: s.Mediator.MLSeed}, "mediator": s.Mediator.Name, "founding": set, "foundedAt": s.FoundedAt,
 		"openings": Openings(set), "acceptances": Acceptances(set),
 		"steps": append([]any(nil), s.steps...),
 		"final": Obj{"receipts": receipts, "delivered": delivered, "pending": pending},
@@ -761,7 +771,7 @@ func CloseStatement(accord, card, mediator, at string, chains, unfetched []any) 
 		"subject":       []any{Obj{"name": "accord", "digest": Obj{"sha256": strings.TrimPrefix(accord, "sha256:")}}},
 		"predicateType": ClosePredicateType,
 		"predicate": Obj{
-			"accord": accord, "card": card, "mediator": mediator, "at": at,
+			"accord": accord, "card": card, "mediator": mediator, "algorithms": Algorithms(), "at": at,
 			"chains": append([]any{}, chains...), "unfetched": append([]any{}, unfetched...),
 		},
 	}

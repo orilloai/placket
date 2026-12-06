@@ -5,7 +5,7 @@
   },
   "inputText": "1e9223372036854775808",
   "operation": "canonical",
-  "spec": "0.1",
+  "spec": "0.2",
   "tests": "canonical-5: an exponent beyond 64 bits is read with saturation and is unsafe-integer",
   "vector": "canonical/exponent-beyond-int64"
 }

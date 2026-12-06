@@ -1,5 +1,9 @@
 {
   "accord": "sha256:26f6de282cb5b5b3f9e4d93046306b95974e796572c6aee9e10aec0652567189",
+  "algorithms": [
+    "ed25519",
+    "ml-dsa-87"
+  ],
   "at": "2026-11-12T09:05:00Z",
   "by": {
     "mediator": "deadline"

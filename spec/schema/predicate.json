@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://placket.tech/schema/0.1/predicate.json",
+  "$id": "https://placket.tech/schema/0.2/predicate.json",
   "title": "Receipt predicate",
   "description": "What a receipt states about one decision (receipt-3, receipt-4, receipt-9, receipt-10, receipt-11, crossing-5). A crossing receipt's verdict is pass, block or escalate; a resolution receipt's is pass or block. pass goes with reason ok and escalate with maybe; block goes with any other reason, maybe included. declined, cancelled, timeout, undeliverable and closed are resolution reasons only, and judge:<name> a crossing block's only. by names the decider: the terms, a judge by its card name, an answer by its call's typed hash, or the mediator with the event that made it decide, deadline, undeliverable or close, the last only with the reason closed and the reason closed only with it (close-1); a judge's block is by a judge, and the verifier compares the names. prev is absent exactly when seq is 1. envelope names the envelope a receipt echoes: the key that signed it, its seq and its hash. In a crossing receipt envelope.sender is from; a schema cannot compare two members, so the verifier's statement row checks it and the rest of by's fit (receipt-3, receipt-6, receipt-11).",
   "type": "object",
@@ -13,6 +13,13 @@
     },
     "mediator": {
       "$ref": "reference.json"
+    },
+    "algorithms": {
+      "description": "The schemes that sign the receipt, in the order of its signatures; in this version exactly ed25519 and then ml-dsa-87 (receipt-1, signing-5).",
+      "const": [
+        "ed25519",
+        "ml-dsa-87"
+      ]
     },
     "kind": {
       "enum": [
@@ -74,6 +81,7 @@
     "accord",
     "card",
     "mediator",
+    "algorithms",
     "kind",
     "from",
     "to",

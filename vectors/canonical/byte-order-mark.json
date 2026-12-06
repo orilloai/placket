@@ -5,7 +5,7 @@
   },
   "inputHex": "efbbbf7b7d",
   "operation": "canonical",
-  "spec": "0.1",
+  "spec": "0.2",
   "tests": "canonical-7: a byte order mark is refused at offset 0",
   "vector": "canonical/byte-order-mark"
 }

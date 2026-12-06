@@ -34,7 +34,7 @@ var commentTerms = map[string]string{
 // it printed on standard error.
 func logOf(t testing.TB, a *accord, kept ...string) ([]map[string]any, string) {
 	t.Helper()
-	args := []string{"log", "--mediator", a.refs["mediator"], "--receipts", a.journal(), "--format", "json"}
+	args := []string{"log", "--mediator", a.keys(t, "mediator"), "--receipts", a.journal(), "--format", "json"}
 	for _, k := range kept {
 		args = append(args, "--kept", k)
 	}

@@ -5,7 +5,7 @@
   },
   "inputText": "9007199254740993.5",
   "operation": "canonical",
-  "spec": "0.1",
+  "spec": "0.2",
   "tests": "canonical-5: below 10^16 a value that is not an integer is fractional-number",
   "vector": "canonical/fraction-below-ten-to-the-sixteen"
 }

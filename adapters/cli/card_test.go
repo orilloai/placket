@@ -14,7 +14,7 @@ import (
 // version under that hash.
 var (
 	otherHash = "sha256:" + strings.Repeat("0", 64)
-	otherCard = `{"spec":"0.1","kernel":{"version":"0.1.0","hash":"` + otherHash + `"},"judges":[]}`
+	otherCard = `{"spec":"0.2","kernel":{"version":"0.1.0","hash":"` + otherHash + `"},"judges":[]}`
 )
 
 // otherLine is the line that names a card of another module (docs/adr/0007-the-card-and-the-kernel-hash.md).
@@ -27,7 +27,7 @@ func otherLine(version, hash string) string {
 func TestCardDefault(t *testing.T) {
 	t.Parallel()
 	r := run(t, env(), "card", "--default")
-	want := `{"judges":[],"kernel":{"hash":"` + composition.KernelHash() + `","version":"0.2.0"},"spec":"0.1"}`
+	want := `{"judges":[],"kernel":{"hash":"` + composition.KernelHash() + `","version":"0.2.0"},"spec":"0.2"}`
 	h, err := canonical.TypedHash([]byte(want))
 	if err != nil {
 		t.Fatal(err)
@@ -112,7 +112,7 @@ func TestWindowRefusesAnotherModule(t *testing.T) {
 func TestWindowLeavesAnUnreadableCardToFounding(t *testing.T) {
 	t.Parallel()
 	a := newAccord(t, "p1", "p2")
-	for _, c := range []string{`{"card":7}`, `{"card":{"spec":"0.1"}}`, `{"card":{"kernel":null}}`} {
+	for _, c := range []string{`{"card":7}`, `{"card":{"spec":"0.2"}}`, `{"card":{"kernel":null}}`} {
 		set := filepath.Join(a.dir, "bad.json")
 		if err := os.WriteFile(set, []byte(c), 0o600); err != nil {
 			t.Fatal(err)
@@ -136,7 +136,7 @@ func TestVerifyNamesAnotherModule(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(a.journal(), "receipts.jsonl"), nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	r := must(t, "verify", "--mediator", a.refs["mediator"], "--receipts", a.journal(), "--founding", set, "--acceptances", a.acceptancesOf(t, set))
+	r := must(t, "verify", "--mediator", a.keys(t, "mediator"), "--receipts", a.journal(), "--founding", set, "--acceptances", a.acceptancesOf(t, set))
 	l := r.lines()
 	for i := range l {
 		if l[i] == "module 0.1.0 "+otherHash {
@@ -155,7 +155,7 @@ func TestVerifyOfThisModule(t *testing.T) {
 	a := newAccord(t, "p1", "p2")
 	a.start(t)
 	must(t, a.as("p1", "give", "--to", a.refs["p2"], "--kind", "note", "--text", "one")...)
-	r := must(t, "verify", "--mediator", a.refs["mediator"], "--receipts", a.journal(), "--founding", filepath.Join(a.dir, "founding.json"))
+	r := must(t, "verify", "--mediator", a.keys(t, "mediator"), "--receipts", a.journal(), "--founding", filepath.Join(a.dir, "founding.json"))
 	l := r.lines()
 	if len(l) < 5 || l[2] != "module 0.2.0 "+composition.KernelHash() || strings.HasPrefix(l[3], "module ") {
 		t.Fatalf("verify: %v", r)

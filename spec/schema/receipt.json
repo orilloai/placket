@@ -1,8 +1,8 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://placket.tech/schema/0.1/receipt.json",
+  "$id": "https://placket.tech/schema/0.2/receipt.json",
   "title": "Receipt",
-  "description": "A DSSE envelope (DSSE 1.0) whose payload is the canonical bytes of a receipt statement in standard base64, signed once, by the mediator, under the payload type application/vnd.in-toto+json (receipt-1). The statement inside is described by statement.json; a schema cannot decode base64.",
+  "description": "A DSSE envelope (DSSE 1.0) whose payload is the canonical bytes of a receipt statement in standard base64, signed under the payload type application/vnd.in-toto+json by both keys of the mediator's pair, over the same bytes (receipt-1, signing-5): first the Ed25519 signature, keyid the mediator's reference; then the ML-DSA-87 signature, keyid ml-dsa-87: and the hex SHA-256 of its public key; then at most one entry reserved for a later version's SLH-DSA signature, keyid starting slh-dsa-, which this version never writes and reads for shape only. That the entries come in that order, one of each of the first two, is a rule of the text a schema cannot state, and so is that each signature verifies. The statement inside is described by statement.json; a schema cannot decode base64.",
   "type": "object",
   "properties": {
     "payloadType": {
@@ -14,24 +14,20 @@
     },
     "signatures": {
       "type": "array",
-      "minItems": 1,
-      "maxItems": 1,
+      "minItems": 2,
+      "maxItems": 3,
       "items": {
-        "type": "object",
-        "properties": {
-          "keyid": {
-            "$ref": "reference.json"
+        "oneOf": [
+          {
+            "$ref": "#/$defs/ed25519"
           },
-          "sig": {
-            "type": "string",
-            "pattern": "^[A-Za-z0-9+/]{85}[AQgw]==$"
+          {
+            "$ref": "#/$defs/ml-dsa-87"
+          },
+          {
+            "$ref": "#/$defs/reserved"
           }
-        },
-        "required": [
-          "keyid",
-          "sig"
-        ],
-        "additionalProperties": false
+        ]
       }
     }
   },
@@ -40,5 +36,61 @@
     "payload",
     "signatures"
   ],
-  "additionalProperties": false
+  "additionalProperties": false,
+  "$defs": {
+    "ed25519": {
+      "type": "object",
+      "properties": {
+        "keyid": {
+          "$ref": "reference.json"
+        },
+        "sig": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9+/]{85}[AQgw]==$"
+        }
+      },
+      "required": [
+        "keyid",
+        "sig"
+      ],
+      "additionalProperties": false
+    },
+    "ml-dsa-87": {
+      "type": "object",
+      "properties": {
+        "keyid": {
+          "type": "string",
+          "pattern": "^ml-dsa-87:[0-9a-f]{64}$"
+        },
+        "sig": {
+          "type": "string",
+          "minLength": 6172,
+          "maxLength": 6172,
+          "pattern": "^[A-Za-z0-9+/]*[AQgw]==$"
+        }
+      },
+      "required": [
+        "keyid",
+        "sig"
+      ],
+      "additionalProperties": false
+    },
+    "reserved": {
+      "type": "object",
+      "properties": {
+        "keyid": {
+          "type": "string",
+          "pattern": "^slh-dsa-"
+        },
+        "sig": {
+          "$ref": "part.json#/$defs/base64"
+        }
+      },
+      "required": [
+        "keyid",
+        "sig"
+      ],
+      "additionalProperties": false
+    }
+  }
 }

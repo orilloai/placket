@@ -1,6 +1,6 @@
 {
   "vector": "canonical/a-fraction",
-  "spec": "0.1",
+  "spec": "0.2",
   "tests": "a vector file holding a fraction",
   "operation": "canonical",
   "inputText": "{}",

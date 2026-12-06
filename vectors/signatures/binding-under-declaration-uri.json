@@ -10,13 +10,13 @@
     "roles": [
       "proposer"
     ],
-    "sig": "7827f053156b1dfff8a42185444737905baf27137b3dbe9ad892d1b2cd85509818d8b1b9ffa181ec8b5f08a63e691bc521286bc495f21933f3aceff6d65c9304",
+    "sig": "cdf5a2bdd8442b3254a08dac983905232a1e44309cf6ec8a8aedaa97a20d2219c705c02dd434478d6e315e754883e167f4f54c1e86b12c65017ab3c7cee93709",
     "until": "2027-11-12T00:00:00Z"
   },
   "operation": "verify-signature",
   "reference": "ed25519:7953e3ee4311c21f4990662dbe506689868533db6fb93a77351351e8d6119574",
-  "spec": "0.1",
+  "spec": "0.2",
   "tests": "signing-2: a binding signed under the declaration type URI fails under the binding's",
-  "typeUri": "https://placket.tech/binding/0.1",
+  "typeUri": "https://placket.tech/binding/0.2",
   "vector": "signatures/binding-under-declaration-uri"
 }

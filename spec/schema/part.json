@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://placket.tech/schema/0.1/part.json",
+  "$id": "https://placket.tech/schema/0.2/part.json",
   "title": "Part",
   "description": "The one part of a crossing message (crossing-2): exactly one body, as text, as raw bytes in standard base64, or as a JSON value; optionally its media type; and under the crossing extension its kind and its salt of exactly 32 bytes in lowercase hex, 64 digits. A url body counts as the one body, so a part with url and another body has two, and a part whose one body is url is refused by a rule of its own, since url is not a body of this version (crossing-2).",
   "type": "object",
@@ -25,7 +25,7 @@
     "metadata": {
       "type": "object",
       "properties": {
-        "https://placket.tech/crossing/0.1": {
+        "https://placket.tech/crossing/0.2": {
           "type": "object",
           "properties": {
             "kind": {
@@ -43,7 +43,7 @@
         }
       },
       "required": [
-        "https://placket.tech/crossing/0.1"
+        "https://placket.tech/crossing/0.2"
       ],
       "additionalProperties": false
     }

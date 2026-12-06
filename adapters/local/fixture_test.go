@@ -35,6 +35,32 @@ func key(t testing.TB, name string) signing.Key {
 	return k
 }
 
+// pair is the mediator's pair of name (signing-5): the key of name, and an ML-DSA-87 key of a seed
+// of its own.
+func pair(t testing.TB, name string) signing.Pair {
+	t.Helper()
+	seed := sha256.Sum256([]byte("placket door tests: ml-dsa-87 key " + name))
+	ml, err := signing.NewMLDSAKey(seed[:])
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, err := signing.NewPair(key(t, name), ml)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return p
+}
+
+// record is the key record of the pair of name, which a founding set's mediator holds (signing-5).
+func record(t testing.TB, name string) []byte {
+	t.Helper()
+	r, err := pair(t, name).Record()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return r
+}
+
 func signed(t testing.TB, o map[string]any, typeURI string, k signing.Key) map[string]any {
 	t.Helper()
 	b, _ := json.Marshal(o)
@@ -206,8 +232,8 @@ func clearAskAndLog(t testing.TB, mediatorName string, judges []any, more map[st
 	}
 	b, _ := json.Marshal(map[string]any{
 		"policy":   policy,
-		"mediator": map[string]any{"actor": med.Reference(), "operator": op.Reference(), "runs": "process"},
-		"card": map[string]any{"spec": "0.1", "kernel": map[string]any{"version": "0.1.0", "hash": "sha256:" + hex.EncodeToString(make([]byte, 32))},
+		"mediator": map[string]any{"actor": med.Reference(), "keys": json.RawMessage(record(t, mediatorName)), "operator": op.Reference(), "runs": "process"},
+		"card": map[string]any{"spec": "0.2", "kernel": map[string]any{"version": "0.1.0", "hash": "sha256:" + hex.EncodeToString(make([]byte, 32))},
 			"judges": judges},
 		"declarations": decls, "bindings": binds,
 	})
@@ -343,7 +369,7 @@ func newWorld(t testing.TB) *world {
 }
 
 func (w *world) window(t testing.TB) local.Window {
-	return local.Window{Key: key(t, "mediator"), Founding: w.set, Openings: w.openings, Acceptances: w.acceptances, Socket: w.socket, Journal: w.journal,
+	return local.Window{Key: pair(t, "mediator"), Founding: w.set, Openings: w.openings, Acceptances: w.acceptances, Socket: w.socket, Journal: w.journal,
 		Now: w.clock.Now, Idle: 20 * time.Millisecond, Disk: w.disk}
 }
 

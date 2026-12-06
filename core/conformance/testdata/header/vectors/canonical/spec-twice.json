@@ -1,7 +1,7 @@
 {
   "vector": "canonical/spec-twice",
-  "spec": "0.1",
-  "spec": "0.1",
+  "spec": "0.2",
+  "spec": "0.2",
   "tests": "a repeated top-level name",
   "operation": "canonical",
   "inputText": "{}",

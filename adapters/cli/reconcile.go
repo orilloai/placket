@@ -47,7 +47,11 @@ func reconcileCommand(r *run, args []string) int {
 		}
 		ks = append(ks, receipts.Kept{Actor: d.Actor(), Envelopes: envs, Delivered: del})
 	}
-	rep, err := receipts.Reconcile(*med, *accord, *card, list, ks)
+	medKeys, _, ok := readKeyRecord(*med)
+	if !ok {
+		return r.tool(codeFile, "mediator")
+	}
+	rep, err := receipts.Reconcile(medKeys, *accord, *card, list, ks)
 	if err != nil {
 		// A state directory whose actor file holds no actor reference: the error names the --kept
 		// it came from, in order, and its actor file, never what the file holds.

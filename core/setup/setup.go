@@ -31,8 +31,11 @@ type Code string
 
 // The founding codes, in the order of the check table (section 3).
 const (
-	NotCanonical         Code = "not-canonical"
-	InvalidShape         Code = "invalid-shape"
+	NotCanonical Code = "not-canonical"
+	InvalidShape Code = "invalid-shape"
+	// MediatorKeys is row 2a's: the set's mediator.keys does not read as a key record, both its
+	// signatures verifying, or names another actor than mediator.actor (setup-contract-7, signing-5).
+	MediatorKeys         Code = "mediator-keys"
 	BindingDuplicate     Code = "binding-duplicate"
 	ActorReference       Code = "actor-reference"
 	DeclarationSignature Code = "declaration-signature"
@@ -96,7 +99,7 @@ type Error struct{ Code Code }
 func (e *Error) Error() string { return "setup: " + string(e.Code) }
 
 // Spec is the card's spec: the version of this protocol (setup-contract-4).
-const Spec = "0.1"
+const Spec = "0.2"
 
 // The stances and directions of a term (setup-contract-1).
 const (
@@ -155,13 +158,15 @@ type Rule struct {
 // so a caller handed none fails closed and never panics (core-no-panic).
 type Accord struct {
 	id, card, mediator, operator string
-	supersedes                   [2]string
-	judges                       []CardJudge
-	members                      []string
-	member                       map[string]bool
-	roles                        map[string][]string
-	principals                   map[string]string
-	terms                        map[string][]Term
+	// keys is the canonical bytes of the set's mediator.keys, the mediator's key record (signing-5).
+	keys       []byte
+	supersedes [2]string
+	judges     []CardJudge
+	members    []string
+	member     map[string]bool
+	roles      map[string][]string
+	principals map[string]string
+	terms      map[string][]Term
 	// salts holds each opened member's opening salt; a member not opened has none.
 	salts map[string][]byte
 }
@@ -189,6 +194,15 @@ func (a *Accord) Mediator() string {
 		return ""
 	}
 	return a.mediator
+}
+
+// Keys returns the canonical bytes of the mediator's key record, the set's mediator.keys, which both
+// keys of its pair signed (setup-contract-7, signing-5).
+func (a *Accord) Keys() []byte {
+	if a == nil {
+		return nil
+	}
+	return append([]byte(nil), a.keys...)
 }
 
 // Operator returns the reference of the party that runs the mediator, the set's mediator.operator
@@ -388,7 +402,7 @@ func Found(set []byte, openings Openings, at string) (*Accord, error) {
 	}
 	ps := sha256.Sum256(policyBytes)
 	policyHash := canonical.HashPrefix + hex.EncodeToString(ps[:])
-	mediator, operator, ok := mediatorOf(top["mediator"])
+	mediator, operator, keys, ok := mediatorOf(top["mediator"])
 	if !ok {
 		return fail(InvalidShape)
 	}
@@ -404,6 +418,12 @@ func Found(set []byte, openings Openings, at string) (*Accord, error) {
 	if !ok {
 		return fail(InvalidShape)
 	}
+	// Row 2a: the mediator's key record reads, signed by both keys, and is the mediator's
+	// (setup-contract-7, signing-5).
+	k, ok := signing.ReadKeys(shape.Encode(keys))
+	if !ok || k.Reference() != mediator {
+		return fail(MediatorKeys)
+	}
 	// Row 3: one binding per actor. The list is in order, so two for one actor are neighbours.
 	for i := 1; i < len(binds); i++ {
 		if binds[i].actor == binds[i-1].actor {
@@ -415,7 +435,7 @@ func Found(set []byte, openings Openings, at string) (*Accord, error) {
 		byActor[b.actor] = b
 	}
 
-	a := &Accord{mediator: mediator, operator: operator, supersedes: supersedes, judges: judges, member: map[string]bool{},
+	a := &Accord{mediator: mediator, operator: operator, keys: k.Record(), supersedes: supersedes, judges: judges, member: map[string]bool{},
 		roles: map[string][]string{}, principals: map[string]string{}, terms: map[string][]Term{}, salts: map[string][]byte{}}
 	every := openings.ByActor != nil && !openings.Some
 	// Rows 4 to 15, each declaration's in actor-reference order.
@@ -664,25 +684,30 @@ func policy(v any) (map[string]map[string]bool, []string, [2]string, bool) {
 	return grants, roles, sup, true
 }
 
-// mediatorOf reads the mediator: exactly actor and operator, actor references, and runs, process
-// (setup-contract-7). It returns the actor and the operator.
-func mediatorOf(v any) (string, string, bool) {
+// mediatorOf reads the mediator: exactly actor, keys, operator and runs; actor and operator actor
+// references, keys an object, which row 2a reads, and runs process (setup-contract-7). It returns the
+// actor, the operator and the key record.
+func mediatorOf(v any) (string, string, shape.Object, bool) {
 	o, ok := v.(shape.Object)
-	if !ok || !shape.Only(o, "actor", "operator", "runs") {
-		return "", "", false
+	if !ok || !shape.Only(o, "actor", "keys", "operator", "runs") {
+		return "", "", nil, false
 	}
 	actor, ok := reference(o["actor"])
 	if !ok {
-		return "", "", false
+		return "", "", nil, false
+	}
+	keys, ok := o["keys"].(shape.Object)
+	if !ok {
+		return "", "", nil, false
 	}
 	operator, ok := reference(o["operator"])
 	if !ok || o["runs"] != "process" {
-		return "", "", false
+		return "", "", nil, false
 	}
-	return actor, operator, true
+	return actor, operator, keys, true
 }
 
-// card reads the card for shape: exactly spec 0.1, the kernel's version and hash, and judges, an
+// card reads the card for shape: exactly spec 0.2, the kernel's version and hash, and judges, an
 // ordered list of a name, a version and a hash each, no two of one name (setup-contract-4). It
 // returns the judges.
 func card(v any) ([]CardJudge, bool) {

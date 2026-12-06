@@ -5,7 +5,7 @@
   },
   "inputText": "[1,",
   "operation": "canonical",
-  "spec": "0.1",
+  "spec": "0.2",
   "tests": "canonical-7: an input that ends too soon is refused at its length",
   "vector": "canonical/ends-too-soon"
 }

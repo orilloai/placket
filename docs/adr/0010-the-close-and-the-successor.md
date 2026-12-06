@@ -1,6 +1,6 @@
 # 0010. The close and the successor
 
-Status: accepted. Date: 2026-11-23.
+Status: accepted. Date: 2026-11-23. Changed by record 0017.
 
 ## Context
 

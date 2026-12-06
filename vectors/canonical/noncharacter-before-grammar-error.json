@@ -5,7 +5,7 @@
   },
   "inputText": "[\"\\ufdd0\" x]",
   "operation": "canonical",
-  "spec": "0.1",
+  "spec": "0.2",
   "tests": "canonical-10: a noncharacter in an earlier token comes before a later grammar defect",
   "vector": "canonical/noncharacter-before-grammar-error"
 }

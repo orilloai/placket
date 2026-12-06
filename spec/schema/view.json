@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://placket.tech/schema/0.1/view.json",
+  "$id": "https://placket.tech/schema/0.2/view.json",
   "title": "View",
   "description": "What one member is shown of the merged Accord before it founds, and signs by its typed hash (setup-contract-14, setup-contract-15): the crossings its own terms select, each with its outcome, and the asked crossings between other members it answers. It is hashed, never signed by the mediator. The order of the rows, each row once, and that the same openings give the same bytes are rules of the text a schema cannot state.",
   "type": "object",

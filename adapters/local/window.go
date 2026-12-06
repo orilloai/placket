@@ -35,8 +35,9 @@ import (
 
 // A Window is what Run needs to run the mediator of one Accord behind its door.
 type Window struct {
-	// Key is the mediator's key, and Founding the sealed founding set's bytes.
-	Key      signing.Key
+	// Key is the mediator's pair of keys, Ed25519 and ML-DSA-87 (signing-5), and Founding the sealed
+	// founding set's bytes.
+	Key      signing.Pair
 	Founding []byte
 	// Openings holds every member's opening, under its actor's reference: the mediator decides
 	// crossings, so its operator holds every term (setup-contract-13, docs/adr/0006-founding.md).
@@ -347,7 +348,7 @@ func (w *window) propose(at string) error {
 	if err != nil {
 		return err
 	}
-	if a.Mediator() != w.cfg.Key.Reference() {
+	if k, ok := signing.ReadKeys(a.Keys()); !ok || k.Reference() != w.cfg.Key.Reference() || k.KeyID() != w.cfg.Key.KeyID() {
 		return mediator.ErrOtherMediator
 	}
 	w.a, w.id = a, a.ID()
@@ -385,7 +386,7 @@ func (w *window) start() (bool, error) {
 		if err != nil {
 			return false, err
 		}
-		if err := w.j.Found(m.Accord(), m.Card(), w.cfg.Key.Reference(), at); err != nil {
+		if err := w.j.Found(m.Accord(), m.Card(), w.cfg.Key.Reference(), w.a.Keys(), at); err != nil {
 			return false, err
 		}
 		w.m = m
@@ -1500,7 +1501,7 @@ func (w *window) accept(c Call, at string, ev *Event) ([]byte, error) {
 			return nil, err
 		}
 	}
-	if err := w.j.Found(m.Accord(), m.Card(), w.cfg.Key.Reference(), at); err != nil {
+	if err := w.j.Found(m.Accord(), m.Card(), w.cfg.Key.Reference(), w.a.Keys(), at); err != nil {
 		return nil, err
 	}
 	w.m, w.accepted = m, nil

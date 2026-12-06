@@ -13,6 +13,8 @@ package main
 import (
 	"bytes"
 	"crypto/ed25519"
+	"crypto/hkdf"
+	"crypto/mldsa"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
@@ -29,13 +31,14 @@ import (
 // The protocol's names, written here, not imported: this program must not read them from the code
 // the worked calls test.
 const (
-	typeDeclaration = "https://placket.tech/declaration/0.1"
-	typeBinding     = "https://placket.tech/binding/0.1"
-	typeEnvelope    = "https://placket.tech/envelope/0.1"
-	typeAnswer      = "https://placket.tech/answer/0.1"
-	typeAcceptance  = "https://placket.tech/acceptance/0.1"
+	typeDeclaration = "https://placket.tech/declaration/0.2"
+	typeBinding     = "https://placket.tech/binding/0.2"
+	typeEnvelope    = "https://placket.tech/envelope/0.2"
+	typeAnswer      = "https://placket.tech/answer/0.2"
+	typeAcceptance  = "https://placket.tech/acceptance/0.2"
 	callPayload     = "application/vnd.placket.call+json"
-	extension       = "https://placket.tech/crossing/0.1"
+	extension       = "https://placket.tech/crossing/0.2"
+	typeKeys        = "https://placket.tech/keys/0.2"
 	roleUser        = "ROLE_USER"
 	at              = "2026-11-18T09:00:00Z"
 )
@@ -65,6 +68,28 @@ type party struct {
 func newParty(name string) party {
 	s := sha256.Sum256([]byte("placket api worked: key " + name))
 	return party{seed: s[:], key: ed25519.NewKeyFromSeed(s[:])}
+}
+
+// keyRecord is the key record of the party's pair (signing-5): its Ed25519 key and the ML-DSA-87 key
+// whose seed is HKDF-SHA-256 of its seed with the info "placket ml-dsa-87 seed", each signing the
+// record's signing bytes, pure ML-DSA-87 under the context placket/0.2, deterministically.
+func (p party) keyRecord() map[string]any {
+	seed, err := hkdf.Key(sha256.New, p.seed, nil, "placket ml-dsa-87 seed", 32)
+	if err != nil {
+		panic(err)
+	}
+	ml, err := mldsa.NewPrivateKey(mldsa.MLDSA87(), seed)
+	if err != nil {
+		panic(err)
+	}
+	body := map[string]any{"actor": p.ref(), "ml-dsa-87": hex.EncodeToString(ml.PublicKey().Bytes())}
+	m := pae(typeKeys, encode(body))
+	mlSig, err := ml.SignDeterministic(m, &mldsa.Options{Context: "placket/0.2"})
+	if err != nil {
+		panic(err)
+	}
+	body["sig"] = map[string]any{"ed25519": hex.EncodeToString(ed25519.Sign(p.key, m)), "ml-dsa-87": hex.EncodeToString(mlSig)}
+	return body
 }
 
 func (p party) ref() string {
@@ -203,8 +228,8 @@ func founding(ps map[string]party) ([]byte, string, map[string][]byte) {
 	}
 	set := encode(map[string]any{
 		"policy":   policy,
-		"mediator": map[string]any{"actor": ps["mediator"].ref(), "operator": ps["operator"].ref(), "runs": "process"},
-		"card": map[string]any{"spec": "0.1", "kernel": map[string]any{"version": "0.1.0", "hash": "sha256:" + hex.EncodeToString(make([]byte, 32))},
+		"mediator": map[string]any{"actor": ps["mediator"].ref(), "keys": ps["mediator"].keyRecord(), "operator": ps["operator"].ref(), "runs": "process"},
+		"card": map[string]any{"spec": "0.2", "kernel": map[string]any{"version": "0.1.0", "hash": "sha256:" + hex.EncodeToString(make([]byte, 32))},
 			"judges": []any{}},
 		"declarations": decls, "bindings": binds,
 	})

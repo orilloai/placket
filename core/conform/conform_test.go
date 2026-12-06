@@ -32,7 +32,7 @@ type worked struct {
 
 func message(t testing.TB, accord, id, kind, text string) []byte {
 	t.Helper()
-	ext := "https://placket.tech/crossing/0.1"
+	ext := "https://placket.tech/crossing/0.2"
 	m := map[string]any{"messageId": id, "role": "ROLE_USER", "extensions": []any{ext},
 		"metadata": map[string]any{ext: map[string]any{"accord": accord, "to": ptesting.Key(t, "applier").Reference()}},
 		"parts": []any{map[string]any{"text": text, "metadata": map[string]any{ext: map[string]any{
@@ -60,7 +60,7 @@ func envelope(t testing.TB, seq int64, msg []byte, k signing.Key) []byte {
 func journal(t testing.TB) worked {
 	t.Helper()
 	set, at := ptesting.Founding(t, "ask-and-log")
-	m, err := mediator.Found(set, ptesting.Key(t, "mediator"), at)
+	m, err := mediator.Found(set, ptesting.Pair(t, "mediator"), at)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -116,7 +116,7 @@ func TestAWorkedJournalConforms(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Check: %v", err)
 	}
-	if !r.Module || r.Mediator != ptesting.Key(t, "mediator").Reference() || r.Members != 3 || r.OperatorPrincipalOf != 0 || r.Unmatched != 0 {
+	if !r.Module || r.Mediator != ptesting.Pair(t, "mediator").Reference() || r.Members != 3 || r.OperatorPrincipalOf != 0 || r.Unmatched != 0 {
 		t.Fatalf("report %+v", r)
 	}
 	var got []Witness
@@ -173,7 +173,7 @@ func TestNeverNeedsABody(t *testing.T) {
 func TestBodyWithoutFounding(t *testing.T) {
 	t.Parallel()
 	w := journal(t)
-	r, err := Check(Evidence{Mediator: ptesting.Key(t, "mediator").Reference(), Receipts: w.list})
+	r, err := Check(Evidence{Mediator: ptesting.Record(t, "mediator"), Receipts: w.list})
 	if err != nil || r.Module {
 		t.Fatalf("Check: %+v, %v", r, err)
 	}
@@ -195,14 +195,14 @@ func TestBodyWithoutFounding(t *testing.T) {
 
 // signer builds receipts one after another as the mediator, each chained in its pair.
 type signer struct {
-	key    signing.Key
+	key    signing.Pair
 	chains map[[2]string]int64
 	ids    map[[2]string]string
 	list   [][]byte
 }
 
 func newSigner(t testing.TB) *signer {
-	return &signer{key: ptesting.Key(t, "mediator"), chains: map[[2]string]int64{}, ids: map[[2]string]string{}}
+	return &signer{key: ptesting.Pair(t, "mediator"), chains: map[[2]string]int64{}, ids: map[[2]string]string{}}
 }
 
 func (s *signer) add(t testing.TB, sub receipts.Subject, p receipts.Predicate) string {
@@ -263,7 +263,7 @@ func TestEachCode(t *testing.T) {
 		t.Fatalf("another Accord id: %v", err)
 	}
 	e = w.evidence()
-	e.Mediator = p
+	e.Mediator = ptesting.Record(t, "proposer")
 	if _, err := Check(e); !isCode(err, CodeFounding, -1) {
 		t.Fatalf("another mediator: %v", err)
 	}

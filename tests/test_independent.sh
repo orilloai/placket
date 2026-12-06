@@ -27,9 +27,13 @@
 # - Receipts' signatures (section 8, row 3): every receipt a scenario writes, delivers, or expects of a
 #   give, resolve, tick or close step or of a fetch after a close, a resolve step's release included,
 #   and every
-#   receipt a verify or reconcile vector expects to pass that row. A receipt expected to fail
-#   signature whose form is sound, so that only its signed bytes or its signer can be wrong, must be
-#   refused by openssl. Every other refusal rests on the text's hand derivation, and is not counted.
+#   receipt a verify or reconcile vector expects to pass that row: its Ed25519 signature, the first
+#   of its two (signing-5). A receipt expected to fail signature whose form is sound, so that only its
+#   signed bytes or its signer can be wrong, must be refused by openssl, unless the vector is one this
+#   check names by hand as refused for its ML-DSA-87 half alone, and that half is sound in form. The
+#   ML-DSA-87 signatures, the receipts' and the key records', need an OpenSSL that verifies
+#   ML-DSA-87 (3.5 or later) and are not recomputed here yet.
+#   Every other refusal rests on the text's hand derivation, and is not counted.
 #
 # A preimage the vector holds as hex is used as it is. One it does not is rebuilt with jq, and then
 # proved canonical before it is hashed or verified: printable ASCII with no backslash, so that no
@@ -66,14 +70,14 @@ OpenSSL\ [3-9].* | OpenSSL\ [1-9][0-9].*) ;;
 *) die "openssl is not OpenSSL 3.0 or later: $version" ;;
 esac
 
-ext=https://placket.tech/crossing/0.1
+ext=https://placket.tech/crossing/0.2
 intoto=application/vnd.in-toto+json
-tdecl=https://placket.tech/declaration/0.1
-tbind=https://placket.tech/binding/0.1
-tenv=https://placket.tech/envelope/0.1
-tanswer=https://placket.tech/answer/0.1
-tclose=https://placket.tech/close/0.1
-tacc=https://placket.tech/acceptance/0.1
+tdecl=https://placket.tech/declaration/0.2
+tbind=https://placket.tech/binding/0.2
+tenv=https://placket.tech/envelope/0.2
+tanswer=https://placket.tech/answer/0.2
+tclose=https://placket.tech/close/0.2
+tacc=https://placket.tech/acceptance/0.2
 
 hex2bin() { tr -d '\n' | tr 'abcdef' 'ABCDEF' | basenc --base16 -d; }
 bin2hex() { od -An -v -tx1 | tr -d ' \n'; }
@@ -207,14 +211,37 @@ closecheck() {
 }
 
 # sound <receipt JSON file> <reference>: the receipt's form leaves only its signed bytes or its signer
-# to be wrong: exactly its three members, one signature entry naming the mediator, a payload and a
-# signature that decode.
+# to be wrong: exactly its three members, two signature entries, the first naming the mediator, a
+# payload and a first signature that decode.
 sound() {
 	jq -e --arg r "$2" '(keys == ["payload","payloadType","signatures"]) and (.payloadType == "application/vnd.in-toto+json")
-		and (.signatures | length == 1) and (.signatures[0] | keys == ["keyid","sig"]) and .signatures[0].keyid == $r
+		and (.signatures | length == 2) and (.signatures[0] | keys == ["keyid","sig"]) and .signatures[0].keyid == $r
 		and (.payload | type == "string") and (.signatures[0].sig | type == "string")' "$1" >/dev/null 2>&1 || return 1
 	jq -r '.payload' "$1" | base64 -d >/dev/null 2>&1 || return 1
 	[ "$(jq -r '.signatures[0].sig' "$1" | base64 -d 2>/dev/null | wc -c | tr -d ' ')" = 64 ]
+}
+
+# The verify vectors whose receipt is refused for its ML-DSA-87 signature alone, named by hand from the
+# text: each holds the mediator's good Ed25519 signature beside an ML-DSA-87 one made by another key,
+# over the payload alone, under 0.1's context or under none. Only these may hold a good Ed25519 half
+# under the code signature, and each must.
+mlonly="signatures/receipt-ml-dsa-signature-by-another-key.json signatures/receipt-ml-dsa-signature-of-the-payload-alone.json"
+mlonly="$mlonly signatures/receipt-ml-dsa-signature-under-the-context-of-0-1.json signatures/receipt-ml-dsa-signature-with-no-context.json"
+: >"$tmp/mlonly-seen"
+
+# mlsound <receipt JSON file> <vector file>: the receipt's second entry is the ML-DSA-87 one in form,
+# so that only its signature's bytes can be wrong: exactly keyid and sig; keyid ml-dsa-87: and the
+# SHA-256, re-computed, of the key record's ML-DSA-87 public key of 2,592 bytes; sig 4,627 bytes in
+# base64; and the statement in $tmp/statement lists ed25519 and ml-dsa-87 as its algorithms.
+mlsound() {
+	_ml=$(jq -r '.mediatorKeys["ml-dsa-87"] // ""' "$2")
+	case "$_ml" in *[!0-9a-f]* | "") return 1 ;; esac
+	[ ${#_ml} -eq 5184 ] || return 1
+	printf '%s' "$_ml" | hex2bin >"$tmp/mlpub"
+	jq -e --arg k "ml-dsa-87:$(sha "$tmp/mlpub")" '(.signatures[1] | keys == ["keyid","sig"]) and .signatures[1].keyid == $k
+		and (.signatures[1].sig | type == "string")' "$1" >/dev/null 2>&1 || return 1
+	[ "$(jq -r '.signatures[1].sig' "$1" | base64 -d 2>/dev/null | wc -c | tr -d ' ')" = 4627 ] || return 1
+	jq -e '.predicate.algorithms == ["ed25519","ml-dsa-87"]' "$tmp/statement" >/dev/null 2>&1
 }
 
 # digestcheck <what> <group> <part or delivery JSON file> <statement file>: the salted digest of the
@@ -580,7 +607,10 @@ for f in "$V"/*/*.json; do
 		done
 		;;
 	verify | reconcile)
-		ref=$(jq -r .reference "$f")
+		# The mediator's reference is its key record's actor; the record's two signatures, and each
+		# receipt's ML-DSA-87 one, need an OpenSSL that verifies ML-DSA-87, which this check does not ask
+		# for yet: it recomputes the Ed25519 half.
+		ref=$(jq -r .mediatorKeys.actor "$f")
 		code=$(jq -r '.expect.code // ""' "$f")
 		[ "$code" = reference ] && continue
 		nr=$(jq '.receipts | length' "$f")
@@ -621,7 +651,16 @@ for f in "$V"/*/*.json; do
 						jq -r '.payload' "$tmp/r" | base64 -d >"$tmp/statement"
 						jq -r '.signatures[0].sig' "$tmp/r" | base64 -d >"$tmp/rsig"
 						pae "$intoto" "$tmp/statement" "$tmp/rpae"
-						if everify "$tmp/rpae" "$tmp/rsig" "$ref"; then bad "$n: receipt $i: openssl verifies a signature the vector refuses"; else counted "$g"; fi
+						# A receipt refused for its ML-DSA-87 half alone has a good Ed25519 half: OpenSSL 3.0
+						# cannot judge the other half, so it is neither counted nor failed, but only for a
+						# vector named in mlonly whose ML-DSA-87 entry is sound in form (mlsound). Any
+						# other good Ed25519 half fails the check.
+						if everify "$tmp/rpae" "$tmp/rsig" "$ref"; then
+							case " $mlonly " in
+							*" $n "*) if mlsound "$tmp/r" "$f"; then echo "$n" >>"$tmp/mlonly-seen"; else bad "$n: receipt $i: its ML-DSA-87 entry is not the mediator's key's in form"; fi ;;
+							*) bad "$n: receipt $i: openssl verifies a signature the vector refuses" ;;
+							esac
+						else counted "$g"; fi
 					fi
 					;;
 				esac
@@ -651,6 +690,9 @@ for f in "$V"/*/*.json; do
 	esac
 done
 
+for v in $mlonly; do
+	grep -qxF "$v" "$tmp/mlonly-seen" || bad "$v: named as refused for its ML-DSA-87 half alone, but its receipt is not a good Ed25519 half beside a sound ML-DSA-87 entry"
+done
 for g in $groups; do
 	c=$(grep -cxF "$g" "$tmp/counts")
 	say "$g: $c hashes and signatures checked"

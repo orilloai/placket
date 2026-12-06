@@ -1,0 +1,218 @@
+{
+  "expect": {
+    "code": "mediator-keys"
+  },
+  "foundedAt": "2026-11-12T08:00:00Z",
+  "input": {
+    "bindings": [
+      {
+        "actor": "ed25519:375dea8c4519dbae84fc9eb513e97eb4b693968ef37d52ac10da7b79250c6a22",
+        "mediator": "ed25519:84254f9d593b0f7811b18c00b656a70fe1a9595ed353c73286ea83d300226ed3",
+        "policy": "sha256:9be7866811163fb218273cc74fffb0b0ec6d5fa57ed79dd2bd2b599e9da56550",
+        "principal": "ed25519:7953e3ee4311c21f4990662dbe506689868533db6fb93a77351351e8d6119574",
+        "roles": [
+          "decider"
+        ],
+        "sig": "3c288cce33070a40c75e7e04a193cddc2a4fcb442b2c41baef6855cb49f378be2e188dc2e997b79f7535d17a93fe89c8e1f0560ace303c68fee2741b9abb410f",
+        "until": "2027-11-12T00:00:00Z"
+      },
+      {
+        "actor": "ed25519:7cf35b36b9d57c62b9f3d5be2eb4d39147afa1b7625cd0032443523254df3bea",
+        "mediator": "ed25519:84254f9d593b0f7811b18c00b656a70fe1a9595ed353c73286ea83d300226ed3",
+        "policy": "sha256:9be7866811163fb218273cc74fffb0b0ec6d5fa57ed79dd2bd2b599e9da56550",
+        "principal": "ed25519:7953e3ee4311c21f4990662dbe506689868533db6fb93a77351351e8d6119574",
+        "roles": [
+          "proposer"
+        ],
+        "sig": "232c1527d0079d5954dd58f42e6f6cc23a6bf350d6ca868e879dbf198ac623fe9858ffad65fc217bc3fdc13cc85256432ce2ec19bfcb2a7ef392058ed5230805",
+        "until": "2027-11-12T00:00:00Z"
+      },
+      {
+        "actor": "ed25519:a80586279ba17c5360b029018bf025be0169fdb02087e77301774c99eed92117",
+        "mediator": "ed25519:84254f9d593b0f7811b18c00b656a70fe1a9595ed353c73286ea83d300226ed3",
+        "policy": "sha256:9be7866811163fb218273cc74fffb0b0ec6d5fa57ed79dd2bd2b599e9da56550",
+        "principal": "ed25519:7953e3ee4311c21f4990662dbe506689868533db6fb93a77351351e8d6119574",
+        "roles": [
+          "applier"
+        ],
+        "sig": "2305c187e55bd28f2f7b591822eb095ff38cfd8cdbd6cf4b00170c281fa23221d0a08210a42c2c3dd9ad6dbe77111d09a032e14304de13f400eeec8066a3d805",
+        "until": "2027-11-12T00:00:00Z"
+      }
+    ],
+    "card": {
+      "judges": [],
+      "kernel": {
+        "hash": "sha256:a8755bef6ff188c2dc6b74377a73c6a49d612fc44915675db9d2795bb5b99475",
+        "version": "0.1.0"
+      },
+      "spec": "0.2"
+    },
+    "declarations": [
+      {
+        "actor": "ed25519:375dea8c4519dbae84fc9eb513e97eb4b693968ef37d52ac10da7b79250c6a22",
+        "seal": "sha256:1d0c3b61dfb7b3c9c61d5a53f603abe6b0f9e9dc4d78b0ae71399caeba8c7c7f"
+      },
+      {
+        "actor": "ed25519:7cf35b36b9d57c62b9f3d5be2eb4d39147afa1b7625cd0032443523254df3bea",
+        "seal": "sha256:ac02ef2fd9349a5085e93e994dad9eefd90db6a677eae87cd1d5dc34baf429b4"
+      },
+      {
+        "actor": "ed25519:a80586279ba17c5360b029018bf025be0169fdb02087e77301774c99eed92117",
+        "seal": "sha256:52d71154399a89152fa02c2795dddb89b8f6ed29bef65ca5dd6d5b4f6b677f67"
+      }
+    ],
+    "mediator": {
+      "actor": "ed25519:84254f9d593b0f7811b18c00b656a70fe1a9595ed353c73286ea83d300226ed3",
+      "keys": {
+        "actor": "ed25519:84254f9d593b0f7811b18c00b656a70fe1a9595ed353c73286ea83d300226ed3",
+        "ml-dsa-87": "40929c9d5b71e32a9c68c59bb6f7305f26859011a5ec23680d318737f1b9d28f48fbea11661552e7c4ade31c691a7200eb25f771e95021b6597a2265dbe44f1e6029ebd4491d8c6b33eb4952576143b3fe08448affb1919e7093c467f4ab35f9dd34e4ce0ebb8d2f8ce1ea9c3853e0b82f599d680657421bc230920eaaa06923e678588c18e75df70a74d1a54d4012a0dfde13d7f1f8e32096b57581ed1202911abafda81d0e3234723ca92ff7ec705a40dc9964a4e1ce38a2c2f6b3a447064877f2139fc5f655f02373b418a3d1d6aeac094b44d457ce3d7055c892283dc34eec1d551c65848d6a515c2940dca4c36ab95f3440bd02f5bfd440639714dd224c9650cbb61a5aea5e82f1683e5bdd3d121a164dbf48ed27f5a9c46d23589ef34e6ba837eb3ab5e3d9330f6cc0ce31d57416de2d63cdf05fd4316217b6c3edb88b5e57f6ecc49175f94054f91e2728e87ab9bf270244be2fb3ef020d6703f68a4a948df7d8dfc40d76f46fe1d971ca7fabe54e16f14965da81329b222580be9fd93368ae651613d6d6997eb451e68889876c0b66515db66f8c527d194faa172fcb551ac21cee6ee46c5d21fadbed6384bd6c8db49c5f143242953ae083f272b3f7cc8c6f3c8b3c928a94bb294c5442cf5388a3924b123d1830d57e857e827588b2846fd24a80b7293c7c7f322c799bf76154c79efb6f04e3f5223c158f0f8f6c5e1dfc0777ed7ab090c2c5cfa70d16d279491e836155fc63e54953d0e4c0ec37f5bcf2223cc2b43e1415ea675fcd3815dff8f91560e1ad082f1f83000e9d20c2784287b28831759d5f49142e3fac971b9c25258c048c402d5336dabc23fd9460c326b7d9d598c8bf441c2e26b412f471c3e58f44cd38bcf97edb999c375ad949d4a1d46040d1807e27762c821642d1932ffaa6c760a95edfd7a2cffd9528a2f1f23d50158f35ce45078c86c6e2c46a657086287250dddce60cc425769b7cae46fc30921e7acce24cf586734d3aa59fe93feea1f95300248f15103d2c2dc949d3bfcdd1bd4e2a959e093d15d8785b7c3f497c69bfa9cf1a28287cc46a3e601173497cfba9c2fb50da2e65c0461d291a3f45fa30f86ddfe2b2a98244bee4f18ddb872bd810f0dea9fde32d2d515b6c0cdc25dab4a7aa5894878b466d64b852439bb3508833fd3c3f20fd14df31e5edb80b6225fc80baeeaf52ae8bd978d73962659cfddebd43b60961bc189df8dbc940dfa419208334631976c36ecdcb0882c9a22b514686f0fb001be93dd4fa4a3a78412329d954b91bc1738dcc2e857dd550efeaec70d9d9329f5ae18848b09257652a04a78311bda5f087e65d610edae1fd1497aa7f86cacde606e3cb00bc861ff5b22625dd9a6b42cfa205c96bc5c4f4b29fe75088c23f712e363cc276fceeed7dc96943f0b14e03f8cb333306f6a9d06005d33bd82567b980dc6b36a69635cf5c86799dda0e2f072143ef104688ed25e7452ad43c11a5402b8c1f4875fa026cb5e2439897f3e2c480932b35df3d27231349351e3585ba9b3b333b9bdacfc06dc957b9e28018b0081a485dba9bf99049a11f9afc7527a2d944c740cd06953cdd91711dfefb0fcc7bb12104e9ddb75dc2af8eee97c715f027ffc1bc167df73fd9d135655bedff378aa2ce55a453a97faa00c3ca81110f74f600603665c338f22261928482dabdd0eeac29b6ec8797c2abe00435e9adbacd740d4f4cbc29a8aeb847fd0097ced2d6bfaa6caee90dad7b7a95cbea7f4c759c85631cbcbaec99658231346ed33edcd2af3ba76f10623495ce27870c2cf4fd6396a01e8de2d5c0ac1ddd176d8842346ee282f54f89d66337625269bd5c5f426d615513eae2ce640a0a9264126daf40ba108adc3ece033f2208b75f605dcd447c605fe8f5d2b1ecff866b51dfc14f9daef6f1ee2193e75f4e22aa86db49c77ab29f5306a59b77e84a359487ac6eef63a26d68adc22cdcfdea2daa63a9e21e7f20afa52727dbb92c1f9d2c3a3a5652fbd196ffc3fbbca475169ece98de69067421ad386732c735677874760b570fd08cbc0e3fc511808ba028cde6ef4b1ddfb04f6bc7f2ee2580f3740688662fea6c034438efb8efdd535e963391c06bd0af923f0926ee6770bdb6b152ca6768f109d4c2ce9b8a209bbf01372210c239a98fc98b49accd27e72673a413cfed6d87fc45e54ea39ef0d3e1a7c4e576d685ffa430be0bccf2bb5d81d30ec49126ea2b4151ee1508f4c83056ab0d213086e7890f0b17d376fe00482cbb9e45dc8872224684ddb3df3ed64f71c26f5ae15092a0b062d135d27bd7364080e6423b16fbf49ed90b244e6c6aca8b5e72d84ba2ca1b38c81da2655b010a98ceefb46a294fbef399d7ad32bfaaa95029115a17df53a7ef11fb99a0b1968ba7e1d531cadb0abf0a7dda4776ba9845dcc5b08bdf20f8232eac27aa4fa9dc0d2afc2e729776a63f6613adb9d195b7d0c9dca6ad0f15ce0b32854a06da8170d5efbaf25d1f6a500de1e195c32b18e6127ec79d882f5d4f8171a6ddb799d14f7604edfc838546e97faa2292bb091794db117ecffed6861fe8afd4e53ec973ed7b84f299134a1bc549d2614bbecc4d701c68842e92099ea3984fa1d09d26701998fc5fdae71583786f85d9d32753d4dc0dcad2502e862e1978bbb873197593f18c5743461965523a7a14069b8e1877338521850cc963a920bf20194e00a441df9b761128cd60786a3054485ae4f34bc247ac201d2535eabbd124d7c464a0f14a848e1da1cca75e55e541db89ff7d4106c7bcab0e10d98e25ca96c239c62e72a61cca9c41b7f9d181d7d8368244ae56d0704e62b746454813c90cdecb4aa07cd633b92c29b6cc205d237eca30974f8a32c0a7c1c890c70b221fdb6091b38f031baa45893a474d5858b07bcd27b6e460b2a1235317b85fac27133af722cd004dfd3996667296d86359c5d1406146fa37452680b70ca1768820f39527eee3a653d3813e541c6f054cdc362f00d952d217450b9e8a8d975676e3bd00627f7121f700d37d2253516bde502587a95628fac402439b1cd63820558d823158fb0e1f2ece52a85ba807a4f9ca1c2414ad064413279d5e38b9b94a2728899055882d5cf0497428f320070730d684a962c004f6640825f6b01f91071f182af673942c09bf7019949cb5c420ac8b399afd2c8b4d2fb065463b082d580b66c147523d8e06af60acdd22a720316e54a01d9438efccc65e374878f222bc9c64ba1f0e40668e1657a56887ae9efbed1f6b14a0d101314839e81d78975f39eacca191299b34bd09894a85cf1dd4863d29adbef34502ae9a0984571005ef99a3a7a25dc81ae4463efb3a0c115df222408082cca3268dcfc7eab185c8b2dd9f1b080415618b2141d146843d160fccc6b7ad3936037d0af8fddd3ba61a3686e9dbd84664b3346737457b11fbad48767e291520dd6fd783f48e75f251a72cfd283717697b28247be498832895207b3387a7259b9ff70ef20be69034814c4b3f20e35f90da8f1ae8f844f34f3f8ebde723dba67644ca65526817d0385d345094e56d694f200279d4464e3a4fda34a657e342ea50a5845062c593f83f92016a843218e08bb8a5e68c76629c56383ff0f08738442639cfd113f5f054494b8e0529574da8",
+        "sig": {
+          "ed25519": "0a73caab9dcbe5860f0d0e5448b04210811ca3cba618d130b5d0f2cea9f034b867da342c67dca0b47de7c729588de081e0ef2a6573ebb5d259507eb6fb433b06"
+        }
+      },
+      "operator": "ed25519:30f97501d13dd5589fc04e36ba98ccca1e44f52c1b3f578f1aca3c57c2181fbc",
+      "runs": "process"
+    },
+    "policy": {
+      "principals": [
+        {
+          "principal": "ed25519:7953e3ee4311c21f4990662dbe506689868533db6fb93a77351351e8d6119574",
+          "roles": [
+            "proposer",
+            "applier",
+            "decider"
+          ]
+        }
+      ],
+      "roles": [
+        "proposer",
+        "applier",
+        "decider"
+      ]
+    }
+  },
+  "openings": [
+    {
+      "actor": "ed25519:375dea8c4519dbae84fc9eb513e97eb4b693968ef37d52ac10da7b79250c6a22",
+      "opening": {
+        "declaration": {
+          "actor": "ed25519:375dea8c4519dbae84fc9eb513e97eb4b693968ef37d52ac10da7b79250c6a22",
+          "sig": "80ca34c2f29ec405dab1201c1b9049625dde0f397582ff3f60c74db49feadae518cee09f04fc8547cfb8a93a2ce80a7b608f6da66b90e8dd214eaeb8dc3fc20a",
+          "terms": [
+            {
+              "dir": "give",
+              "select": {
+                "kind": [
+                  "answer",
+                  "changed-version"
+                ]
+              },
+              "stance": "want",
+              "with": [
+                "role:proposer",
+                "role:applier"
+              ]
+            }
+          ]
+        },
+        "salt": "672f3e62cbb05c6f8c3c128689ae81ad1518b501784f3b681a8a326c93f0f420"
+      }
+    },
+    {
+      "actor": "ed25519:7cf35b36b9d57c62b9f3d5be2eb4d39147afa1b7625cd0032443523254df3bea",
+      "opening": {
+        "declaration": {
+          "actor": "ed25519:7cf35b36b9d57c62b9f3d5be2eb4d39147afa1b7625cd0032443523254df3bea",
+          "sig": "1164705d61a1b62c70918108332f5f02ca69d7463776d2451faff6938cf27ed1194e30a524124762eb3aa47ac7ea6dd34f4726d06643aef5e0a3e31da7b1c705",
+          "terms": [
+            {
+              "dir": "give",
+              "resolve": {
+                "timeout": 3600,
+                "to": [
+                  "role:decider"
+                ]
+              },
+              "select": {
+                "kind": [
+                  "proposal"
+                ]
+              },
+              "stance": "maybe",
+              "with": [
+                "role:applier"
+              ]
+            },
+            {
+              "dir": "give",
+              "select": {
+                "kind": [
+                  "note"
+                ]
+              },
+              "stance": "want",
+              "with": [
+                "role:applier"
+              ]
+            },
+            {
+              "dir": "get",
+              "select": {
+                "kind": [
+                  "answer",
+                  "changed-version"
+                ]
+              },
+              "stance": "want",
+              "with": [
+                "role:decider"
+              ]
+            }
+          ]
+        },
+        "salt": "53c4568964dc1383b0007a8913e14f23ff29fb13b82a5996afa38e2b39ae8e6a"
+      }
+    },
+    {
+      "actor": "ed25519:a80586279ba17c5360b029018bf025be0169fdb02087e77301774c99eed92117",
+      "opening": {
+        "declaration": {
+          "actor": "ed25519:a80586279ba17c5360b029018bf025be0169fdb02087e77301774c99eed92117",
+          "sig": "a331338143b2cced234b881ca7778feb0d0ba3d7082c01851554cb127b2e13458c54dbaa19fb3ff5ab8c2ff8587c8fa6929e80779a7d53ca45c562caeea9fc0f",
+          "terms": [
+            {
+              "dir": "get",
+              "select": {
+                "kind": [
+                  "proposal",
+                  "note"
+                ]
+              },
+              "stance": "want",
+              "with": [
+                "role:proposer"
+              ]
+            },
+            {
+              "dir": "get",
+              "select": {
+                "kind": [
+                  "changed-version"
+                ]
+              },
+              "stance": "want",
+              "with": [
+                "role:decider"
+              ]
+            }
+          ]
+        },
+        "salt": "18afd8cee3d8005b581183f51269a6bc65814b88474c7861d0dc3a697c9d0445"
+      }
+    }
+  ],
+  "operation": "found",
+  "spec": "0.2",
+  "tests": "setup-contract-7, signing-5, section 3 row 2a: a set whose mediator's key record lacks its ML-DSA-87 signature is mediator-keys",
+  "vector": "founding/a-key-record-without-its-ml-dsa-signature"
+}

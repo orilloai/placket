@@ -87,7 +87,8 @@ for a in proposer approver receiver; do
 	placket bind --key "$(principal_of "$a")" --actor "$(ref "$a")" --role "$a" --mediator "$(ref mediator)" \
 		--until 2099-01-01T00:00:00Z --policy policy.json >"$a.binding" # CHANGE: how long each binding holds
 done
-echo "{\"actor\":\"$(ref mediator)\",\"operator\":\"$(ref operator)\",\"runs\":\"process\"}" >mediator.json
+echo "{\"actor\":\"$(ref mediator)\",\"keys\":$(placket key record --key mediator.key),\"operator\":\"$(ref operator)\",\"runs\":\"process\"}" >mediator.json
+placket key record --key mediator.key >mediator.keys.json
 placket card --default >card.json 2>/dev/null
 placket founding --json --policy policy.json --mediator mediator.json --card card.json \
 	--seal proposer.seal --seal approver.seal --seal receiver.seal \
@@ -269,11 +270,11 @@ say export "$(wc -l <export.jsonl | tr -d ' ') records exported, the last $(tail
 
 step "7. the log of every crossing, and the journal verified"
 kept="--kept proposer.key.state/${accord#sha256:} --kept approver.key.state/${accord#sha256:} --kept $receiver_state"
-placket log --json --all --mediator "$(ref mediator)" --receipts journal $kept >log.out 2>/dev/null
+placket log --json --all --mediator mediator.keys.json --receipts journal $kept >log.out 2>/dev/null
 jq -r '.log.rows[] | "log: \(.kind) \(.word) \(.reason)" + (if .answer != "" then " answer \(.answer)" else "" end) + (if .released_at != "" then ", released" else "" end)' log.out
 jq -r '"log: \(.log.claim)", "log: \(.log.notClaimed)"' log.out
 rc=0
-placket verify --json --mediator "$(ref mediator)" --receipts journal --founding founding.json >verify.out 2>/dev/null || rc=$?
+placket verify --json --mediator mediator.keys.json --receipts journal --founding founding.json >verify.out 2>/dev/null || rc=$?
 jq -r '"verify: \(.receiptCount) receipts verified, exit \(.exit)", "verify: pass \(.counts.pass), block \(.counts.block), ask \(.counts.ask), releases \(.releases)"' verify.out
 
 kill "$window_pid"

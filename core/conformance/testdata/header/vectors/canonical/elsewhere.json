@@ -1,6 +1,6 @@
 {
   "vector": "canonical/somewhere",
-  "spec": "0.1",
+  "spec": "0.2",
   "tests": "a vector filed under another name",
   "operation": "canonical",
   "inputText": "{}",

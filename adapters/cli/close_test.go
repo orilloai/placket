@@ -565,7 +565,7 @@ func TestVerifySupersededBy(t *testing.T) {
 			t.Fatalf("%s: %v", name, r)
 		}
 	}
-	if r := run(t, env(), "verify", "--receipts", a.journal(), "--mediator", a.refs["mediator"], "--superseded-by", n.set,
+	if r := run(t, env(), "verify", "--receipts", a.journal(), "--mediator", a.keys(t, "mediator"), "--superseded-by", n.set,
 		"--successor-accord", n.id, "--successor-acceptances", n.acceptances); r.code != cli.ExitTool || !slices.Equal(r.lines(), []string{"error usage"}) {
 		t.Fatalf("--superseded-by without --accord: %v", r)
 	}
@@ -681,12 +681,12 @@ func TestClosedReconcileExport(t *testing.T) {
 	a.drain(t, "p2")
 	a.window.stop(t)
 	id := a.closeNow(t)
-	r := must(t, "reconcile", "--mediator", a.refs["mediator"], "--accord", a.id, "--card", a.card, "--receipts", a.journal(),
+	r := must(t, "reconcile", "--mediator", a.keys(t, "mediator"), "--accord", a.id, "--card", a.card, "--receipts", a.journal(),
 		"--kept", a.state("p1"), "--kept", a.state("p2"), "--json")
 	if r.stdout != `{"exit":0,"missing":[],"removed":[],"unrecorded":[]}`+"\n" {
 		t.Fatalf("reconcile: %v", r)
 	}
-	l := must(t, "log", "--mediator", a.refs["mediator"], "--receipts", a.journal(), "--all")
+	l := must(t, "log", "--mediator", a.keys(t, "mediator"), "--receipts", a.journal(), "--all")
 	var lg struct {
 		Close string
 		Rows  []map[string]any
@@ -706,7 +706,7 @@ func TestClosedWordInLogAndShow(t *testing.T) {
 	q := a.openOne(t, "Rename total.")
 	a.window.stop(t)
 	id := a.closeNow(t)
-	l := must(t, "log", "--mediator", a.refs["mediator"], "--receipts", a.journal())
+	l := must(t, "log", "--mediator", a.keys(t, "mediator"), "--receipts", a.journal())
 	var lg struct {
 		Close string
 		Rows  []map[string]any
@@ -796,7 +796,7 @@ func TestVerifyClosedClosingsAtTwoTimes(t *testing.T) {
 	}
 	p := st.Predicate
 	p.At = at.Add(time.Second).UTC().Format("2006-01-02T15:04:05Z")
-	mk, err := keyfile.Read(a.key("mediator"))
+	mk, err := keyfile.ReadPair(a.key("mediator"))
 	if err != nil {
 		t.Fatal(err)
 	}
