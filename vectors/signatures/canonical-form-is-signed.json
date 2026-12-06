@@ -2,11 +2,11 @@
   "expect": {
     "valid": true
   },
-  "inputText": "{\"actor\":\"ed25519:7cf35b36b9d57c62b9f3d5be2eb4d39147afa1b7625cd0032443523254df3bea\" ,\n \"sig\":\"ac80a0cd16fdaca74701b9fc98727ac9e2f6a40a9531eba409d783df87ff44faec3d336bce31213c8eb82f3a01dab91df6d93bfd57a8f7e10d257bf4e8f9f603\" ,\n \"terms\":[{\"dir\":\"give\" ,\n \"select\":{\"kind\":[\"note\"]} ,\n \"stance\":\"want\" ,\n \"with\":[\"role:applier\"]}]}",
+  "inputText": "{\"actor\":\"ed25519:7cf35b36b9d57c62b9f3d5be2eb4d39147afa1b7625cd0032443523254df3bea\" ,\n \"sig\":\"90fe5a915cdb7206c0e8919257f5f6c32341e183f2d4c879eacfe66a55917f4845468e68a89052fa7098762965018521d968276fed8cfc2d681b72db19018c0e\" ,\n \"terms\":[{\"dir\":\"give\" ,\n \"select\":{\"kind\":[\"note\"]} ,\n \"stance\":\"want\" ,\n \"with\":[\"role:applier\"]}]}",
   "operation": "verify-signature",
   "reference": "ed25519:7cf35b36b9d57c62b9f3d5be2eb4d39147afa1b7625cd0032443523254df3bea",
-  "spec": "0.1",
+  "spec": "0.2",
   "tests": "signing-2: the signing bytes are over the canonical form, so whitespace in the input changes nothing",
-  "typeUri": "https://placket.tech/declaration/0.1",
+  "typeUri": "https://placket.tech/declaration/0.2",
   "vector": "signatures/canonical-form-is-signed"
 }

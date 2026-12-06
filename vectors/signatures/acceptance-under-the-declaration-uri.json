@@ -3,15 +3,15 @@
     "valid": false
   },
   "input": {
-    "accord": "sha256:924dff5065970a8e9173b639f9256915dc1df529fe352b4a485c8021fc4653d3",
+    "accord": "sha256:c14613be55f2566c9f210fefe59697c0a9b865f71a96cc15c610fd229965a063",
     "from": "ed25519:a80586279ba17c5360b029018bf025be0169fdb02087e77301774c99eed92117",
-    "sig": "517a23f979ae64fe847adbf09a5b1ab58dd550443a84fce69a2ceff661b57bfccf4f3a8db7e5d524c7891990d41103865d44a37b8cb92fbf4fa68f6bce561904",
-    "view": "sha256:e4ca9b8b665eafb57458bfb8c0d59f3ea5e971b0e51efbc1d1cabb7897209398"
+    "sig": "2284d5650f38b98285e7f30fb09966e00e9e5e0275b30cfb47a775dd89277d41e8a97b5b3f03e019075080cb4a17d3e4bcfcacd07557871cd34a8be585d55c0c",
+    "view": "sha256:770a4236a53e5126c5143356eeaf8f7d8b6983f240cb7b735a2334e4ed2fb071"
   },
   "operation": "verify-signature",
   "reference": "ed25519:a80586279ba17c5360b029018bf025be0169fdb02087e77301774c99eed92117",
-  "spec": "0.1",
+  "spec": "0.2",
   "tests": "signing-2, signing-4: an acceptance's signature fails under the declaration type URI",
-  "typeUri": "https://placket.tech/declaration/0.1",
+  "typeUri": "https://placket.tech/declaration/0.2",
   "vector": "signatures/acceptance-under-the-declaration-uri"
 }

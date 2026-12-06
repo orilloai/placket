@@ -3,6 +3,8 @@
 package ptesting
 
 import (
+	"crypto"
+	"crypto/mldsa"
 	"crypto/sha256"
 	"testing"
 
@@ -19,4 +21,70 @@ func Key(t testing.TB, name string) signing.Key {
 		t.Fatal(err)
 	}
 	return k
+}
+
+// MLDSAKey is the vectors' ML-DSA-87 key of name: its seed is the SHA-256 of "placket vectors:
+// ml-dsa-87 key " and the name (vectors/README.md).
+func MLDSAKey(t testing.TB, name string) signing.MLDSAKey {
+	t.Helper()
+	seed := sha256.Sum256([]byte("placket vectors: ml-dsa-87 key " + name))
+	k, err := signing.NewMLDSAKey(seed[:])
+	if err != nil {
+		t.Fatal(err)
+	}
+	return k
+}
+
+// Pair is the vectors' pair of name: its Ed25519 key and its ML-DSA-87 key, which a mediator signs
+// with (signing-5).
+func Pair(t testing.TB, name string) signing.Pair {
+	t.Helper()
+	p, err := signing.NewPair(Key(t, name), MLDSAKey(t, name))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return p
+}
+
+// Record is the key record of the vectors' pair of name (signing-5).
+func Record(t testing.TB, name string) []byte {
+	t.Helper()
+	r, err := Pair(t, name).Record()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return r
+}
+
+// RecordOf is the key record of a pair (signing-5).
+func RecordOf(t testing.TB, p signing.Pair) []byte {
+	t.Helper()
+	r, err := p.Record()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return r
+}
+
+// hedged is an ML-DSA-87 signer that signs each mu with fresh randomness, as FIPS 204's hedged
+// variant does and a key manager may: two signatures of one message differ.
+type hedged struct{ k *mldsa.PrivateKey }
+
+func (h hedged) PublicKey() []byte { return h.k.PublicKey().Bytes() }
+
+func (h hedged) SignMu(mu []byte) ([]byte, error) { return h.k.Sign(nil, mu, crypto.MLDSAMu) }
+
+// HedgedPair is the vectors' pair of name with a signer that randomizes each ML-DSA-87 signature.
+func HedgedPair(t testing.TB, name string) signing.Pair {
+	t.Helper()
+	seed := sha256.Sum256([]byte("placket vectors: ml-dsa-87 key " + name))
+	k, err := mldsa.NewPrivateKey(mldsa.MLDSA87(), seed[:])
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, err := signing.NewPair(Key(t, name), hedged{k: k})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return p
 }

@@ -5,7 +5,7 @@
   },
   "inputText": "{\"ﬁ\":1,\"😀\":2}",
   "operation": "canonical",
-  "spec": "0.1",
+  "spec": "0.2",
   "tests": "canonical-1: names sort by UTF-16 code units, so U+1F600 comes before U+FB01",
   "vector": "canonical/names-by-utf16"
 }

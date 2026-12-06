@@ -20,11 +20,16 @@ func TestEveryURIUnderTheCardsSpec(t *testing.T) {
 		"envelope":    signing.TypeEnvelope,
 		"answer":      signing.TypeAnswer,
 		"acceptance":  signing.TypeAcceptance,
+		"keys":        signing.TypeKeys,
 		"receipt":     receipts.PredicateType,
+		"close":       receipts.ClosePredicateType,
 		"crossing":    mediator.Extension,
 	} {
 		if want := "https://placket.tech/" + kind + "/" + setup.Spec; uri != want {
 			t.Errorf("the %s URI is %s, want %s", kind, uri, want)
 		}
+	}
+	if want := "placket/" + setup.Spec; signing.MLDSAContext != want {
+		t.Errorf("the ML-DSA context string is %s, want %s", signing.MLDSAContext, want)
 	}
 }

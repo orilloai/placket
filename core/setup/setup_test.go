@@ -147,8 +147,8 @@ func TestErrorTextQuotesNoInput(t *testing.T) {
 	if err == nil || err.Error() != "setup: at" {
 		t.Fatalf("a founding time that breaks the timestamp rule: %v", err)
 	}
-	if len(codes) != 23 {
-		t.Fatalf("the vectors trigger %d of the 23 founding codes", len(codes))
+	if len(codes) != 24 {
+		t.Fatalf("the vectors trigger %d of the 24 founding codes", len(codes))
 	}
 }
 

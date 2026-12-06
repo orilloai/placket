@@ -5,7 +5,7 @@
   },
   "inputText": "{ \"b\": 1, \"a\": [ true ] }",
   "operation": "canonical",
-  "spec": "0.1",
+  "spec": "0.2",
   "tests": "canonical-1: members are sorted and whitespace is dropped",
   "vector": "canonical/members-sorted"
 }

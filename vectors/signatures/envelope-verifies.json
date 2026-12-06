@@ -3,14 +3,14 @@
     "valid": true
   },
   "input": {
-    "hash": "sha256:fdf9ba14b519e36d12d20e845f86b2aee6e88e1a23316693e9bc86aabaa59db1",
+    "hash": "sha256:ec42ec7bf5b9633bc23a00b73b48ee2b9416d87ed921c6dfe72c633eefd97fca",
     "seq": 1,
-    "sig": "ff8f36dc53c97ced73d669ac1427ca378132be95de5d9e76eae4c3b5101f1af0a8e2dcb244579f63708a97b24437bfe88a69920b1f906ecee6b3e8109e740906"
+    "sig": "2a251c0686956a05cb458c747562ff49d45ab7354f582a49ecfbb0e22b9cc9484c02c155d12af44589649ca390326ed13653df019f4136b30564a4ea7b8bba07"
   },
   "operation": "verify-signature",
   "reference": "ed25519:7cf35b36b9d57c62b9f3d5be2eb4d39147afa1b7625cd0032443523254df3bea",
-  "spec": "0.1",
+  "spec": "0.2",
   "tests": "signing-2: an envelope verifies under the envelope type URI by its sender",
-  "typeUri": "https://placket.tech/envelope/0.1",
+  "typeUri": "https://placket.tech/envelope/0.2",
   "vector": "signatures/envelope-verifies"
 }

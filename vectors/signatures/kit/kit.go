@@ -12,6 +12,7 @@ package kit
 import (
 	"bytes"
 	"crypto/ed25519"
+	"crypto/mldsa"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
@@ -165,16 +166,26 @@ type Key struct {
 	Seed    string // 64 lowercase hex
 	Ref     string // ed25519: and the public key in hex
 	private ed25519.PrivateKey
+	// MLSeed is the seed of the name's ML-DSA-87 key, which a mediator signs with beside its Ed25519
+	// key (signing-5): the SHA-256 of "placket vectors: ml-dsa-87 key " and the name, in hex.
+	MLSeed string
+	ml     *mldsa.PrivateKey
 }
 
 // NewKey derives the key of name: its seed is the SHA-256 of "placket vectors: key " and the name.
 func NewKey(name string) Key {
 	seed := sha256.Sum256([]byte("placket vectors: key " + name))
 	p := ed25519.NewKeyFromSeed(seed[:])
+	mlSeed := sha256.Sum256([]byte("placket vectors: ml-dsa-87 key " + name))
+	ml, err := mldsa.NewPrivateKey(mldsa.MLDSA87(), mlSeed[:])
+	if err != nil {
+		panic(err)
+	}
 	k := Key{
 		Name: name, Seed: hex.EncodeToString(seed[:]),
 		Ref:     "ed25519:" + hex.EncodeToString(p.Public().(ed25519.PublicKey)),
 		private: p,
+		MLSeed:  hex.EncodeToString(mlSeed[:]), ml: ml,
 	}
 	keyByRef[k.Ref] = k
 	return k
@@ -182,6 +193,67 @@ func NewKey(name string) Key {
 
 // Sign signs message with the key, raw Ed25519 (RFC 8032).
 func (k Key) Sign(message []byte) []byte { return ed25519.Sign(k.private, message) }
+
+// MLDSAContext is placket's ML-DSA context string for this version (signing-5).
+const MLDSAContext = "placket/" + Spec
+
+// MLSign signs message with the name's ML-DSA-87 key: pure ML-DSA-87 (FIPS 204) under placket's
+// context string, in its deterministic variant, so every run writes the same bytes (signing-5).
+func (k Key) MLSign(message []byte) []byte {
+	sig, err := k.ml.SignDeterministic(message, &mldsa.Options{Context: MLDSAContext})
+	if err != nil {
+		panic(err)
+	}
+	return sig
+}
+
+// MLSignUnder signs message with the name's ML-DSA-87 key under another context string, or with
+// none when context is nil: a signature placket never makes, for the vectors that refuse it.
+func (k Key) MLSignUnder(message []byte, context *string) []byte {
+	var opts *mldsa.Options
+	if context != nil {
+		opts = &mldsa.Options{Context: *context}
+	}
+	sig, err := k.ml.SignDeterministic(message, opts)
+	if err != nil {
+		panic(err)
+	}
+	return sig
+}
+
+// WithML returns the key with the ML-DSA-87 key of other in place of its own: a pair whose Ed25519
+// key is the key's and whose ML-DSA-87 key is other's.
+func (k Key) WithML(other Key) Key {
+	k.ml, k.MLSeed = other.ml, other.MLSeed
+	return k
+}
+
+// MLPublic is the name's ML-DSA-87 public key, 2,592 bytes.
+func (k Key) MLPublic() []byte { return k.ml.PublicKey().Bytes() }
+
+// KeyID is the key id of the name's ML-DSA-87 key: ml-dsa-87: and the hex SHA-256 of its public key
+// (receipt-1).
+func (k Key) KeyID() string {
+	sum := sha256.Sum256(k.MLPublic())
+	return "ml-dsa-87:" + hex.EncodeToString(sum[:])
+}
+
+// TypeKeys is the key record's type URI (signing-4, signing-5).
+const TypeKeys = Root + "keys/" + Spec
+
+// Record is the key record of the name's pair (signing-5): actor, the Ed25519 reference;
+// ml-dsa-87, the ML-DSA-87 public key in hex; and sig, each key's signature over the record's
+// signing bytes under TypeKeys, in hex.
+func (k Key) Record() Obj {
+	body := Obj{"actor": k.Ref, "ml-dsa-87": hex.EncodeToString(k.MLPublic())}
+	m := PAE(TypeKeys, Canon(body))
+	body["sig"] = Obj{"ed25519": hex.EncodeToString(k.Sign(m)), "ml-dsa-87": hex.EncodeToString(k.MLSign(m))}
+	return body
+}
+
+// Algorithms is a predicate's algorithms: the schemes that sign a receipt, in the order of its
+// signatures (receipt-1, receipt-3).
+func Algorithms() []any { return []any{"ed25519", "ml-dsa-87"} }
 
 // Salt derives a salt of n bytes from a label, in lowercase hex.
 func Salt(label string, n int) string {
@@ -202,7 +274,7 @@ func PAE(t string, payload []byte) []byte {
 // card's spec (setup-contract-4).
 const (
 	Root = "https://placket.tech/"
-	Spec = "0.1"
+	Spec = "0.2"
 )
 
 // The type URIs of signing-4, and the other fixed strings of the formats.

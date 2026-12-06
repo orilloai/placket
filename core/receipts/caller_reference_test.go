@@ -13,15 +13,15 @@ import (
 // first receipt (receipt-6, signing-2).
 func TestAListWhollyAnotherMediatorsFailsAtItsFirstReceipt(t *testing.T) {
 	t.Parallel()
-	med, other := ptesting.Key(t, "mediator"), ptesting.Key(t, "stranger")
+	med, other := ptesting.Pair(t, "mediator"), ptesting.Pair(t, "stranger")
 	list, _ := chain(t, other, 3)
-	if _, err := receipts.Verify(other.Reference(), list); err != nil {
+	if _, err := receipts.Verify(ptesting.RecordOf(t, other), list); err != nil {
 		t.Fatalf("the list does not verify under its own signer: %v", err)
 	}
-	if _, err := receipts.Verify(med.Reference(), list); !isCode(err, receipts.CodeSignature, 0) {
+	if _, err := receipts.Verify(ptesting.RecordOf(t, med), list); !isCode(err, receipts.CodeSignature, 0) {
 		t.Fatalf("Verify = %v, want signature at 0", err)
 	}
-	if _, err := receipts.VerifySubset(med.Reference(), list); !isCode(err, receipts.CodeSignature, 0) {
+	if _, err := receipts.VerifySubset(ptesting.RecordOf(t, med), list); !isCode(err, receipts.CodeSignature, 0) {
 		t.Fatalf("VerifySubset = %v, want signature at 0", err)
 	}
 }

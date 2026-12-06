@@ -31,12 +31,12 @@ func TestReceiptsAreVerifiedUnderTheSetsMediatorNeverTheirOwn(t *testing.T) {
 	real.add(t, sub, pred)
 	e := w.evidence()
 	e.Receipts = real.list
-	if r, err := Check(e); err != nil || r.Mediator != ptesting.Key(t, "mediator").Reference() {
+	if r, err := Check(e); err != nil || r.Mediator != ptesting.Pair(t, "mediator").Reference() {
 		t.Fatalf("signed by the set's mediator: %+v, %v", r, err)
 	}
 
 	forged := newSigner(t)
-	forged.key = ptesting.Key(t, "stranger")
+	forged.key = ptesting.Pair(t, "stranger")
 	forged.add(t, sub, pred)
 	fs, err := receipts.Decode(forged.list[0])
 	if err != nil || fs.Predicate.Mediator != ptesting.Key(t, "stranger").Reference() {

@@ -3,14 +3,14 @@
     "valid": false
   },
   "input": {
-    "hash": "sha256:fdf9ba14b519e36d12d20e845f86b2aee6e88e1a23316693e9bc86aabaa59db1",
+    "hash": "sha256:ec42ec7bf5b9633bc23a00b73b48ee2b9416d87ed921c6dfe72c633eefd97fca",
     "seq": 1,
-    "sig": "2a6e14738d93c27313be687371dd714b48bb3fb1525d3a96ff3e1b711fb245ded31ae123395514101a221160f71ed52f81a212b8cceb810d4c85be8444ee870c"
+    "sig": "b1dd4cfb3c370d62ed585cf714e4be0cd06ddb381b9e0463099f41b5baa8468d506c39899955eef5d53c4ba8f70096c5cf618f55fe2b0847c6e5b85ef5a01505"
   },
   "operation": "verify-signature",
   "reference": "ed25519:7cf35b36b9d57c62b9f3d5be2eb4d39147afa1b7625cd0032443523254df3bea",
-  "spec": "0.1",
+  "spec": "0.2",
   "tests": "signing-2: an envelope signed by another key fails under the caller's",
-  "typeUri": "https://placket.tech/envelope/0.1",
+  "typeUri": "https://placket.tech/envelope/0.2",
   "vector": "signatures/envelope-by-another-key"
 }

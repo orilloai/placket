@@ -17,7 +17,7 @@ import (
 // included, reaches the lines Show writes.
 func TestDecodeRefusesAnUnplacedPredicate(t *testing.T) {
 	t.Parallel()
-	med := ptesting.Key(t, "mediator")
+	med := ptesting.Pair(t, "mediator")
 	from, to, _, _ := questionParties(t)
 	statement := func(seq int64, prev string) map[string]any {
 		p := predicateOf(receipts.KindCrossing, from, to, "pass", "ok", receipts.Envelope{Sender: from, Seq: 1, Hash: mhash})
@@ -93,7 +93,7 @@ func TestDecodeRefusesAnUnplacedPredicate(t *testing.T) {
 		if lines, err := receipts.Show(r); lines != nil || !isCode(err, c.code, 0) {
 			t.Fatalf("%s: Show got %q, %v, want %s at index 0", c.name, lines, err, c.code)
 		}
-		if _, err := receipts.Verify(med.Reference(), [][]byte{r}); !isCode(err, c.code, 0) {
+		if _, err := receipts.Verify(ptesting.RecordOf(t, med), [][]byte{r}); !isCode(err, c.code, 0) {
 			t.Fatalf("%s: Verify got %v, want %s at index 0", c.name, err, c.code)
 		}
 	}
@@ -101,7 +101,7 @@ func TestDecodeRefusesAnUnplacedPredicate(t *testing.T) {
 	// Decode reads the same statement Verify yields.
 	r, _ := signed(t, med, statement(1, ""))
 	got, err1 := receipts.Decode(r)
-	want, err2 := receipts.Verify(med.Reference(), [][]byte{r})
+	want, err2 := receipts.Verify(ptesting.RecordOf(t, med), [][]byte{r})
 	if err1 != nil || err2 != nil || len(want) != 1 || !reflect.DeepEqual(got, want[0].Statement()) {
 		t.Fatalf("Decode read %+v, Verify %+v (%v, %v)", got, want, err1, err2)
 	}

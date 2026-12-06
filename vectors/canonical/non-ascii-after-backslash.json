@@ -5,7 +5,7 @@
   },
   "inputText": "\"\\é\"",
   "operation": "canonical",
-  "spec": "0.1",
+  "spec": "0.2",
   "tests": "canonical-6: a character outside ASCII after a backslash is invalid-json at that byte",
   "vector": "canonical/non-ascii-after-backslash"
 }

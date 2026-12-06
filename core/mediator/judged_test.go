@@ -16,7 +16,7 @@ import (
 func judgedMediator(t *testing.T) *mediator.Mediator {
 	t.Helper()
 	set, at := ptesting.Founding(t, "judged")
-	m, err := mediator.Found(set, ptesting.Key(t, "mediator"), at)
+	m, err := mediator.Found(set, ptesting.Pair(t, "mediator"), at)
 	if err != nil {
 		t.Fatal(err)
 	}

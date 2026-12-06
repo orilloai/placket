@@ -16,7 +16,7 @@ func FuzzGet(f *testing.F) {
 	p, ap := ptesting.Key(f, "proposer"), ptesting.Key(f, "applier")
 	f.Add(ap.Reference())
 	f.Add(p.Reference())
-	f.Add(ptesting.Key(f, "mediator").Reference())
+	f.Add(ptesting.Pair(f, "mediator").Reference())
 	f.Add("ed25519:")
 	f.Add("")
 	for _, s := range seeds.Values(f, "founding", "actor", "principal", "mediator") {

@@ -103,7 +103,7 @@ func canonicalOf(t testing.TB, v any) []byte {
 func judgedFound(t testing.TB, sender, receiver []map[string]any) *mediator.Mediator {
 	t.Helper()
 	_, at := ptesting.Founding(t, "ask-and-log")
-	m, err := mediator.Found(judgedSet(t, sender, receiver), ptesting.Key(t, "mediator"), at)
+	m, err := mediator.Found(judgedSet(t, sender, receiver), ptesting.Pair(t, "mediator"), at)
 	if err != nil {
 		t.Fatalf("the judged set does not found: %v", err)
 	}
@@ -221,7 +221,7 @@ func TestJudgesRunsGivesRejectionRows(t *testing.T) {
 	receiver := []map[string]any{maybeOn("get", "proposer", "report", ab)}
 	set := judgedSet(t, sender, receiver)
 	_, foundedAt := ptesting.Founding(t, "ask-and-log")
-	med := ptesting.Key(t, "mediator")
+	med := ptesting.Pair(t, "mediator")
 	closed, _, _, err := mediator.Close(set, nil, nil, nil, foundedAt, med, foundedAt)
 	if err != nil {
 		t.Fatal(err)
@@ -325,6 +325,7 @@ func scenarioOf(t testing.TB, name string) scenario {
 		Acceptances json.RawMessage   `json:"acceptances"`
 		FoundedAt   string            `json:"foundedAt"`
 		Keys        map[string]string `json:"keys"`
+		MLDSAKeys   map[string]string `json:"mlDsaKeys"`
 		Mediator    string            `json:"mediator"`
 		Steps       []struct {
 			As, At, Op  string
@@ -337,6 +338,17 @@ func scenarioOf(t testing.TB, name string) scenario {
 	}
 	if err := json.Unmarshal(b, &v); err != nil || len(v.Steps) == 0 || v.Steps[0].Op != "give" {
 		t.Fatalf("%s: %v", rel, err)
+	}
+	mlKeyOf := func(n string) signing.MLDSAKey {
+		seed, err := hex.DecodeString(v.MLDSAKeys[n])
+		if err != nil {
+			t.Fatal(err)
+		}
+		k, err := signing.NewMLDSAKey(seed)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return k
 	}
 	keyOf := func(n string) signing.Key {
 		seed, err := hex.DecodeString(v.Keys[n])
@@ -357,7 +369,11 @@ func scenarioOf(t testing.TB, name string) scenario {
 	for _, o := range v.Openings {
 		in.Openings.ByActor[o.Actor] = o.Opening
 	}
-	m, err := mediator.Found(in, keyOf(v.Mediator), v.FoundedAt)
+	pair, err := signing.NewPair(keyOf(v.Mediator), mlKeyOf(v.Mediator))
+	if err != nil {
+		t.Fatal(err)
+	}
+	m, err := mediator.Found(in, pair, v.FoundedAt)
 	if err != nil {
 		t.Fatalf("%s: %v", rel, err)
 	}

@@ -5,7 +5,7 @@
   },
   "inputText": "1e-999999999",
   "operation": "canonical",
-  "spec": "0.1",
+  "spec": "0.2",
   "tests": "canonical-5: a huge negative exponent is fractional-number",
   "vector": "canonical/huge-negative-exponent"
 }

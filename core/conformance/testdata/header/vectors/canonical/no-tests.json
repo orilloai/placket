@@ -1,6 +1,6 @@
 {
   "vector": "canonical/no-tests",
-  "spec": "0.1",
+  "spec": "0.2",
   "operation": "canonical",
   "inputText": "{}",
   "expect": {"canonicalHex": "7b7d", "hash": "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"}

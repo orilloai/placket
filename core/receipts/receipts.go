@@ -16,7 +16,9 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
+	"errors"
 	"strconv"
+	"strings"
 
 	"github.com/orilloai/placket/core/canonical"
 	"github.com/orilloai/placket/core/composition"
@@ -29,8 +31,20 @@ import (
 const (
 	PayloadType   = "application/vnd.in-toto+json"
 	StatementType = "https://in-toto.io/Statement/v1"
-	PredicateType = "https://placket.tech/receipt/0.1"
+	PredicateType = "https://placket.tech/receipt/0.2"
 )
+
+// Algorithms is the list of the schemes that sign a receipt or a close, in the order of its
+// signatures: a predicate's algorithms, exactly this in this version (receipt-1, receipt-3, signing-5).
+var Algorithms = []string{signing.AlgorithmEd25519, signing.AlgorithmMLDSA87}
+
+// placketURIs starts every URI of placket's: a predicate type under it that is not this version's is
+// another version's (receipt-12).
+const placketURIs = "https://placket.tech/"
+
+// reservedKeyID starts the key id of the signature slot reserved for a later version's SLH-DSA
+// signature over chain heads, read for shape only (receipt-1).
+const reservedKeyID = "slh-dsa-"
 
 // The kinds of receipt (receipt-3).
 const (
@@ -62,9 +76,11 @@ type Code string
 
 // The codes, in the order of the two tables.
 const (
-	CodeReference     Code = "reference"
-	CodeNotCanonical  Code = "not-canonical"
-	CodePayloadType   Code = "payload-type"
+	CodeReference    Code = "reference"
+	CodeNotCanonical Code = "not-canonical"
+	CodePayloadType  Code = "payload-type"
+	// CodeVersion is row 2a's: a receipt or close of another protocol version (receipt-12).
+	CodeVersion       Code = "version"
 	CodeSignature     Code = "signature"
 	CodeStatementType Code = "statement-type"
 	CodeMediator      Code = "mediator"
@@ -79,6 +95,9 @@ const (
 	// CodeStatement is not a code of the protocol: Build was given a statement no verifier would
 	// accept.
 	CodeStatement Code = "statement"
+	// CodeSigner is not a code of the protocol: the mediator's ML-DSA-87 signer failed, so Build or
+	// BuildClose wrote no receipt (signing-5, record 0017).
+	CodeSigner Code = "signer"
 )
 
 // Error is a failed verification or reconciliation: its code, the index of the receipt it failed at,
@@ -248,7 +267,7 @@ func Digest(salt, body []byte) string {
 
 func (p Predicate) value() shape.Object {
 	o := shape.Object{
-		"accord": p.Accord, "card": p.Card, "mediator": p.Mediator, "kind": p.Kind,
+		"accord": p.Accord, "card": p.Card, "mediator": p.Mediator, "algorithms": algorithms(), "kind": p.Kind,
 		"from": p.From, "to": p.To, "seq": p.Seq, "at": p.At,
 		"envelope": shape.Object{"sender": p.Envelope.Sender, "seq": p.Envelope.Seq, "hash": p.Envelope.Hash},
 		"verdict":  p.Verdict, "reason": p.Reason, "by": p.By.value(),
@@ -259,11 +278,21 @@ func (p Predicate) value() shape.Object {
 	return o
 }
 
-// Build writes the receipt of subject and predicate, signed by the mediator's key, and returns it and
-// its statement, whose ID is the receipt's id (receipt-1, record 0002). The
-// predicate's mediator is the key's reference, whatever it held. A statement the verifier's row 4
-// would refuse is not written.
-func Build(subject Subject, predicate Predicate, key signing.Key) ([]byte, Verified, error) {
+// algorithms returns Algorithms as a predicate's value.
+func algorithms() []any {
+	out := make([]any, len(Algorithms))
+	for i, a := range Algorithms {
+		out[i] = a
+	}
+	return out
+}
+
+// Build writes the receipt of subject and predicate, signed by both keys of the mediator's pair, and
+// returns it and its statement, whose ID is the receipt's id (receipt-1, signing-5, record 0002). The
+// predicate's mediator is the pair's reference, whatever it held. A statement the verifier's row 4
+// would refuse is not written (statement), and nor is a receipt whose ML-DSA-87 signer failed
+// (signer).
+func Build(subject Subject, predicate Predicate, key signing.Pair) ([]byte, Verified, error) {
 	predicate.Mediator = key.Reference()
 	statement := shape.Encode(shape.Object{
 		"_type":         StatementType,
@@ -275,16 +304,32 @@ func Build(subject Subject, predicate Predicate, key signing.Key) ([]byte, Verif
 	if _, placed := r.placed(); !ok || !placed {
 		return nil, Verified{}, &Error{Code: CodeStatement, Index: -1}
 	}
-	sig, err := signing.SignPayload(PayloadType, statement, key)
+	receipt, err := envelope(statement, key)
 	if err != nil {
-		return nil, Verified{}, &Error{Code: CodeStatement, Index: -1}
+		return nil, Verified{}, err
 	}
-	receipt := shape.Encode(shape.Object{
+	return receipt, Verified{s: r.Statement}, nil
+}
+
+// envelope signs a statement with both keys of the pair and writes the receipt's envelope: its
+// payload, and one signature entry per scheme of Algorithms, in that order (receipt-1, signing-5).
+func envelope(statement []byte, key signing.Pair) ([]byte, error) {
+	ed, ml, err := key.SignPayload(PayloadType, statement)
+	if err != nil {
+		var e *signing.Error
+		if errors.As(err, &e) && e.Code == signing.CodeSigner {
+			return nil, &Error{Code: CodeSigner, Index: -1}
+		}
+		return nil, &Error{Code: CodeStatement, Index: -1}
+	}
+	return shape.Encode(shape.Object{
 		"payloadType": PayloadType,
 		"payload":     base64.StdEncoding.EncodeToString(statement),
-		"signatures":  []any{shape.Object{"keyid": predicate.Mediator, "sig": base64.StdEncoding.EncodeToString(sig)}},
-	})
-	return receipt, Verified{s: r.Statement}, nil
+		"signatures": []any{
+			shape.Object{"keyid": key.Reference(), "sig": base64.StdEncoding.EncodeToString(ed)},
+			shape.Object{"keyid": key.KeyID(), "sig": base64.StdEncoding.EncodeToString(ml)},
+		},
+	}), nil
 }
 
 func typedHash(canonicalBytes []byte) string {
@@ -299,9 +344,9 @@ func isCanonical(b []byte) bool {
 	return err == nil && bytes.Equal(c, b)
 }
 
-// open reads one receipt through rows 1 to 3 of section 8 under the mediator's reference. The
+// open reads one receipt through rows 1 to 3 of section 8 under the mediator's key record. The
 // receipt's own bytes need only be accepted by the canonical form; its payload must be canonical.
-func open(receipt []byte, mediator string) ([]byte, Code) {
+func open(receipt []byte, keys signing.Keys) ([]byte, Code) {
 	v, _, err := shape.Decode(receipt)
 	if err != nil {
 		return nil, CodeNotCanonical
@@ -320,24 +365,70 @@ func open(receipt []byte, mediator string) ([]byte, Code) {
 	if o == nil || o["payloadType"] != PayloadType {
 		return nil, CodePayloadType
 	}
+	// Row 2a.
+	if otherVersion(payload) {
+		return nil, CodeVersion
+	}
 	// Row 3.
 	if payload == nil || !shape.Only(o, "payloadType", "payload", "signatures") {
 		return nil, CodeSignature
 	}
 	sigs, ok := o["signatures"].([]any)
-	if !ok || len(sigs) != 1 {
+	if !ok || len(sigs) < len(Algorithms) || len(sigs) > len(Algorithms)+1 {
 		return nil, CodeSignature
 	}
-	entry, ok := sigs[0].(shape.Object)
-	if !ok || !shape.Only(entry, "keyid", "sig") || entry["keyid"] != mediator {
+	ed, ok := signature(sigs[0], keys.Reference(), 64)
+	if !ok {
 		return nil, CodeSignature
 	}
-	s, _ := entry["sig"].(string)
-	sig, ok := shape.Base64(s)
-	if !ok || len(sig) != 64 || !signing.VerifyPayload(PayloadType, payload, sig, mediator) {
+	ml, ok := signature(sigs[1], keys.KeyID(), signing.MLDSASignatureSize)
+	if !ok {
+		return nil, CodeSignature
+	}
+	if len(sigs) > len(Algorithms) && !reserved(sigs[len(Algorithms)]) {
+		return nil, CodeSignature
+	}
+	if !keys.VerifyPayload(PayloadType, payload, ed, ml) {
 		return nil, CodeSignature
 	}
 	return payload, ""
+}
+
+// signature reads one entry of a receipt's signatures: exactly keyid, which must be keyid, and sig,
+// standard base64 of n bytes (receipt-1).
+func signature(v any, keyid string, n int) ([]byte, bool) {
+	entry, ok := v.(shape.Object)
+	if !ok || !shape.Only(entry, "keyid", "sig") || keyid == "" || entry["keyid"] != keyid {
+		return nil, false
+	}
+	s, _ := entry["sig"].(string)
+	sig, ok := shape.Base64(s)
+	return sig, ok && len(sig) == n
+}
+
+// reserved reads the entry reserved for a later version's SLH-DSA signature for its shape only:
+// exactly keyid, a string that starts with slh-dsa-, and sig, standard base64 (receipt-1).
+func reserved(v any) bool {
+	entry, ok := v.(shape.Object)
+	if !ok || !shape.Only(entry, "keyid", "sig") {
+		return false
+	}
+	keyid, _ := entry["keyid"].(string)
+	s, _ := entry["sig"].(string)
+	_, ok = shape.Base64(s)
+	return ok && strings.HasPrefix(keyid, reservedKeyID)
+}
+
+// otherVersion reports whether a payload's statement names a predicate type under placket's URIs
+// that is neither this version's receipt's nor its close's (receipt-12).
+func otherVersion(payload []byte) bool {
+	v, _, err := shape.Decode(payload)
+	if err != nil {
+		return false
+	}
+	o, _ := v.(shape.Object)
+	t, _ := o["predicateType"].(string)
+	return strings.HasPrefix(t, placketURIs) && t != PredicateType && t != ClosePredicateType
 }
 
 // A reading is a statement read by row 4, with the members of its predicate rows 5 and 6 read, as
@@ -353,6 +444,20 @@ type reading struct {
 func (r reading) named() bool {
 	s, ok := r.mediator.(string)
 	return ok && isReference(s)
+}
+
+// algorithmsHold reports whether a predicate's algorithms is exactly Algorithms (receipt-3).
+func algorithmsHold(v any) bool {
+	list, ok := v.([]any)
+	if !ok || len(list) != len(Algorithms) {
+		return false
+	}
+	for i, a := range Algorithms {
+		if list[i] != a {
+			return false
+		}
+	}
+	return true
 }
 
 // placed reads the predicate's seq as receipt-10 gives it, a whole number from 1 to 2^53 - 1, and
@@ -408,8 +513,8 @@ func readStatement(payload []byte) (reading, bool) {
 	out.Subject = Subject{Name: name, Digest: digest}
 
 	p, ok := o["predicate"].(shape.Object)
-	if !ok || !shape.Only(p, "accord", "card", "kind", "from", "to", "at", "envelope", "verdict", "reason", "by", "",
-		"mediator", "seq", "prev") {
+	if !ok || !shape.Only(p, "accord", "card", "algorithms", "kind", "from", "to", "at", "envelope", "verdict", "reason", "by", "",
+		"mediator", "seq", "prev") || !algorithmsHold(p["algorithms"]) {
 		return out, false
 	}
 	var pr Predicate

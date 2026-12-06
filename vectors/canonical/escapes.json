@@ -5,7 +5,7 @@
   },
   "inputText": "\"\\\"\\\\\\u0001\\u0009\\u00e9\\u007f\"",
   "operation": "canonical",
-  "spec": "0.1",
+  "spec": "0.2",
   "tests": "canonical-1: only quotes, backslashes and controls are escaped; e-acute and U+007F are written as their bytes",
   "vector": "canonical/escapes"
 }

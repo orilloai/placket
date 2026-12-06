@@ -23,7 +23,7 @@ func FuzzCheck(f *testing.F) {
 		e.Subset = true
 		_, _ = Check(e)
 		e.Founding = nil
-		e.Mediator = "ed25519:00"
+		e.Mediator = []byte("ed25519:00")
 		_, _ = Check(e)
 	})
 }

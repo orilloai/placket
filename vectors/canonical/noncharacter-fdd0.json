@@ -5,7 +5,7 @@
   },
   "inputText": "[\"\\ufdd0\"]",
   "operation": "canonical",
-  "spec": "0.1",
+  "spec": "0.2",
   "tests": "canonical-9: U+FDD0 written as an escape is invalid-string at the string's quote",
   "vector": "canonical/noncharacter-fdd0"
 }

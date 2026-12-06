@@ -39,7 +39,7 @@ func (m *Mediator) Closed() (Closed, bool) {
 // time of the closings already written, not at at: every question still open is closed at that time,
 // and the close receipt written at it. It returns the closed mediator, the closings' outcomes in
 // order, and the close.
-func Close(in founding.Inputs, list [][]byte, open []Open, deliveries []Queued, foundedAt string, key signing.Key, at string) (*Mediator, []Outcome, Closed, error) {
+func Close(in founding.Inputs, list [][]byte, open []Open, deliveries []Queued, foundedAt string, key signing.Pair, at string) (*Mediator, []Outcome, Closed, error) {
 	r, err := rebuild(in, list, open, deliveries, foundedAt, key, at, false)
 	if err != nil {
 		return nil, nil, Closed{}, err
@@ -80,7 +80,7 @@ func Close(in founding.Inputs, list [][]byte, open []Open, deliveries []Queued, 
 	c := receipts.Close{Accord: m.accord.ID(), Card: m.accord.Card(), At: when, Chains: finals(chains), Unfetched: m.unfetched()}
 	receipt, verified, err := receipts.BuildClose(c, key)
 	if err != nil {
-		return nil, nil, Closed{}, failure(CodeInternal)
+		return nil, nil, Closed{}, unwritten(err)
 	}
 	cl, _ := verified.Close()
 	m.commit(b)

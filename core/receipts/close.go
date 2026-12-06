@@ -1,7 +1,6 @@
 package receipts
 
 import (
-	"encoding/base64"
 	"strconv"
 	"strings"
 
@@ -12,7 +11,7 @@ import (
 
 // ClosePredicateType is the predicate type of a close receipt (close-2). It ends in the protocol
 // number, the card's spec (setup-contract-4), as each placket URI does.
-const ClosePredicateType = "https://placket.tech/close/0.1"
+const ClosePredicateType = "https://placket.tech/close/0.2"
 
 // closeSubject is the name of a close's one subject: the Accord, by the digest of its founding set
 // (close-2).
@@ -66,33 +65,29 @@ func (c Close) statement() []byte {
 		"subject":       []any{shape.Object{"name": closeSubject, "digest": shape.Object{"sha256": strings.TrimPrefix(c.Accord, canonical.HashPrefix)}}},
 		"predicateType": ClosePredicateType,
 		"predicate": shape.Object{
-			"accord": c.Accord, "card": c.Card, "mediator": c.Mediator, "at": c.At,
+			"accord": c.Accord, "card": c.Card, "mediator": c.Mediator, "algorithms": algorithms(), "at": c.At,
 			"chains": chains, "unfetched": unfetched,
 		},
 	})
 }
 
-// BuildClose writes the close receipt of c, signed by the mediator's key, and returns it and its
-// close, whose ID is the receipt's id (close-2, record 0010). The close's mediator is the key's
-// reference, whatever it held, and its ID is ignored. A statement the verifier's row 4 would refuse
+// BuildClose writes the close receipt of c, signed by both keys of the mediator's pair, and returns it
+// and its close, whose ID is the receipt's id (close-2, signing-5, record 0010). The close's mediator
+// is the pair's reference, whatever it held, and its ID is ignored. A close whose ML-DSA-87 signer
+// failed is not written (signer). A statement the verifier's row 4 would refuse
 // is not written. Which chains and deliveries it lists is its caller's: the verifier's row 8 holds
 // them to the list.
-func BuildClose(c Close, key signing.Key) ([]byte, Verified, error) {
+func BuildClose(c Close, key signing.Pair) ([]byte, Verified, error) {
 	c.Mediator = key.Reference()
 	statement := c.statement()
 	r, ok := readClose(statement)
 	if !ok || !isReference(c.Mediator) {
 		return nil, Verified{}, &Error{Code: CodeStatement, Index: -1}
 	}
-	sig, err := signing.SignPayload(PayloadType, statement, key)
+	receipt, err := envelope(statement, key)
 	if err != nil {
-		return nil, Verified{}, &Error{Code: CodeStatement, Index: -1}
+		return nil, Verified{}, err
 	}
-	receipt := shape.Encode(shape.Object{
-		"payloadType": PayloadType,
-		"payload":     base64.StdEncoding.EncodeToString(statement),
-		"signatures":  []any{shape.Object{"keyid": c.Mediator, "sig": base64.StdEncoding.EncodeToString(sig)}},
-	})
 	closed := r.Close
 	return receipt, Verified{c: &closed}, nil
 }
@@ -146,7 +141,8 @@ func readClose(payload []byte) (closeReading, bool) {
 	}
 	digest, _ := dg["sha256"].(string)
 	p, ok := o["predicate"].(shape.Object)
-	if !ok || !shape.Only(p, "accord", "card", "at", "chains", "unfetched", "", "mediator") {
+	if !ok || !shape.Only(p, "accord", "card", "algorithms", "at", "chains", "unfetched", "", "mediator") ||
+		!algorithmsHold(p["algorithms"]) {
 		return out, false
 	}
 	str := func(k string, valid func(string) bool) (string, bool) {
@@ -228,7 +224,8 @@ func DecodeClose(receipt []byte) (Close, error) {
 
 // payloadOf reads a receipt's payload, as Decode and DecodeClose do, without verifying anything: the
 // receipt's bytes, accepted by the canonical form, and its payload in standard base64 in its one
-// encoding, exactly its own canonical form, as the verifier's row 1 reads them (receipt-1).
+// encoding, exactly its own canonical form, as the verifier's row 1 reads them (receipt-1), and of
+// this version, as row 2a reads it (receipt-12).
 func payloadOf(receipt []byte) ([]byte, error) {
 	v, _, err := shape.Decode(receipt)
 	if err != nil {
@@ -242,6 +239,9 @@ func payloadOf(receipt []byte) ([]byte, error) {
 	}
 	if !isCanonical(payload) {
 		return nil, &Error{Code: CodeNotCanonical, Index: 0}
+	}
+	if otherVersion(payload) {
+		return nil, &Error{Code: CodeVersion, Index: 0}
 	}
 	return payload, nil
 }

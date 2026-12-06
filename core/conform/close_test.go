@@ -15,7 +15,7 @@ import (
 func closedJournal(t *testing.T, at string) ([][]byte, founding.Inputs, string, mediator.Closed) {
 	t.Helper()
 	set, foundedAt := ptesting.Founding(t, "ask-and-log")
-	key := ptesting.Key(t, "mediator")
+	key := ptesting.Pair(t, "mediator")
 	m, err := mediator.Found(set, key, foundedAt)
 	if err != nil {
 		t.Fatal(err)
@@ -56,7 +56,7 @@ func TestClosedClosingConforms(t *testing.T) {
 	if d := r.Decisions[1]; d.Index != 1 || d.By != (receipts.By{Decider: receipts.ByMediator, Event: receipts.EventClose}) || d.Witness != "" || !d.Checked {
 		t.Fatalf("the closed closing's decision %+v", d)
 	}
-	if r, err := Check(Evidence{Accord: accord, Mediator: ptesting.Key(t, "mediator").Reference(), Receipts: list}); err != nil || r.Close != closed.ID || len(r.Decisions) != 2 {
+	if r, err := Check(Evidence{Accord: accord, Mediator: ptesting.Record(t, "mediator"), Receipts: list}); err != nil || r.Close != closed.ID || len(r.Decisions) != 2 {
 		t.Fatalf("without a founding set: %+v, %v", r, err)
 	}
 
@@ -94,7 +94,7 @@ func TestClosedClosingConforms(t *testing.T) {
 
 	// A close of another Accord, the only receipt.
 	other := "sha256:" + strings.Repeat("ab", 32)
-	cl, _, err := receipts.BuildClose(receipts.Close{Accord: other, Card: ask.Predicate.Card, At: "2026-11-12T09:30:00Z"}, ptesting.Key(t, "mediator"))
+	cl, _, err := receipts.BuildClose(receipts.Close{Accord: other, Card: ask.Predicate.Card, At: "2026-11-12T09:30:00Z"}, ptesting.Pair(t, "mediator"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -102,7 +102,7 @@ func TestClosedClosingConforms(t *testing.T) {
 		t.Fatalf("a close of another Accord: %v, want accord at 0", err)
 	}
 	// The close of an Accord with no receipts: the set founds at the close's time.
-	_, _, empty, err := mediator.Close(set, nil, nil, nil, "2026-11-12T08:00:00Z", ptesting.Key(t, "mediator"), "2026-11-12T09:30:00Z")
+	_, _, empty, err := mediator.Close(set, nil, nil, nil, "2026-11-12T08:00:00Z", ptesting.Pair(t, "mediator"), "2026-11-12T09:30:00Z")
 	if err != nil {
 		t.Fatal(err)
 	}

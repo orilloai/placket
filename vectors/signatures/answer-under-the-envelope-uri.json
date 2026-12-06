@@ -3,18 +3,18 @@
     "valid": false
   },
   "input": {
-    "accord": "sha256:924dff5065970a8e9173b639f9256915dc1df529fe352b4a485c8021fc4653d3",
+    "accord": "sha256:c14613be55f2566c9f210fefe59697c0a9b865f71a96cc15c610fd229965a063",
     "action": "accepted",
     "digest": "aa7eb7aef4421a15042c1d350fb0c7c5fdb96b6976964c934f85331fe026fecf",
     "from": "ed25519:375dea8c4519dbae84fc9eb513e97eb4b693968ef37d52ac10da7b79250c6a22",
     "question": "sha256:713cb8a02f99b328f5e1f5543bfd4c461c55165e469e187413f20157e7c0b54f",
     "release": true,
-    "sig": "d62239972fdc18dc03fdb7d60ac933df950d301b9d879763986a93197fc7a914d45ad80b9bcec72b4ea1c0c5939b9d7ac4ff0a56c3409993e966122bc98a9a08"
+    "sig": "1b02940c071ed99cf283ea958078b3b8946c7851fb2db6fedc819a31f1ac4358b8007e9e474264f2a1f144597aeb526a6e7f36f28e805f6ae8e5dd9fabd66102"
   },
   "operation": "verify-signature",
   "reference": "ed25519:375dea8c4519dbae84fc9eb513e97eb4b693968ef37d52ac10da7b79250c6a22",
-  "spec": "0.1",
+  "spec": "0.2",
   "tests": "signing-2, signing-4: an answer call's signature fails under the envelope type URI",
-  "typeUri": "https://placket.tech/envelope/0.1",
+  "typeUri": "https://placket.tech/envelope/0.2",
   "vector": "signatures/answer-under-the-envelope-uri"
 }

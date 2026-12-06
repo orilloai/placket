@@ -15,7 +15,7 @@ import (
 // that fits verifies (U3).
 func TestByFitsTheReceipt(t *testing.T) {
 	t.Parallel()
-	med := ptesting.Key(t, "mediator")
+	med := ptesting.Pair(t, "mediator")
 	asker, receiver, answerer, _ := questionParties(t)
 	env := receipts.Envelope{Sender: asker, Seq: 1, Hash: mhash}
 	asked := receipts.Subject{Name: "proposal", Digest: digestOf(1)}
@@ -64,7 +64,7 @@ func TestByFitsTheReceipt(t *testing.T) {
 					predicateOf(c.kind, asker, receiver, c.verdict, c.reason, receipts.Envelope{Sender: asker, Seq: 2, Hash: mhash})}
 			}
 			e.pred.By = c.by
-			_, err := receipts.Verify(med.Reference(), journal(t, med, []entry{ask, e}))
+			_, err := receipts.Verify(ptesting.RecordOf(t, med), journal(t, med, []entry{ask, e}))
 			if c.ok && err != nil {
 				t.Fatalf("refused: %v", err)
 			}
@@ -79,7 +79,7 @@ func TestByFitsTheReceipt(t *testing.T) {
 // by, and a crossing receipt an answer decided that is not a release fails release (U3).
 func TestByOfAReleaseIsItsClosings(t *testing.T) {
 	t.Parallel()
-	med := ptesting.Key(t, "mediator")
+	med := ptesting.Pair(t, "mediator")
 	asker, receiver, answerer, _ := questionParties(t)
 	env := receipts.Envelope{Sender: asker, Seq: 1, Hash: mhash}
 	asked := receipts.Subject{Name: "proposal", Digest: digestOf(1)}
@@ -91,21 +91,21 @@ func TestByOfAReleaseIsItsClosings(t *testing.T) {
 		return e
 	}
 	other := receipts.By{Decider: receipts.ByAnswer, Answer: "sha256:" + strings.Repeat("b2", 32)}
-	if _, err := receipts.Verify(med.Reference(), journal(t, med, []entry{ask, accept, release(answerBy)})); err != nil {
+	if _, err := receipts.Verify(ptesting.RecordOf(t, med), journal(t, med, []entry{ask, accept, release(answerBy)})); err != nil {
 		t.Fatalf("a release with its closing's by: %v", err)
 	}
 	for name, last := range map[string]entry{
 		"another answer's by": release(other),
 		"the terms' by":       release(receipts.By{Decider: receipts.ByTerms}),
 	} {
-		if _, err := receipts.Verify(med.Reference(), journal(t, med, []entry{ask, accept, last})); !isCode(err, receipts.CodeRelease, 2) {
+		if _, err := receipts.Verify(ptesting.RecordOf(t, med), journal(t, med, []entry{ask, accept, last})); !isCode(err, receipts.CodeRelease, 2) {
 			t.Fatalf("%s: got %v, want release at index 2", name, err)
 		}
 	}
 	give := entry{receipts.Subject{Name: "note", Digest: digestOf(3)},
 		predicateOf(receipts.KindCrossing, asker, receiver, "pass", "ok", receipts.Envelope{Sender: asker, Seq: 5, Hash: mhash})}
 	give.pred.By = answerBy
-	if _, err := receipts.Verify(med.Reference(), journal(t, med, []entry{give})); !isCode(err, receipts.CodeRelease, 0) {
+	if _, err := receipts.Verify(ptesting.RecordOf(t, med), journal(t, med, []entry{give})); !isCode(err, receipts.CodeRelease, 0) {
 		t.Fatalf("an answer's crossing receipt of no question: got %v, want release at index 0", err)
 	}
 }
@@ -115,7 +115,7 @@ func TestByOfAReleaseIsItsClosings(t *testing.T) {
 // (U24).
 func TestVerifySubset(t *testing.T) {
 	t.Parallel()
-	med := ptesting.Key(t, "mediator")
+	med := ptesting.Pair(t, "mediator")
 	asker, receiver, answerer, _ := questionParties(t)
 	env := receipts.Envelope{Sender: asker, Seq: 1, Hash: mhash}
 	asked := receipts.Subject{Name: "proposal", Digest: digestOf(1)}
@@ -131,7 +131,7 @@ func TestVerifySubset(t *testing.T) {
 	list := journal(t, med, all)
 	// The answer and the last two notes: the answer's question and the first note are left out.
 	sub := [][]byte{list[1], list[3], list[4]}
-	s, err := receipts.VerifySubset(med.Reference(), sub)
+	s, err := receipts.VerifySubset(ptesting.RecordOf(t, med), sub)
 	if err != nil {
 		t.Fatalf("VerifySubset: %v", err)
 	}
@@ -146,19 +146,19 @@ func TestVerifySubset(t *testing.T) {
 	if !reflect.DeepEqual(s.Places, wantPlaces) {
 		t.Fatalf("places %+v, want %+v", s.Places, wantPlaces)
 	}
-	if _, err := receipts.Verify(med.Reference(), sub); !isCode(err, receipts.CodeRelease, 0) {
+	if _, err := receipts.Verify(ptesting.RecordOf(t, med), sub); !isCode(err, receipts.CodeRelease, 0) {
 		t.Fatalf("Verify of the subset: got %v, want release at index 0", err)
 	}
-	if _, err := receipts.Verify(med.Reference(), sub[1:]); !isCode(err, receipts.CodeChain, 0) {
+	if _, err := receipts.Verify(ptesting.RecordOf(t, med), sub[1:]); !isCode(err, receipts.CodeChain, 0) {
 		t.Fatalf("Verify of a late chain: got %v, want chain at index 0", err)
 	}
-	if _, err := receipts.VerifySubset(med.Reference(), [][]byte{list[3], list[3]}); !isCode(err, receipts.CodeChain, 1) {
+	if _, err := receipts.VerifySubset(ptesting.RecordOf(t, med), [][]byte{list[3], list[3]}); !isCode(err, receipts.CodeChain, 1) {
 		t.Fatalf("a repeated receipt in a subset: got %v, want chain at index 1", err)
 	}
-	if _, err := receipts.VerifySubset("mediator", sub); !isCode(err, receipts.CodeReference, -1) {
+	if _, err := receipts.VerifySubset([]byte("mediator"), sub); !isCode(err, receipts.CodeReference, -1) {
 		t.Fatalf("a mediator that is no reference: got %v, want reference", err)
 	}
-	whole, err := receipts.VerifySubset(med.Reference(), list)
+	whole, err := receipts.VerifySubset(ptesting.RecordOf(t, med), list)
 	if err != nil || len(whole.Starts) != 0 || whole.Places[1].Role != receipts.RoleClosing {
 		t.Fatalf("the whole list as a subset: %+v, %v", whole, err)
 	}
@@ -167,7 +167,7 @@ func TestVerifySubset(t *testing.T) {
 // TestShowNamesTheDecider shows a receipt's by on the line after its verdict (receipt-8, U32).
 func TestShowNamesTheDecider(t *testing.T) {
 	t.Parallel()
-	med := ptesting.Key(t, "mediator")
+	med := ptesting.Pair(t, "mediator")
 	list, _ := chain(t, med, 1)
 	lines, err := receipts.Show(list[0])
 	if err != nil {
@@ -195,7 +195,7 @@ func TestShowNamesTheDecider(t *testing.T) {
 // FuzzVerifySubset verifies any list of receipt bytes as a subset. It never panics, and a list that
 // verifies yields a place for each receipt (fuzz-parsers, core-no-panic).
 func FuzzVerifySubset(f *testing.F) {
-	med := ptesting.Key(f, "mediator").Reference()
+	med := ptesting.Record(f, "mediator")
 	for _, b := range seeds.Inputs(f, "receipts", "receipt") {
 		f.Add(b, b)
 	}

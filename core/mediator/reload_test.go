@@ -94,7 +94,7 @@ func reload(t *testing.T, b before, at string) (*mediator.Mediator, []mediator.O
 	for i, j := 0, len(q)-1; i < j; i, j = i+1, j-1 {
 		q[i], q[j] = q[j], q[i]
 	}
-	r, outs, err := mediator.Reload(set, b.m.Receipts(), b.open, q, foundedAt, ptesting.Key(t, "mediator"), at)
+	r, outs, err := mediator.Reload(set, b.m.Receipts(), b.open, q, foundedAt, ptesting.Pair(t, "mediator"), at)
 	if err != nil {
 		t.Fatalf("Reload: %v", err)
 	}
@@ -187,7 +187,7 @@ func TestReloadCarriesOn(t *testing.T) {
 
 	// Every sender's sequence and every chain carry on.
 	last := map[[2]string]receipts.Statement{}
-	st, err := verifyAll(ptesting.Key(t, "mediator").Reference(), r.Receipts())
+	st, err := verifyAll(ptesting.Record(t, "mediator"), r.Receipts())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -212,7 +212,7 @@ func TestReloadCarriesOn(t *testing.T) {
 			t.Fatalf("the next give from %s to %s: %+v after %+v", c.from, c.to, got.Predicate, prev.Predicate)
 		}
 	}
-	if _, err := receipts.Verify(ptesting.Key(t, "mediator").Reference(), r.Receipts()); err != nil {
+	if _, err := receipts.Verify(ptesting.Record(t, "mediator"), r.Receipts()); err != nil {
 		t.Fatalf("the whole list does not verify: %v", err)
 	}
 }
@@ -226,7 +226,7 @@ func msgFor(t testing.TB, m *mediator.Mediator, id, to string) []byte {
 // mediator's key, so that only what the test changes is wrong with it.
 func built(t *testing.T, list [][]byte, subject receipts.Subject, p receipts.Predicate) []byte {
 	t.Helper()
-	st, err := verifyAll(ptesting.Key(t, "mediator").Reference(), list)
+	st, err := verifyAll(ptesting.Record(t, "mediator"), list)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -236,7 +236,7 @@ func built(t *testing.T, list [][]byte, subject receipts.Subject, p receipts.Pre
 			p.Seq, p.Prev = s.Predicate.Seq+1, s.ID
 		}
 	}
-	r, _, err := receipts.Build(subject, p, ptesting.Key(t, "mediator"))
+	r, _, err := receipts.Build(subject, p, ptesting.Pair(t, "mediator"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -273,7 +273,7 @@ func TestReloadRefusesEachFault(t *testing.T) {
 	t.Parallel()
 	b := record(t)
 	set, foundedAt := askAndLog(t)
-	med := ptesting.Key(t, "mediator")
+	med := ptesting.Pair(t, "mediator")
 	list, queued := b.m.Receipts(), queuedOf(b.m)
 	ask := statement(t, b.m, b.first)
 	other := ptesting.SealedByAll(t, buildSet(t, askAndLogRoles, askAndLogParties(60)...), "2026-11-12T08:00:00Z")
@@ -297,11 +297,11 @@ func TestReloadRefusesEachFault(t *testing.T) {
 		t.Fatalf("the applier holds no one delivery: %d of %d", len(queued)-len(rest), len(queued))
 	}
 	queued = append(rest, released)
-	otherMediator := ptesting.Key(t, "other-mediator")
+	otherMediator := ptesting.Pair(t, "other-mediator")
 	cases := []struct {
 		name   string
 		set    *founding.Inputs
-		key    *signing.Key
+		key    *signing.Pair
 		list   [][]byte
 		open   []mediator.Open
 		queued []mediator.Queued
@@ -409,7 +409,7 @@ func TestReloadDecidesNothingAgain(t *testing.T) {
 	q := ask(t, m, 1, "p-1", "2026-11-12T09:00:00Z")
 	set, foundedAt := askAndLog(t)
 	open := []mediator.Open{{Question: q, Deadline: "2026-11-12T09:30:00Z", Roles: []string{"applier", "auditor"}}}
-	r, outs, err := mediator.Reload(set, m.Receipts(), open, nil, foundedAt, ptesting.Key(t, "mediator"), "2026-11-12T09:45:00Z")
+	r, outs, err := mediator.Reload(set, m.Receipts(), open, nil, foundedAt, ptesting.Pair(t, "mediator"), "2026-11-12T09:45:00Z")
 	if err != nil || len(outs) != 1 || outs[0].Reason != receipts.ReasonTimeout {
 		t.Fatalf("got %+v, %v", outs, err)
 	}
@@ -417,7 +417,7 @@ func TestReloadDecidesNothingAgain(t *testing.T) {
 	if st.Predicate.At != "2026-11-12T09:30:00Z" || st.Predicate.From != ptesting.Key(t, "applier").Reference() {
 		t.Fatalf("the timeout: %+v", st.Predicate)
 	}
-	r, outs, err = mediator.Reload(set, m.Receipts(), open, nil, foundedAt, ptesting.Key(t, "mediator"), "2026-11-12T09:30:00Z")
+	r, outs, err = mediator.Reload(set, m.Receipts(), open, nil, foundedAt, ptesting.Pair(t, "mediator"), "2026-11-12T09:30:00Z")
 	if err != nil || len(outs) != 1 || outs[0].Reason != receipts.ReasonTimeout {
 		t.Fatalf("a reload at the deadline: %+v, %v", outs, err)
 	}
@@ -425,11 +425,11 @@ func TestReloadDecidesNothingAgain(t *testing.T) {
 		t.Fatalf("the timeout at the deadline: %+v", st.Predicate)
 	}
 	open[0].Roles = []string{"auditor"}
-	r, outs, err = mediator.Reload(set, m.Receipts(), open, nil, foundedAt, ptesting.Key(t, "mediator"), "2026-11-12T09:15:00Z")
+	r, outs, err = mediator.Reload(set, m.Receipts(), open, nil, foundedAt, ptesting.Pair(t, "mediator"), "2026-11-12T09:15:00Z")
 	if err != nil || len(outs) != 1 || outs[0].Reason != receipts.ReasonUndeliverable {
 		t.Fatalf("got %+v, %v", outs, err)
 	}
-	if st := statement(t, r, outs[0].ReceiptID); st.Predicate.At != "2026-11-12T09:15:00Z" || st.Predicate.From != ptesting.Key(t, "mediator").Reference() {
+	if st := statement(t, r, outs[0].ReceiptID); st.Predicate.At != "2026-11-12T09:15:00Z" || st.Predicate.From != ptesting.Pair(t, "mediator").Reference() {
 		t.Fatalf("the undeliverable: %+v", st.Predicate)
 	}
 }
@@ -470,7 +470,7 @@ func TestTwoMediatorsOneRecordThroughAReload(t *testing.T) {
 			}
 		}
 	}
-	if _, err := receipts.Verify(ptesting.Key(t, "mediator").Reference(), ra); err != nil {
+	if _, err := receipts.Verify(ptesting.Record(t, "mediator"), ra); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -507,7 +507,7 @@ func TestReloadRefusesASaltOfAnotherLength(t *testing.T) {
 			t.Fatal(err)
 		}
 		q := append(append([]mediator.Queued(nil), queued...), mediator.Queued{To: ap, Delivery: d})
-		m, _, err := mediator.Reload(set, append(append([][]byte(nil), list...), r), b.open, q, foundedAt, ptesting.Key(t, "mediator"), "2026-11-12T11:00:00Z")
+		m, _, err := mediator.Reload(set, append(append([][]byte(nil), list...), r), b.open, q, foundedAt, ptesting.Pair(t, "mediator"), "2026-11-12T11:00:00Z")
 		var e *mediator.Error
 		switch {
 		case c.want && (err != nil || m == nil):

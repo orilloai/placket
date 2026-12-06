@@ -1,7 +1,7 @@
 {
   "vector": "canonical/unlisted",
   "Vector": "canonical/unlisted",
-  "spec": "0.1",
+  "spec": "0.2",
   "tests": "a case variant of a member",
   "operation": "canonical",
   "inputText": "{}",

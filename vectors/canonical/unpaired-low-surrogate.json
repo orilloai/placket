@@ -5,7 +5,7 @@
   },
   "inputText": "\"\\udc00\"",
   "operation": "canonical",
-  "spec": "0.1",
+  "spec": "0.2",
   "tests": "canonical-6: a low surrogate escape with no high one is invalid-string at its backslash",
   "vector": "canonical/unpaired-low-surrogate"
 }

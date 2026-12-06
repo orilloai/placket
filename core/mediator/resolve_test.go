@@ -93,7 +93,7 @@ func unchanged(t *testing.T, m *mediator.Mediator, receiptsBefore [][]byte, pend
 // statement verifies the mediator's receipts and returns the statement of the receipt whose id is id.
 func statement(t *testing.T, m *mediator.Mediator, id string) receipts.Statement {
 	t.Helper()
-	st, err := verifyAll(ptesting.Key(t, "mediator").Reference(), m.Receipts())
+	st, err := verifyAll(ptesting.Record(t, "mediator"), m.Receipts())
 	if err != nil {
 		t.Fatalf("the receipts do not verify: %v", err)
 	}
@@ -383,7 +383,7 @@ func TestNobodyCanAnswer(t *testing.T) {
 		t.Fatalf("got %+v, %v", out, err)
 	}
 	st := statement(t, m, out.ReceiptID)
-	if st.Predicate.From != ptesting.Key(t, "mediator").Reference() || st.Predicate.To != ptesting.Key(t, "proposer").Reference() ||
+	if st.Predicate.From != ptesting.Pair(t, "mediator").Reference() || st.Predicate.To != ptesting.Key(t, "proposer").Reference() ||
 		st.Predicate.Kind != receipts.KindResolution || st.Subject.Name != "proposal" {
 		t.Fatalf("the receipt: %+v", st)
 	}

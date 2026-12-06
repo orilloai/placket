@@ -86,9 +86,12 @@ func showBytes(b []byte) string {
 	return string(c)
 }
 
-// compare is one part: matched when got and want are the same JSON value.
+// compare is one part: matched when got and want are the same JSON value, each receipt in them
+// compared by its payload type and payload, its signatures left out: they are verified, not compared,
+// since ML-DSA-87 signing may differ each time it runs (conformance-vectors-5). The scenario verifies
+// every receipt the mediator wrote under its key record.
 func compare(name string, got, want []byte) Part {
-	if same(got, want) {
+	if same(unsigned(got), unsigned(want)) {
 		return Part{Name: name}
 	}
 	return Part{Name: name, Failure: "got " + showBytes(got) + ", want " + showBytes(want)}
@@ -129,4 +132,38 @@ func inputsOf(m members, set []byte) (founding.Inputs, bool) {
 		in.Acceptances = b
 	}
 	return in, true
+}
+
+// unsigned returns b with the signatures of every receipt in it left out: a receipt is an object of
+// exactly payloadType, payload and signatures (receipt-1). Bytes that are not JSON are returned as
+// they are.
+func unsigned(b []byte) []byte {
+	var v any
+	d := json.NewDecoder(bytes.NewReader(b))
+	d.UseNumber()
+	if d.Decode(&v) != nil {
+		return b
+	}
+	return jsonOf(dropSignatures(v))
+}
+
+// dropSignatures removes the signatures of every receipt in v.
+func dropSignatures(v any) any {
+	switch x := v.(type) {
+	case map[string]any:
+		_, p := x["payload"]
+		_, t := x["payloadType"]
+		_, s := x["signatures"]
+		if p && t && s && len(x) == 3 {
+			delete(x, "signatures")
+		}
+		for k, c := range x {
+			x[k] = dropSignatures(c)
+		}
+	case []any:
+		for i, c := range x {
+			x[i] = dropSignatures(c)
+		}
+	}
+	return v
 }

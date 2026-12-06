@@ -104,14 +104,79 @@ func receipt(payloadType string, mutate func(sig []byte) []byte) kit.Obj {
 	}
 	return kit.Obj{
 		"payloadType": payloadType, "payload": kit.B64(st),
-		"signatures": []any{kit.Obj{"keyid": kit.Mediator.Ref, "sig": kit.B64(sig)}},
+		"signatures": []any{
+			kit.Obj{"keyid": kit.Mediator.Ref, "sig": kit.B64(sig)},
+			kit.Obj{"keyid": kit.Mediator.KeyID(), "sig": kit.B64(kit.Mediator.MLSign(kit.PAE(payloadType, st)))},
+		},
 	}
 }
 
+// withML returns the receipt with its ML-DSA-87 entry's sig replaced by sig.
+func withML(r kit.Obj, sig []byte) kit.Obj {
+	c := kit.Copy(r).(kit.Obj)
+	c["signatures"].([]any)[1].(kit.Obj)["sig"] = kit.B64(sig)
+	return c
+}
+
+// withSignatures returns the receipt with the signatures given, in order.
+func withSignatures(r kit.Obj, sigs ...any) kit.Obj {
+	c := kit.Copy(r).(kit.Obj)
+	c["signatures"] = sigs
+	return c
+}
+
 func verifyReceipt(name, tests string, r kit.Obj, expect kit.Obj) kit.Vector {
+	return verifyUnder(name, tests, kit.Mediator.Record(), r, expect)
+}
+
+// verifyUnder verifies one receipt under the key record given (section 8).
+func verifyUnder(name, tests string, record kit.Obj, r kit.Obj, expect kit.Obj) kit.Vector {
 	return kit.Vector{Name: "signatures/" + name, Tests: tests, Operation: "verify", Members: kit.Obj{
-		"reference": kit.Mediator.Ref, "receipts": []any{kit.Obj{"receipt": r}}, "expect": expect,
+		"mediatorKeys": record, "receipts": []any{kit.Obj{"receipt": r}}, "expect": expect,
 	}}
+}
+
+// pairVectors are the vectors of signing-5: a receipt verifies only with both of the mediator's
+// signatures over the same bytes, the ML-DSA-87 one pure ML-DSA-87 under placket's context, and only
+// under a key record both keys signed.
+func pairVectors() []kit.Vector {
+	good := receipt(kit.PayloadType, nil)
+	st := kit.FromB64(good["payload"].(string))
+	m := kit.PAE(kit.PayloadType, st)
+	sigs := good["signatures"].([]any)
+	none, old := (*string)(nil), "placket/0.1"
+	stranger := kit.NewKey("stranger")
+	short := kit.Copy(kit.Mediator.Record()).(kit.Obj)
+	delete(short["sig"].(kit.Obj), "ml-dsa-87")
+	swapped := kit.Copy(kit.Mediator.Record()).(kit.Obj)
+	swapped["ml-dsa-87"] = kit.HexOf(stranger.MLPublic())
+	swapped["sig"].(kit.Obj)["ed25519"] = kit.HexOf(kit.Mediator.Sign(kit.PAE(kit.TypeKeys, kit.Canon(kit.Obj{"actor": swapped["actor"], "ml-dsa-87": swapped["ml-dsa-87"]}))))
+	return []kit.Vector{
+		verifyReceipt("receipt-without-its-ml-dsa-signature", "signing-5, receipt-6: a receipt with its Ed25519 signature alone fails signature",
+			withSignatures(good, sigs[0]), kit.Obj{"code": "signature", "index": 0}),
+		verifyReceipt("receipt-without-its-ed25519-signature", "signing-5, receipt-6: a receipt with its ML-DSA-87 signature alone fails signature",
+			withSignatures(good, sigs[1]), kit.Obj{"code": "signature", "index": 0}),
+		verifyReceipt("receipt-signatures-in-the-other-order", "receipt-1, receipt-6: a receipt whose two signatures come in the other order fails signature",
+			withSignatures(good, sigs[1], sigs[0]), kit.Obj{"code": "signature", "index": 0}),
+		verifyReceipt("receipt-ml-dsa-signature-with-no-context", "signing-5: an ML-DSA-87 signature of the right bytes made with no context fails signature",
+			withML(good, kit.Mediator.MLSignUnder(m, none)), kit.Obj{"code": "signature", "index": 0}),
+		verifyReceipt("receipt-ml-dsa-signature-under-the-context-of-0-1", "signing-5: an ML-DSA-87 signature of the right bytes under the context placket/0.1 fails signature",
+			withML(good, kit.Mediator.MLSignUnder(m, &old)), kit.Obj{"code": "signature", "index": 0}),
+		verifyReceipt("receipt-ml-dsa-signature-of-the-payload-alone", "signing-5: an ML-DSA-87 signature of the payload, not its pre-authentication encoding, fails signature",
+			withML(good, kit.Mediator.MLSign(st)), kit.Obj{"code": "signature", "index": 0}),
+		verifyReceipt("receipt-ml-dsa-signature-by-another-key", "signing-5, receipt-6: an ML-DSA-87 signature by another key under the mediator's key id fails signature",
+			withML(good, stranger.MLSign(m)), kit.Obj{"code": "signature", "index": 0}),
+		verifyReceipt("receipt-with-the-reserved-slot", "receipt-1: a third entry with a keyid under slh-dsa- is read for shape only, and the receipt verifies",
+			withSignatures(good, sigs[0], sigs[1], kit.Obj{"keyid": "slh-dsa-shake-256s:" + strings.Repeat("0", 64), "sig": kit.B64([]byte("a later signature"))}),
+			kit.Obj{"verified": 1}),
+		verifyReceipt("receipt-with-a-third-signature-not-reserved", "receipt-1: a third entry whose keyid is not under slh-dsa- fails signature",
+			withSignatures(good, sigs[0], sigs[1], kit.Obj{"keyid": kit.Mediator.Ref, "sig": sigs[0].(kit.Obj)["sig"]}),
+			kit.Obj{"code": "signature", "index": 0}),
+		verifyUnder("receipt-under-a-key-record-short-of-a-signature", "signing-5, section 8 row 0: a key record without its ML-DSA-87 signature is refused with reference",
+			short, good, kit.Obj{"code": "reference"}),
+		verifyUnder("receipt-under-a-key-record-of-another-ml-dsa-key", "signing-5, section 8 row 0: a key record naming another ML-DSA-87 key under the mediator's Ed25519 signature is refused with reference",
+			swapped, good, kit.Obj{"code": "reference"}),
+	}
 }
 
 func main() {
@@ -209,5 +274,5 @@ func main() {
 		verifyReceipt("receipt-placket-payload-type", "signing-4: a receipt under a placket type URI as its payload type is refused",
 			receipt(kit.TypeEnvelope, nil), kit.Obj{"code": "payload-type", "index": 0}),
 	}
-	kit.Main("signatures", vs)
+	kit.Main("signatures", append(vs, pairVectors()...))
 }

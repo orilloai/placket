@@ -23,7 +23,7 @@ func written(t *testing.T, m *mediator.Mediator, before int, err error) {
 	if err != nil && len(m.Receipts()) != before {
 		t.Fatal("a refused call wrote a receipt")
 	}
-	if _, err := receipts.Verify(ptesting.Key(t, "mediator").Reference(), m.Receipts()); err != nil {
+	if _, err := receipts.Verify(ptesting.Record(t, "mediator"), m.Receipts()); err != nil {
 		t.Fatalf("the receipts do not verify: %v", err)
 	}
 }
@@ -140,7 +140,7 @@ func FuzzReload(f *testing.F) {
 	f.Add(set, foundedAt, uint8(9), []byte(nil), q2, "2026-11-12T10:02:00Z", "", queued[1].To, queued[1].Delivery, "2026-11-12T10:00:00Z")
 	f.Add(set, foundedAt, uint8(3), list[1], q, "x", "decider", "", []byte(`{}`), "2026-11-12T11:00:00Z")
 	f.Add([]byte(`{}`), "", uint8(0), []byte(`{}`), "", "", "", "", []byte(nil), "")
-	med := ptesting.Key(f, "mediator")
+	med := ptesting.Pair(f, "mediator")
 	for _, in := range seeds.Inputs(f, "founding") {
 		f.Add(in, foundedAt, uint8(0), list[0], q2, "2026-11-12T10:02:00Z", "decider", queued[0].To, queued[0].Delivery, "2026-11-12T11:00:00Z")
 	}
@@ -163,7 +163,7 @@ func FuzzReload(f *testing.F) {
 			}
 			return
 		}
-		if _, err := receipts.Verify(med.Reference(), r.Receipts()); err != nil {
+		if _, err := receipts.Verify(ptesting.RecordOf(t, med), r.Receipts()); err != nil {
 			t.Fatalf("a reloaded mediator's receipts do not verify: %v", err)
 		}
 	})
