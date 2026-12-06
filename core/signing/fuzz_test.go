@@ -5,7 +5,9 @@ import (
 	"crypto/ed25519"
 	"crypto/mldsa"
 	"crypto/sha256"
+	"encoding/base64"
 	"encoding/hex"
+	"encoding/json"
 	"strconv"
 	"strings"
 	"testing"
@@ -261,6 +263,138 @@ func FuzzSignMu(f *testing.F) {
 		}
 		if mldsa.Verify(public, b, sig, nil) == nil || mldsa.Verify(public, b, sig, &mldsa.Options{Context: "placket/0.1"}) == nil {
 			t.Fatal("the signature verifies under another context")
+		}
+	})
+}
+
+// FuzzPairSignPayload signs any payload under any payload type with the mediator's pair. It never
+// panics. A payload type that starts with https://placket.tech/ is refused with the code type-uri
+// and no signature (record 0015); every other payload gets both signatures over the same
+// pre-authentication encoding (signing-5): Ed25519's 64 bytes, and ML-DSA-87's 4,627 as pure ML-DSA-87
+// under placket's context and no other. The pair's key record verifies them both, and neither over
+// another payload.
+func FuzzPairSignPayload(f *testing.F) {
+	for _, ty := range fuzzTypes {
+		f.Add(ty, []byte(`{"seq":1}`))
+	}
+	f.Add("application/vnd.in-toto+json", []byte{})
+	f.Add("https://placket.tech/receipt/0.2", []byte(`{"seq":1}`))
+	f.Add("https://placket.tech/", []byte{})
+	f.Add("https://placket.tech", []byte{})
+	for _, s := range fuzzObjects {
+		f.Add("application/vnd.in-toto+json", []byte(s))
+	}
+	for _, in := range seeds.Inputs(f, "signatures") {
+		f.Add("application/vnd.in-toto+json", in)
+	}
+	p := testPair(f, "mediator")
+	rec, err := p.Record()
+	if err != nil {
+		f.Fatal(err)
+	}
+	keys, ok := ReadKeys(rec)
+	if !ok {
+		f.Fatal("the pair's key record does not read")
+	}
+	public := mlPublic(f, testMLDSA(f, "mediator").PublicKey())
+	edPublic := testKey(f, "mediator").bytes().Public().(ed25519.PublicKey)
+	f.Fuzz(func(t *testing.T, payloadType string, payload []byte) {
+		ed, ml, err := p.SignPayload(payloadType, payload)
+		if strings.HasPrefix(payloadType, "https://placket.tech/") {
+			if e, ok := err.(*Error); !ok || e.Code != CodeTypeURI || ed != nil || ml != nil {
+				t.Fatalf("under %q: %d and %d bytes, %v", payloadType, len(ed), len(ml), err)
+			}
+			return
+		}
+		message := PAE(payloadType, payload)
+		if err != nil || len(ed) != ed25519.SignatureSize || len(ml) != MLDSASignatureSize {
+			t.Fatalf("signatures of %d and %d bytes, %v", len(ed), len(ml), err)
+		}
+		if !ed25519.Verify(edPublic, message, ed) || mldsa.Verify(public, message, ml, &mldsa.Options{Context: MLDSAContext}) != nil {
+			t.Fatal("a signature of the pair is not over the pre-authentication encoding")
+		}
+		if mldsa.Verify(public, message, ml, nil) == nil || mldsa.Verify(public, message, ml, &mldsa.Options{Context: "placket/0.1"}) == nil {
+			t.Fatal("the ML-DSA-87 signature verifies under another context")
+		}
+		if !keys.VerifyPayload(payloadType, payload, ed, ml) {
+			t.Fatal("the pair's key record does not verify the pair's signatures")
+		}
+		if keys.VerifyPayload(payloadType, append(append([]byte(nil), payload...), 0), ed, ml) {
+			t.Fatal("the pair's signatures verify over another payload")
+		}
+	})
+}
+
+// FuzzKeysVerifyPayload verifies any payload and any two signatures under any payload type with a key
+// record that read. It never panics, and verifies only what both keys signed: an Ed25519 signature
+// over the pre-authentication encoding, and a pure ML-DSA-87 one over the same bytes under placket's
+// context; never under a payload type that starts with https://placket.tech/ (record 0015).
+func FuzzKeysVerifyPayload(f *testing.F) {
+	p := testPair(f, "mediator")
+	rec, err := p.Record()
+	if err != nil {
+		f.Fatal(err)
+	}
+	keys, ok := ReadKeys(rec)
+	if !ok {
+		f.Fatal("the pair's key record does not read")
+	}
+	const intoto = "application/vnd.in-toto+json"
+	other := testMLDSA(f, "another")
+	add := func(payloadType string, payload []byte) {
+		ed := ed25519.Sign(testKey(f, "mediator").bytes(), PAE(payloadType, payload))
+		ml, err := testMLDSA(f, "mediator").SignMu(mu(p.public.Bytes(), PAE(payloadType, payload)))
+		if err != nil {
+			f.Fatal(err)
+		}
+		f.Add(payloadType, payload, ed, ml)
+		f.Add(payloadType, payload, ed, ml[:len(ml)-1])
+		f.Add(payloadType, payload, ed[:63], ml)
+		f.Add(payloadType, payload, ml, ed)
+		f.Add(payloadType, payload, ed, []byte{})
+		f.Add(payloadType, append([]byte("x"), payload...), ed, ml)
+		if o, err := other.SignMu(mu(p.public.Bytes(), PAE(payloadType, payload))); err == nil {
+			f.Add(payloadType, payload, ed, o)
+		}
+	}
+	add(intoto, []byte(`{"seq":1}`))
+	add(intoto, []byte{})
+	add(TypeKeys, []byte(`{"seq":1}`))
+	for _, in := range seeds.Inputs(f, "signatures", "receipt") {
+		var env struct {
+			PayloadType string `json:"payloadType"`
+			Payload     string `json:"payload"`
+			Signatures  []struct {
+				Sig string `json:"sig"`
+			} `json:"signatures"`
+		}
+		if json.Unmarshal(in, &env) != nil {
+			continue
+		}
+		payload, _ := base64.StdEncoding.DecodeString(env.Payload)
+		sigs := make([][]byte, 2)
+		for i := 0; i < len(env.Signatures) && i < 2; i++ {
+			sigs[i], _ = base64.StdEncoding.DecodeString(env.Signatures[i].Sig)
+		}
+		f.Add(env.PayloadType, payload, sigs[0], sigs[1])
+		add(intoto, payload)
+	}
+	edPublic := testKey(f, "mediator").bytes().Public().(ed25519.PublicKey)
+	public := mlPublic(f, p.public.Bytes())
+	f.Fuzz(func(t *testing.T, payloadType string, payload, ed, ml []byte) {
+		if !keys.VerifyPayload(payloadType, payload, ed, ml) {
+			return
+		}
+		message := PAE(payloadType, payload)
+		switch {
+		case strings.HasPrefix(payloadType, "https://placket.tech/"):
+			t.Fatalf("verified under %q", payloadType)
+		case len(ed) != ed25519.SignatureSize || !ed25519.Verify(edPublic, message, ed):
+			t.Fatal("verified an Ed25519 signature the key did not make")
+		case len(ml) != MLDSASignatureSize || mldsa.Verify(public, message, ml, &mldsa.Options{Context: MLDSAContext}) != nil:
+			t.Fatal("verified an ML-DSA-87 signature the key did not make under placket's context")
+		case mldsa.Verify(public, message, ml, nil) == nil:
+			t.Fatal("verified an ML-DSA-87 signature made under no context")
 		}
 	})
 }
