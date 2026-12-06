@@ -396,8 +396,8 @@ same "a pull request gh cannot open: the clone is on main, clean, and the branch
 		git -C "$clone" for-each-ref --format='%(refname)' 'refs/heads/release-*'
 		git -C "$origin" for-each-ref --format='%(refname)' 'refs/heads/release-*')"
 
-# R6: GitHub does not sign the commit it makes, as when gh is signed in as a person: no branch is
-# created on origin, the release branch is deleted, and a run once gh is an App's takes the core tag.
+# R6: GitHub does not report the commit it makes verified: no branch is created on origin, the
+# release branch is deleted, and a run once GitHub signs takes the core tag.
 back_to_main
 publish v0.5.0 "$three"
 GH_UNSIGNED=1
@@ -407,7 +407,7 @@ unset GH_UNSIGNED
 same "a commit GitHub did not sign creates no branch" "1 release-prep: origin/main is $three, and its checks ci and red-green-tests passed
 release-prep: tagged core/v0.5.0 at $three and pushed it
 release-prep: release-0.5.0: the root requires core v0.5.0, CHANGELOG.md's Unreleased entries are under 0.5.0, dated 2026-12-10, and the README's go get names core@v0.5.0
-    | GitHub did not sign the commit SHA (reason: unsigned); gh must be signed in as a GitHub App
+    | GitHub did not sign the commit SHA (reason: unsigned); run it with gh signed in as a GitHub App
 release-prep: failed: gh api: core/v0.5.0 is pushed; run release-prep.sh 0.5.0 again once gh api can pass" \
 	"$rc $(sed 's/commit [0-9a-f]\{40\} /commit SHA /' "$out")"
 same "a commit GitHub did not sign: the clone is on main, with no release branch here or on origin" main \

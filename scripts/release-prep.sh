@@ -254,7 +254,7 @@ case $new in '' | -) echo "GitHub made no commit" >>"$log"; fail "gh api" ;; esa
 case $made in
 "$new true "*) ;;
 *)
-	echo "GitHub did not sign the commit $new (reason: $reason); gh must be signed in as a GitHub App" >>"$log"
+	echo "GitHub did not sign the commit $new (reason: $reason); run it with gh signed in as a GitHub App" >>"$log"
 	fail "gh api"
 	;;
 esac
