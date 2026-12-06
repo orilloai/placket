@@ -1,11 +1,14 @@
 // Package signing names actors by their Ed25519 keys and signs and verifies placket's objects and
-// other payloads under DSSE 1.0's pre-authentication encoding.
+// other payloads under DSSE 1.0's pre-authentication encoding, and holds the mediator's key pair,
+// Ed25519 and ML-DSA-87, and its key record.
 //
 // It implements signing-1 (actor references, and keys that sign nothing), signing-2 (signing bytes
-// and cofactorless verification) and signing-4 (the five type URIs, and payload signatures that can
+// and cofactorless verification), signing-4 (the six type URIs, and payload signatures that can
 // never stand for a placket object's: no payload type under https://placket.tech/ signs or
-// verifies, record 0015). It has no codes of the protocol: an operation that checks a signature
-// returns its own code when Verify fails.
+// verifies, record 0015) and signing-5 (the mediator's pair, its key record, and both signatures
+// over the same bytes, the ML-DSA half asked of a signer of the external mu, record 0017). It has
+// no codes of the protocol: an operation that checks a signature returns its own code when Verify
+// fails.
 package signing
 
 import (
@@ -19,16 +22,18 @@ import (
 	"github.com/orilloai/placket/core/internal/shape"
 )
 
-// The five type URIs of signing-4. Each ends in the protocol number, the card's spec
+// The six type URIs of signing-4. Each ends in the protocol number, the card's spec
 // (setup-contract-4); core/mediator's tests hold them to setup.Spec. TypeAnswer is the answer call's
-// (maybe-11, docs/adr/0009-who-decided.md), and TypeAcceptance a member's
-// acceptance of its view (setup-contract-15, docs/adr/0006-founding.md).
+// (maybe-11, docs/adr/0009-who-decided.md), TypeAcceptance a member's acceptance of its view
+// (setup-contract-15, docs/adr/0006-founding.md), and TypeKeys the mediator's key record, signed by
+// both keys of its pair (signing-5, docs/adr/0017-two-signatures-on-every-receipt.md).
 const (
-	TypeDeclaration = "https://placket.tech/declaration/0.1"
-	TypeBinding     = "https://placket.tech/binding/0.1"
-	TypeEnvelope    = "https://placket.tech/envelope/0.1"
-	TypeAnswer      = "https://placket.tech/answer/0.1"
-	TypeAcceptance  = "https://placket.tech/acceptance/0.1"
+	TypeDeclaration = "https://placket.tech/declaration/0.2"
+	TypeBinding     = "https://placket.tech/binding/0.2"
+	TypeEnvelope    = "https://placket.tech/envelope/0.2"
+	TypeAnswer      = "https://placket.tech/answer/0.2"
+	TypeAcceptance  = "https://placket.tech/acceptance/0.2"
+	TypeKeys        = "https://placket.tech/keys/0.2"
 )
 
 // ReferencePrefix starts every actor reference (signing-1).
@@ -42,11 +47,14 @@ const (
 	// CodeSeed: a key's seed is not 32 bytes.
 	CodeSeed Code = "seed"
 	// CodeTypeURI: an object signed under a type URI this version does not sign objects under, or a
-	// payload signed under a payload type that starts with https://placket.tech/, the five type URIs
+	// payload signed under a payload type that starts with https://placket.tech/, the six type URIs
 	// of signing-4 among them (record 0015).
 	CodeTypeURI Code = "type-uri"
 	// CodeObject: the bytes to sign are not accepted by the canonical form, or are not an object.
 	CodeObject Code = "object"
+	// CodeSigner: the ML-DSA-87 signer failed, returned a signature that does not verify, or holds no
+	// ML-DSA-87 public key (signing-5, record 0017).
+	CodeSigner Code = "signer"
 )
 
 // Error is a misuse of this package by its caller (record 0002).
@@ -125,14 +133,15 @@ func PAE(payloadType string, payload []byte) []byte {
 	return b.Bytes()
 }
 
-// objectType reports whether t is one of the five type URIs of signing-4, under which this version
-// signs and verifies objects: the declaration, the binding, the envelope, the answer call and the
-// acceptance.
+// objectType reports whether t is one of the six type URIs of signing-4, under which this version
+// signs and verifies objects: the declaration, the binding, the envelope, the answer call, the
+// acceptance and the key record.
 func objectType(t string) bool {
-	return t == TypeDeclaration || t == TypeBinding || t == TypeEnvelope || t == TypeAnswer || t == TypeAcceptance
+	return t == TypeDeclaration || t == TypeBinding || t == TypeEnvelope || t == TypeAnswer || t == TypeAcceptance ||
+		t == TypeKeys
 }
 
-// placketURIs starts every URI of placket's, the five type URIs among them (record 0005).
+// placketURIs starts every URI of placket's, the six type URIs among them (record 0005).
 const placketURIs = "https://placket.tech/"
 
 // placketPayloadType reports whether t is a payload type no payload signature is made or checked
@@ -209,7 +218,7 @@ func Verify(object []byte, typeURI string, signer string) bool {
 }
 
 // SignPayload signs payload under its payload type with key and returns the 64-byte signature
-// (signing-4). A payload type that starts with https://placket.tech/, signing-4's five type URIs
+// (signing-4). A payload type that starts with https://placket.tech/, signing-4's six type URIs
 // among them, is refused with type-uri: no payload signature can be taken for a placket object's,
 // of this protocol number or a later one (record 0015).
 func SignPayload(payloadType string, payload []byte, key Key) ([]byte, error) {
@@ -224,7 +233,7 @@ func SignPayload(payloadType string, payload []byte, key Key) ([]byte, error) {
 
 // VerifyPayload reports whether sig, 64 bytes, verifies over payload under its payload type by the
 // actor signer (signing-2, signing-4). A payload type that starts with https://placket.tech/,
-// signing-4's five type URIs among them, verifies nothing (record 0015).
+// signing-4's six type URIs among them, verifies nothing (record 0015).
 func VerifyPayload(payloadType string, payload, sig []byte, signer string) bool {
 	public, ok := ParseReference(signer)
 	if !ok || !keySigns(public) || placketPayloadType(payloadType) {
