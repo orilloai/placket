@@ -3,7 +3,8 @@
 # receipts vector's reference and receipts, it prints exactly the number the vector expects to
 # verify, and exits 0. It refuses a changed signature by naming the receipt, and an input the
 # canonical form refuses, such as a repeated name or a second value. The README's Go section gives
-# the go get line of a tagged core and says what the core's packages promise.
+# the go get line of the core at the tag the root's go.mod requires, the one a release ships with,
+# and says what the core's packages promise.
 set -u
 
 root=$(cd "$(dirname "$0")/.." && pwd)
@@ -24,7 +25,36 @@ if [ ! -s "$tmp/section.md" ]; then
 	echo "FAIL README.md has no section '## Use the core from Go'"
 	exit 1
 fi
-for want in 'go get github.com/orilloai/placket/core@v0.1.1' '0.x, may change' 'internal/'; do
+# required_core <go.mod>: the version of the core the file requires, as Go reads it: a require line
+# alone or in a block, comments aside.
+required_core() {
+	(cd "$tmp" && GOWORK=off GOTOOLCHAIN=local go mod edit -json "$1") 2>"$tmp/out" |
+		jq -r '[.Require[]? | select(.Path == "github.com/orilloai/placket/core") | .Version] | if length == 1 then .[0] else "" end'
+}
+# Go reads the core's requirement in a require block, beside other modules and comments, as well as
+# on a require line of its own.
+printf 'module github.com/orilloai/placket\n\ngo 1.27\n\nrequire (\n\t// The core, at its tag.\n\tgithub.com/orilloai/placket/core v0.9.8 // the release'"'"'s\n\texample.com/other v1.0.0\n)\n' >"$tmp/block.mod"
+if [ "$(required_core "$tmp/block.mod")" = v0.9.8 ]; then
+	echo "ok   the core's requirement is read from a require block"
+else
+	fail "the core's requirement in a require block, want v0.9.8"
+fi
+rm -f "$tmp/out"
+core=$(required_core "$root/go.mod")
+if [ -z "$core" ]; then
+	echo "FAIL go.mod does not require github.com/orilloai/placket/core once"
+	sed 's/^/    | /' "$tmp/out"
+	exit 1
+fi
+# The go get line is a line of its own, exactly, so a version that only begins with the one go.mod
+# requires is not taken for it.
+line="go get github.com/orilloai/placket/core@$core"
+if grep -qxF "$line" "$tmp/section.md"; then
+	echo "ok   the Go section has the line: $line"
+else
+	fail "the Go section has no line exactly: $line"
+fi
+for want in '0.x, may change' 'internal/'; do
 	if grep -qF "$want" "$tmp/section.md"; then
 		echo "ok   the Go section says: $want"
 	else
@@ -39,7 +69,7 @@ if [ "$(grep -c '^```go$' "$tmp/section.md")" -ne 1 ] || [ ! -s "$tmp/example/ma
 	echo "FAIL the Go section does not hold exactly one go block"
 	exit 1
 fi
-printf 'module example.com/verify\n\ngo 1.27\n\nrequire github.com/orilloai/placket/core v0.1.1\n\nreplace github.com/orilloai/placket/core => %s/core\n' "$root" >"$tmp/example/go.mod"
+printf 'module example.com/verify\n\ngo 1.27\n\nrequire github.com/orilloai/placket/core %s\n\nreplace github.com/orilloai/placket/core => %s/core\n' "$core" "$root" >"$tmp/example/go.mod"
 if ! (cd "$tmp/example" && GOWORK=off GOFLAGS=-mod=mod GOPROXY=off go build -o "$tmp/verify" .) >"$tmp/out" 2>&1; then
 	echo "FAIL the README's Go program does not build against the core in this tree"
 	sed 's/^/    | /' "$tmp/out"
