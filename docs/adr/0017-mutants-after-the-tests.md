@@ -12,6 +12,7 @@ The checker's tests had not grown: on macOS, where nothing is mutated, they took
 
 - **In `make ci`, `mutants` starts once `tests` has ended.** The `Makefile` names `tests` as a prerequisite of `mutants` only when `ci` is among the goals: the step reads nothing of the shared run, and `make mutants` run by hand starts no test run. The other steps still run side by side.
 - **The checker works out a page's anchors once for each tree**, and skips a line that cannot match a pattern before it runs the pattern. What each rule refuses does not change.
+- **The step `tests` prints each package's time**, as `go test` reports it, under the module's line. The job `ci` showed only the step's time, so a package's time on the runner was seen only once it passed the limit.
 - What the step `mutants` measures, its floors and when it mutates the whole core do not change.
 
 ## Consequences
