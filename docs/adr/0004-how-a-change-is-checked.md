@@ -1,6 +1,6 @@
 # 0004. How a change is checked: one checker, rules in topic files, red-green tests
 
-Status: accepted. Date: 2026-11-23.
+Status: accepted. Date: 2026-11-23. Changed by record 0016.
 
 ## Context
 

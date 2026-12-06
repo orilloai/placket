@@ -29,6 +29,7 @@ This file is the entry point for anyone who builds or reviews placket, agents fi
 - `tests/`: the shell tests `make ci` runs, `tests/test_*.sh`, with fixtures under `tests/testdata/`, and `tests/firsthour/`, a Go program the first-hour test builds.
 - `tools/guard/`: the checker behind the checks of `make ci` that read the tree. Changed only in a rules change.
 - `tools/redgreen/`: the checks `red-green-tests` and `outside-commits-signed-off`. Changed only in a rules change; GitHub runs `main`'s copy.
+- `tools/mutants/`: the step `mutants`, which plants bugs in the core with a pinned mutation tool and holds `core/signing`, `core/receipts` and `core/mediator` to their floors. Changed only in a rules change.
 - `Makefile`: the steps of `make ci`, and `make demo`, `make judge-eval` and `make release-prep`. Its checks and steps change only in a rules change.
 - `scripts/`: scripts run by hand or by a workflow, such as the demo, each with its test in `tests/`.
 - `install.sh` and `.goreleaser.yaml`: the one-line install and the release build; `docs/release.md` says what a release holds.

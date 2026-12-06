@@ -1,0 +1,9 @@
+package receipts
+
+import "testing"
+
+func TestPos(t *testing.T) {
+	if Pos(0) || !Pos(1) {
+		t.Fatal("Pos is wrong at 0 or 1")
+	}
+}

@@ -9,7 +9,7 @@ Everyone here follows the [code of conduct](CODE_OF_CONDUCT.md). Report a securi
 There are three, and they never mix in one pull request:
 
 1. **A protocol or code change**: the requirement text, formats, vectors, Go code, docs.
-2. **A rules change**: `AGENTS.md`, this file, `docs/rules/`, `docs/review.md`, `docs/security/secure-coding.md`, `docs/style/`, `review/`, or a check: the `Makefile`'s checks and steps, the checker in `tools/guard/` and the checks `red-green-tests` and `outside-commits-signed-off` in `tools/redgreen/`, with their tests.
+2. **A rules change**: `AGENTS.md`, this file, `docs/rules/`, `docs/review.md`, `docs/security/secure-coding.md`, `docs/style/`, `review/`, or a check: the `Makefile`'s checks and steps and their floors, the checker in `tools/guard/`, the checks `red-green-tests` and `outside-commits-signed-off` in `tools/redgreen/`, and the step `mutants` in `tools/mutants/`, with their tests.
 3. **A workflow change**: anything under `.github/workflows/`. These are the maintainer's alone.
 
 A rules or workflow change is its own pull request, flagged as such. A change cannot alter the checks that judge it.
@@ -41,7 +41,7 @@ A pull request that changes command-line output, an exit code or a door code wai
 
    A `<test>` is a Go test's name, or a shell test's path such as `tests/test_x.sh`. Add one with `git commit --trailer 'Green-On-Base: TestX: <why>'`, plus `-s` if you are a person signing off (an agent never adds one). A trailer naming a test the change does not touch is refused.
 4. **Then the code**, in small commits.
-5. **Run `make ci`** before you push, with Go 1.27, `jq`, a POSIX shell, OpenSSL 3, GNU `basenc` (from coreutils), `perl`, `git`, `tar`, `curl`, and `gzip` where `tar` is GNU tar. It runs every check: the rules of the checker in `tools/guard/`, every module's format, vet, lint, the vulnerability and secret scans, the tests with the race detector, the fuzz seeds, the conformance runner and the shell tests. `make <step>` runs one of them. A refusal starts with the rule's name, names the file and line, and its last line links the rule's heading in `docs/rules/`; `docs/rules/checks.md` says what each step prints. Never run `make ci` from inside a test ([`ci-stays-fast`](docs/rules/changes.md#ci-stays-fast)).
+5. **Run `make ci`** before you push, with Go 1.27, `jq`, a POSIX shell, OpenSSL 3, GNU `basenc` (from coreutils), `perl`, `git`, `tar`, `curl`, and `gzip` where `tar` is GNU tar. It runs every check: the rules of the checker in `tools/guard/`, every module's format, vet, lint, the vulnerability and secret scans, the tests with the race detector, the fuzz seeds, the mutants planted in the core, the conformance runner and the shell tests. `make <step>` runs one of them. A refusal starts with the rule's name, names the file and line, and its last line links the rule's heading in `docs/rules/`; `docs/rules/checks.md` says what each step prints. Never run `make ci` from inside a test ([`ci-stays-fast`](docs/rules/changes.md#ci-stays-fast)).
 
 ## Patterns
 
