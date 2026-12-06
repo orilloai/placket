@@ -95,53 +95,76 @@ func (c counting) SignMu(mu []byte) ([]byte, error) {
 	return c.key.SignMu(mu)
 }
 
-// TestASignerThatFailsOnTheReleaseWritesNothing answers a question with an accept asking for release,
-// with a signer that signs the resolution receipt and fails on the release receipt: the answer
-// returns signer, the question stays open, no receipt is written and nothing is queued for the
-// asker or the receiver. Once the signer is back, the same answer writes both receipts, which
-// verify, and queues both deliveries (signing-5, release-in-resolve).
-func TestASignerThatFailsOnTheReleaseWritesNothing(t *testing.T) {
+// TestASignerThatFailsOnASecondReceiptWritesNothing runs each operation that writes two receipts in
+// one batch with a signer that signs the first and fails on the second, as a key manager that goes
+// down between them: an accept and a change, each asking for release, whose resolution receipt is
+// signed and its delivery staged before the release receipt fails; and a tick that times out two
+// questions. Each returns signer, leaves every question open, writes no receipt and queues nothing
+// for anyone. Once the signer is back, the same operation writes both receipts, which verify, closes
+// the questions and queues what it queues (signing-5, release-in-resolve).
+func TestASignerThatFailsOnASecondReceiptWritesNothing(t *testing.T) {
 	t.Parallel()
-	calls, failOn := 0, 0
-	pair, err := signing.NewPair(ptesting.Key(t, "mediator"), counting{key: ptesting.MLDSAKey(t, "mediator"), calls: &calls, failOn: &failOn})
-	if err != nil {
-		t.Fatal(err)
-	}
-	set, at := askAndLog(t)
-	m, err := mediator.Found(set, pair, at)
-	if err != nil {
-		t.Fatal(err)
-	}
-	q := ask(t, m, 1, "p-1", "2026-11-12T09:00:00Z")
-	before, pending := m.Receipts(), m.Pending()
-	d := ptesting.Key(t, "decider").Reference()
-	r := accept(t, m, d, q, true)
-	failOn = calls + 2
-	if _, err := m.Resolve(d, r, "2026-11-12T09:01:00Z"); !errorCode(err, mediator.CodeSigner) {
-		t.Fatalf("an answer whose release the signer fails: %v, want signer", err)
-	}
-	if calls != failOn {
-		t.Fatalf("the signer was asked %d times, want the failure on the release, call %d", calls, failOn)
-	}
-	unchanged(t, m, before, pending)
-	p, ap := ptesting.Key(t, "proposer").Reference(), ptesting.Key(t, "applier").Reference()
-	for _, to := range []string{p, ap} {
-		if got, err := m.Get(to); got != nil || err != nil {
-			t.Fatalf("a delivery escaped the failed answer: %s, %v", got, err)
+	type operation func(*mediator.Mediator) ([]mediator.Outcome, error)
+	answered := func(answer func(testing.TB, *mediator.Mediator, string, string, bool) mediator.Resolution) func(*mediator.Mediator) operation {
+		return func(m *mediator.Mediator) operation {
+			d := ptesting.Key(t, "decider").Reference()
+			r := answer(t, m, d, ask(t, m, 1, "p-1", "2026-11-12T09:00:00Z"), true)
+			return func(m *mediator.Mediator) ([]mediator.Outcome, error) { return m.Resolve(d, r, "2026-11-12T09:01:00Z") }
 		}
 	}
-	outs, err := m.Resolve(d, r, "2026-11-12T09:01:00Z")
-	if err != nil || len(outs) != 2 || outs[0].Verdict != "pass" || outs[1].Verdict != "pass" {
-		t.Fatalf("the same answer once the signer is back: %+v, %v", outs, err)
-	}
-	statement(t, m, outs[1].ReceiptID)
-	if len(m.Receipts()) != len(before)+2 || len(m.Pending()) != len(pending)-1 {
-		t.Fatalf("after the retry: %d receipts, pending %v", len(m.Receipts()), m.Pending())
-	}
-	for _, to := range []string{p, ap} {
-		if got, err := m.Get(to); got == nil || err != nil {
-			t.Fatalf("no delivery for %s after the retry: %v", to, err)
-		}
+	for _, c := range []struct {
+		name   string
+		setup  func(*mediator.Mediator) operation
+		queued []string
+	}{
+		{"an accept asking for release", answered(accept), []string{"proposer", "applier"}},
+		{"a change asking for release", answered(change), []string{"proposer", "applier"}},
+		{"a tick past two deadlines", func(m *mediator.Mediator) operation {
+			ask(t, m, 1, "p-1", "2026-11-12T09:00:00Z")
+			ask(t, m, 2, "p-2", "2026-11-12T09:00:01Z")
+			return func(m *mediator.Mediator) ([]mediator.Outcome, error) { return m.Tick("2026-11-13T09:00:00Z") }
+		}, nil},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			calls, failOn := 0, 0
+			pair, err := signing.NewPair(ptesting.Key(t, "mediator"), counting{key: ptesting.MLDSAKey(t, "mediator"), calls: &calls, failOn: &failOn})
+			if err != nil {
+				t.Fatal(err)
+			}
+			set, at := askAndLog(t)
+			m, err := mediator.Found(set, pair, at)
+			if err != nil {
+				t.Fatal(err)
+			}
+			run := c.setup(m)
+			before, pending := m.Receipts(), m.Pending()
+			failOn = calls + 2
+			if _, err := run(m); !errorCode(err, mediator.CodeSigner) {
+				t.Fatalf("with the signer failing on the second receipt: %v, want signer", err)
+			}
+			if calls != failOn {
+				t.Fatalf("the signer was asked %d times, want the failure on call %d", calls, failOn)
+			}
+			unchanged(t, m, before, pending)
+			for _, n := range []string{"proposer", "applier", "decider"} {
+				if got, err := m.Get(ptesting.Key(t, n).Reference()); got != nil || err != nil {
+					t.Fatalf("a delivery for the %s escaped the failed operation: %s, %v", n, got, err)
+				}
+			}
+			outs, err := run(m)
+			if err != nil || len(outs) != 2 {
+				t.Fatalf("the same operation once the signer is back: %+v, %v", outs, err)
+			}
+			statement(t, m, outs[1].ReceiptID)
+			if len(m.Receipts()) != len(before)+2 || len(m.Pending()) != 0 {
+				t.Fatalf("after the retry: %d receipts, pending %v", len(m.Receipts()), m.Pending())
+			}
+			for _, n := range c.queued {
+				if got, err := m.Get(ptesting.Key(t, n).Reference()); got == nil || err != nil {
+					t.Fatalf("no delivery for the %s after the retry: %v", n, err)
+				}
+			}
+		})
 	}
 }
 
