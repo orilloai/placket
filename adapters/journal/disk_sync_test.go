@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"syscall"
 	"testing"
 )
@@ -45,11 +46,14 @@ func TestACreateAndARemoveSyncTheDirectory(t *testing.T) {
 	}
 }
 
-// TestAnAppendWhoseSyncFailsIsAnError appends to a FIFO, whose sync the system refuses:
+// TestAnAppendWhoseSyncFailsIsAnError appends to a FIFO, whose sync Linux refuses:
 // the append returns the sync's failure, so a write that may not survive a crash is never taken
 // for one that will (journal-synced).
 func TestAnAppendWhoseSyncFailsIsAnError(t *testing.T) {
 	t.Parallel()
+	if runtime.GOOS != "linux" {
+		t.Skip("only Linux refuses a FIFO's sync; macOS takes it")
+	}
 	p := filepath.Join(t.TempDir(), FileReceipts)
 	if err := syscall.Mkfifo(p, 0o600); err != nil {
 		t.Fatal(err)
@@ -63,8 +67,8 @@ func TestAnAppendWhoseSyncFailsIsAnError(t *testing.T) {
 	d := osDisk{syncDir: func(string) error { t.Fatal("an append to a file there synced the directory"); return nil }}
 	err = d.Append(p, []byte("a\n"))
 	var pe *fs.PathError
-	// The code the system gives is its own, EINVAL on Linux, so the test checks that the failure is
-	// the sync's, of this file.
+	// The test checks that the failure is the sync's, of this file, and not its code, which is the
+	// system's own.
 	if !errors.As(err, &pe) || pe.Op != "sync" || pe.Path != p || pe.Err == nil {
 		t.Fatalf("got %v, want the sync's failure", err)
 	}
