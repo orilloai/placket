@@ -55,8 +55,10 @@ func streamFromSocket(t *testing.T, write func(net.Conn)) (local.Reply, error) {
 }
 
 // TestAClientReadsNoReplyPastMaxReply refuses with code reply a well-formed questions reply longer
-// than MaxReply, four times MaxCall, and a reply that never ends, which it stops reading at once
-// rather than at its deadline; it reads one of MaxReply bytes as far as its form.
+// than MaxReply, four times MaxCall, and a reply of MaxReply bytes and one with no line feed, sent
+// on a connection kept open: the client refuses it and closes the connection before the socket
+// sends anything more, so it reads no byte past the first over MaxReply. It reads one of MaxReply
+// bytes as far as its form.
 func TestAClientReadsNoReplyPastMaxReply(t *testing.T) {
 	t.Parallel()
 	if local.MaxReply != 4*local.MaxCall {
@@ -72,23 +74,25 @@ func TestAClientReadsNoReplyPastMaxReply(t *testing.T) {
 	if _, err := replyFromSocket(t, wellFormed(local.MaxReply+1)); err == nil || err.Error() != "local: reply" {
 		t.Fatalf("a questions reply of MaxReply+1 bytes: got %v, want local: reply", err)
 	}
-	stopped := make(chan struct{})
-	began := time.Now()
+	// The socket sends the first byte past MaxReply and no line feed, then sends nothing more and
+	// waits for the client to close. A client that reads further waits for a byte that never comes.
+	var open error
 	_, err := streamFromSocket(t, func(c net.Conn) {
-		defer close(stopped)
-		chunk := bytes.Repeat([]byte("a"), 64<<10)
-		for {
-			if _, err := c.Write(chunk); err != nil {
-				return
-			}
+		if _, err := c.Write(bytes.Repeat([]byte("a"), local.MaxReply+1)); err != nil {
+			open = fmt.Errorf("sending MaxReply+1 bytes: %v", err)
+			return
+		}
+		_ = c.SetReadDeadline(time.Now().Add(20 * time.Second))
+		// Closed or reset, the connection ends at once; only a read that waits out its deadline fails.
+		if _, err := c.Read(make([]byte, 1)); err == nil || errors.Is(err, os.ErrDeadlineExceeded) {
+			open = fmt.Errorf("the client still held the connection 20s after MaxReply+1 bytes: %v", err)
 		}
 	})
-	if err == nil || err.Error() != "local: reply" {
-		t.Fatalf("a reply that never ends: got %v, want local: reply", err)
+	if open != nil {
+		t.Fatalf("a reply of MaxReply+1 bytes with no line feed: %v", open)
 	}
-	<-stopped
-	if d := time.Since(began); d > 20*time.Second {
-		t.Fatalf("the client read a reply that never ends for %v", d)
+	if err == nil || err.Error() != "local: reply" {
+		t.Fatalf("a reply of MaxReply+1 bytes with no line feed: got %v, want local: reply", err)
 	}
 	ok := []byte(`{"ok":true}`)
 	exact := append(bytes.Repeat([]byte(" "), local.MaxReply-len(ok)), ok...)
