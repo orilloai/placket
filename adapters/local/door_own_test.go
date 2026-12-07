@@ -25,8 +25,9 @@ func replyFromSocket(t *testing.T, reply []byte) (local.Reply, error) {
 	return rep, err
 }
 
-// watched is a client's connection that counts the bytes the client reads from it. A read asked for
-// once MaxReply bytes and one have been read is refused at once, and past records it.
+// watched is a client's connection that counts the bytes the client reads from it. Any read called
+// once MaxReply bytes and one have been read, whatever its size, is refused at once, and past
+// records it.
 type watched struct {
 	net.Conn
 	read int
@@ -87,7 +88,7 @@ func streamFromSocket(t *testing.T, write func(c net.Conn, returned <-chan struc
 // TestAClientReadsNoReplyPastMaxReply refuses with code reply a well-formed questions reply longer
 // than MaxReply, four times MaxCall, and a reply of MaxReply bytes and one with no line feed, sent
 // on a connection held open: the client refuses it while the socket sends nothing more, having read
-// those bytes and asked its connection for no byte past them. It reads one of MaxReply bytes as far
+// those bytes and called no further read of its connection. It reads one of MaxReply bytes as far
 // as its form.
 func TestAClientReadsNoReplyPastMaxReply(t *testing.T) {
 	t.Parallel()
@@ -106,7 +107,8 @@ func TestAClientReadsNoReplyPastMaxReply(t *testing.T) {
 	}
 	// The socket sends the first byte past MaxReply and no line feed, then holds the connection open
 	// and sends nothing more until the client's call has returned, or for 20s. The client must refuse
-	// the reply in that time, having read exactly those bytes and asked its connection for no more.
+	// the reply in that time, having read exactly those bytes and called no further read of its
+	// connection.
 	held := true
 	_, conn, err := streamFromSocket(t, func(c net.Conn, returned <-chan struct{}) {
 		_ = c.SetWriteDeadline(time.Now().Add(20 * time.Second))
