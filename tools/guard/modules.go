@@ -54,6 +54,16 @@ var (
 	tagRE = regexp.MustCompile(`^v(0|[1-9][0-9]*)[.](0|[1-9][0-9]*)[.](0|[1-9][0-9]*)$`)
 )
 
+// modPath returns a module path of go.mod as Go reads it: a quoted one unquoted, escapes and all.
+func modPath(s string) string {
+	if strings.HasPrefix(s, `"`) {
+		if u, err := strconv.Unquote(s); err == nil {
+			return u
+		}
+	}
+	return s
+}
+
 // root-module: no go.work or go.work.sum outside testdata/; and a root go.mod, when it exists, is the
 // module github.com/orilloai/placket and requires the core module in one of two states: at v0.0.0,
 // replaced with ./core, until the core is first tagged; or at a tagged version, with no replace.
@@ -84,7 +94,7 @@ func rootModule(t *tree) []finding {
 			mod = true
 			name := ""
 			if len(fields) > 1 {
-				name = fields[1]
+				name = modPath(fields[1])
 			}
 			if name != "github.com/orilloai/placket" {
 				fs = append(fs, finding{file: "go.mod", line: n, text: "the module is " + name + ", not github.com/orilloai/placket"})
@@ -106,7 +116,7 @@ func rootModule(t *tree) []finding {
 			line = verbRE.ReplaceAllString(l, "")
 		}
 		args := strings.Fields(line)
-		if len(args) == 0 || args[0] != coreModule {
+		if len(args) == 0 || modPath(args[0]) != coreModule {
 			continue
 		}
 		switch kind {

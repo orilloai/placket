@@ -25,3 +25,4 @@ A new record takes the next free number, from 0015 on, and adds its row here. A 
 | [0015](0015-no-payload-signature-under-a-placket-uri.md) | No payload signature under a placket URI | core |
 | [0016](0016-mutants-in-signing-receipts-and-the-mediator.md) | Mutants in signing, receipts and the mediator | process |
 | [0017](0017-mutants-after-the-tests.md) | Mutants after the tests | process |
+| [0018](0018-the-core-and-the-binary-at-one-version.md) | The core and the binary at one version | release |

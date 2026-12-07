@@ -282,6 +282,22 @@ judge-eval:
 	@[ -n "$(JUDGE)" ] || { echo "judge-eval: give JUDGE=<a judge's config>"; exit 2; }; \
 		go run ./cmd/judge-eval "$(JUDGE)" "$(CASES)"
 
+# release-prep: prepares the release VERSION, run by loom in a fresh clone of main when the
+# maintainer asks, with DATE for a release section dated other than today: it tags the core
+# core/vVERSION at origin/main, makes a branch, its commit signed by GitHub, on which the root
+# requires it and CHANGELOG.md's Unreleased entries are under VERSION, and opens the release pull
+# request (docs/release.md). Not a step of ci: tests/test_release_prep_script.sh runs the same script
+# in scripts, against a scratch repository. VERSION and DATE reach the script as the text given, each
+# read with value and single-quoted, and neither is exported; the script checks them before it acts
+# on them.
+unexport VERSION DATE
+.PHONY: release-prep
+release-prep:
+	@version='$(subst ','\'',$(value VERSION))' date='$(subst ','\'',$(value DATE))'; \
+		[ -n "$$version" ] || { echo "release-prep: give VERSION=X.Y.Z, and DATE=YYYY-MM-DD for a day other than today"; exit 2; }; \
+		if [ -n "$$date" ]; then sh scripts/release-prep.sh "$$version" --date "$$date"; \
+		else sh scripts/release-prep.sh "$$version"; fi
+
 # red-green-tests: every test the change adds or changes fails without its code and passes with it,
 # and no test is removed or skipped unexplained (docs/rules/tests.md#red-green-tests). Not a step of ci: it
 # needs main and scratch worktrees. It judges the commits from the merge base of BASE and HEAD to
