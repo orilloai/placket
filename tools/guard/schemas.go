@@ -18,21 +18,28 @@ import (
 )
 
 const (
-	schemaURL  = "https://placket.tech/schema/0.1/"
+	schemaHost = "https://placket.tech/schema/"
 	draftURL   = "https://json-schema.org/draft/2020-12/schema"
 	schemaDir  = "spec/schema"
+	cardSchema = "spec/schema/card.json"
 	examples   = "spec/schema/testdata"
 	registerMD = "spec/frozen-formats.md"
 )
 
-var schemeRE = regexp.MustCompile(`^[a-z][a-z0-9+.-]*:`)
+var (
+	schemeRE   = regexp.MustCompile(`^[a-z][a-z0-9+.-]*:`)
+	protocolRE = regexp.MustCompile(`^(0|[1-9][0-9]*)[.](0|[1-9][0-9]*)$`)
+)
 
 // schemas-hold: every schema in spec/schema/ is JSON, declares JSON Schema draft 2020-12, has the $id
-// its file name gives under schemaURL, refers to nothing outside that prefix, is named by a row of
-// spec/frozen-formats.md, has accepted and refused examples under spec/schema/testdata/<name>/, and
-// compiles with nothing fetched; every accepted example validates and every refused one is refused.
-// The validator is github.com/santhosh-tekuri/jsonschema/v6; its loader serves schemaURL from
-// spec/schema/ and refuses every other URL. Each schema that holds is counted on a line of its own.
+// its file name gives under the schemas' prefix, refers to nothing outside that prefix, is named by a
+// row of spec/frozen-formats.md, has accepted and refused examples under
+// spec/schema/testdata/<name>/, and compiles with nothing fetched; every accepted example validates
+// and every refused one is refused. The prefix is schemaHost, the protocol number and a slash; the
+// protocol number is the card's spec, the const card.json gives it (setup-contract-4), so a new
+// protocol number moves the prefix with no change here. The validator is
+// github.com/santhosh-tekuri/jsonschema/v6; its loader serves the prefix from spec/schema/ and refuses
+// every other URL. Each schema that holds is counted on a line of its own.
 func schemasHold(t *tree) []finding {
 	if !t.isDir(schemaDir) {
 		return []finding{{file: schemaDir + "/", text: "missing"}}
@@ -40,6 +47,10 @@ func schemasHold(t *tree) []finding {
 	reg, ok := t.read(registerMD)
 	if !ok || !t.isFile(registerMD) {
 		return []finding{{file: registerMD, text: "missing; every schema needs a row of the register"}}
+	}
+	schemaURL, ok := schemaPrefix(t)
+	if !ok {
+		return []finding{{file: cardSchema, text: "names no protocol number: properties.spec.const is not a version such as 0.1, and every $id holds it"}}
 	}
 	var fs []finding
 	refuse := func(file, text string, details ...string) {
@@ -67,7 +78,7 @@ func schemasHold(t *tree) []finding {
 			refuse(f, "its $id is not "+schemaURL+name+".json")
 			continue
 		}
-		if out, found := doc.outside(); found {
+		if out, found := doc.outside(schemaURL); found {
 			refuse(f, "names a schema outside "+schemaURL+": "+out)
 			continue
 		}
@@ -122,7 +133,7 @@ func schemasHold(t *tree) []finding {
 	}
 
 	var verdicts, counts []finding
-	set := compileSchemas(t)
+	set := compileSchemas(t, schemaURL)
 	for _, n := range names {
 		sch, err := set.get(n)
 		if err != nil {
@@ -155,6 +166,27 @@ func schemasHold(t *tree) []finding {
 	}
 	fs = append(fs, verdicts...)
 	return append(fs, counts...)
+}
+
+// schemaPrefix is the URL every schema's $id is under: schemaHost, the protocol number card.json's
+// spec holds as its const, and a slash. It reports false when card.json is missing, is not JSON, or
+// its spec's const is not a protocol number.
+func schemaPrefix(t *tree) (string, bool) {
+	b, ok := t.read(cardSchema)
+	if !ok {
+		return "", false
+	}
+	doc, err := parseOrdered(b)
+	if err != nil {
+		return "", false
+	}
+	props, _ := doc.member("properties")
+	spec, _ := props.member("spec")
+	v, _ := spec.member("const")
+	if v.kind != 's' || !protocolRE.MatchString(v.scalar) {
+		return "", false
+	}
+	return schemaHost + v.scalar + "/", true
 }
 
 // validJSON reports whether b is JSON, keeping each answer by the bytes.
@@ -215,9 +247,11 @@ func firstLines(s string, n int, listed bool) []string {
 // A schemaSet compiles the schemas of one spec/schema/, each when first asked for, in one compiler. A
 // schema that fails there is compiled again in a compiler of its own, so that one schema's failure
 // is never another's. The checker keeps the sets it compiled, by the names and bytes of the files in
-// spec/schema/, so that trees holding the same schemas, as its tests make, compile them once.
+// spec/schema/, so that trees holding the same schemas, as its tests make, compile them once. Those
+// bytes hold card.json, so they fix the prefix too.
 type schemaSet struct {
 	t        *tree
+	prefix   string
 	mu       sync.Mutex
 	c        *jsonschema.Compiler
 	done     map[string]compiled
@@ -231,7 +265,7 @@ type compiled struct {
 
 var schemaSets sync.Map
 
-func compileSchemas(t *tree) *schemaSet {
+func compileSchemas(t *tree, prefix string) *schemaSet {
 	h := sha256.New()
 	for _, n := range listDir(t, schemaDir) {
 		b, _ := t.read(schemaDir + "/" + n)
@@ -239,7 +273,7 @@ func compileSchemas(t *tree) *schemaSet {
 		h.Write(b)
 	}
 	key := string(h.Sum(nil))
-	set := &schemaSet{t: t, done: map[string]compiled{}, verdicts: map[string]error{}}
+	set := &schemaSet{t: t, prefix: prefix, done: map[string]compiled{}, verdicts: map[string]error{}}
 	got, _ := schemaSets.LoadOrStore(key, set)
 	return got.(*schemaSet)
 }
@@ -251,12 +285,12 @@ func (s *schemaSet) get(name string) (*jsonschema.Schema, error) {
 		return r.s, r.err
 	}
 	if s.c == nil {
-		s.c = newCompiler(s.t)
+		s.c = newCompiler(s.t, s.prefix)
 	}
-	sch, err := s.c.Compile(schemaURL + name + ".json")
+	sch, err := s.c.Compile(s.prefix + name + ".json")
 	if err != nil {
 		s.c = nil
-		sch, err = newCompiler(s.t).Compile(schemaURL + name + ".json")
+		sch, err = newCompiler(s.t, s.prefix).Compile(s.prefix + name + ".json")
 	}
 	s.done[name] = compiled{sch, err}
 	return sch, err
@@ -282,23 +316,26 @@ func (s *schemaSet) validate(name string, sch *jsonschema.Schema, example []byte
 	return err
 }
 
-// newCompiler is a compiler that loads only from the tree.
-func newCompiler(t *tree) *jsonschema.Compiler {
+// newCompiler is a compiler that loads only from the tree, the URLs under prefix.
+func newCompiler(t *tree, prefix string) *jsonschema.Compiler {
 	c := jsonschema.NewCompiler()
-	c.UseLoader(treeLoader{t})
+	c.UseLoader(treeLoader{t: t, prefix: prefix})
 	return c
 }
 
-// treeLoader serves the URLs under schemaURL from spec/schema/ and refuses every other: the checker
+// treeLoader serves the URLs under prefix from spec/schema/ and refuses every other: the checker
 // fetches nothing. The draft's own meta-schemas are built into the validator.
-type treeLoader struct{ t *tree }
+type treeLoader struct {
+	t      *tree
+	prefix string
+}
 
-var errFetch = errors.New("not under " + schemaURL + ", and nothing is fetched")
+var errFetch = errors.New("nothing is fetched")
 
 func (l treeLoader) Load(url string) (any, error) {
-	rest, ok := strings.CutPrefix(url, schemaURL)
-	if !ok || rest == "" || strings.Contains(rest, "/") || strings.Contains(rest, "..") || path.Clean(rest) != rest {
-		return nil, fmt.Errorf("%s: %w", url, errFetch)
+	rest, ok := strings.CutPrefix(url, l.prefix)
+	if l.prefix == "" || !ok || rest == "" || strings.Contains(rest, "/") || strings.Contains(rest, "..") || path.Clean(rest) != rest {
+		return nil, fmt.Errorf("%s: not under %s: %w", url, l.prefix, errFetch)
 	}
 	b, ok := l.t.read(schemaDir + "/" + rest)
 	if !ok {
@@ -436,8 +473,8 @@ func (n node) compact() string {
 
 // outside returns the first $ref, $dynamicRef, $schema or $id, objects read in document order and each
 // object's members before the objects inside it, that is not a string, or that names a URL outside
-// schemaURL other than the draft's.
-func (n node) outside() (string, bool) {
+// prefix other than the draft's.
+func (n node) outside(prefix string) (string, bool) {
 	var objs []node
 	var collect func(node)
 	collect = func(x node) {
@@ -458,7 +495,7 @@ func (n node) outside() (string, bool) {
 			if v.kind != 's' {
 				return v.compact(), true
 			}
-			if schemeRE.MatchString(v.scalar) && !strings.HasPrefix(v.scalar, schemaURL) && v.scalar != draftURL {
+			if schemeRE.MatchString(v.scalar) && !strings.HasPrefix(v.scalar, prefix) && v.scalar != draftURL {
 				return v.scalar, true
 			}
 		}

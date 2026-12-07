@@ -68,7 +68,7 @@ Checked by: `make ci` reports coverage, step `coverage-reported`, and gates the 
 
 ## `schemas-hold`
 
-Every frozen format's schema compiles as JSON Schema draft 2020-12 from the tree, with nothing fetched; its accepted examples validate and its refused examples are refused; and every schema file is named by a row of the register.
+Every frozen format's schema compiles as JSON Schema draft 2020-12 from the tree, with nothing fetched; its accepted examples validate and its refused examples are refused; and every schema file is named by a row of the register. Each schema's `$id` is its file's name under `https://placket.tech/schema/<n>/`, and it names no schema outside that prefix, where `<n>` is the protocol number: the card's `spec`, which `spec/schema/card.json` holds as its `const`. A new protocol number moves the prefix with no change to the check.
 
 Why: a schema no example tests, or that the register does not name, drifts from the text unseen.
 
