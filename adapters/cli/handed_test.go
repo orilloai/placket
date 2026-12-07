@@ -26,11 +26,11 @@ func TestAHandedFileThatIsNotRegularIsFile(t *testing.T) {
 		args   []string
 		stderr string
 	}{
-		{[]string{"verify", "--mediator", s.refs["mediator"], "--receipts", journal}, "error file receipts.jsonl\n"},
-		{[]string{"log", "--mediator", s.refs["mediator"], "--receipts", journal, "--format", "csv"}, "error file receipts.jsonl\n"},
-		{[]string{"reconcile", "--mediator", s.refs["mediator"], "--accord", s.id, "--card", s.card, "--receipts", journal, "--kept", s.state("proposer")}, "error file receipts.jsonl\n"},
+		{[]string{"verify", "--mediator", s.keys(t, "mediator"), "--receipts", journal}, "error file receipts.jsonl\n"},
+		{[]string{"log", "--mediator", s.keys(t, "mediator"), "--receipts", journal, "--format", "csv"}, "error file receipts.jsonl\n"},
+		{[]string{"reconcile", "--mediator", s.keys(t, "mediator"), "--accord", s.id, "--card", s.card, "--receipts", journal, "--kept", s.state("proposer")}, "error file receipts.jsonl\n"},
 		{[]string{"released", "--file", crossed, "--state", stateDir}, "error file actor\n"},
-		{[]string{"log", "--mediator", s.refs["mediator"], "--receipts", s.journal(), "--format", "csv", "--kept", stateDir}, "error file actor\n"},
+		{[]string{"log", "--mediator", s.keys(t, "mediator"), "--receipts", s.journal(), "--format", "csv", "--kept", stateDir}, "error file actor\n"},
 	} {
 		if r := run(t, env(), c.args...); r.code != 3 || r.stdout != "" || r.stderr != c.stderr {
 			t.Fatalf("%v: %v", c.args, r)
@@ -81,7 +81,7 @@ func TestALinkInPlaceOfAJournalOrStateFileIsFile(t *testing.T) {
 	if err := os.Symlink(filepath.Join(s.journal(), "receipts.jsonl"), filepath.Join(journal, "receipts.jsonl")); err != nil {
 		t.Fatal(err)
 	}
-	if r := run(t, env(), "verify", "--mediator", s.refs["mediator"], "--receipts", journal); r.code != 3 || r.stdout != "" || r.stderr != "error file receipts.jsonl\n" {
+	if r := run(t, env(), "verify", "--mediator", s.keys(t, "mediator"), "--receipts", journal); r.code != 3 || r.stdout != "" || r.stderr != "error file receipts.jsonl\n" {
 		t.Fatalf("verify through a link: %v", r)
 	}
 

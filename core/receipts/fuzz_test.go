@@ -16,7 +16,7 @@ import (
 // receiptSeeds are receipt bytes of each form a reader meets: a real receipt, one edited, one of
 // another statement type, and bytes that are no receipt.
 func receiptSeeds(f *testing.F) [][]byte {
-	list, _ := chain(f, ptesting.Key(f, "mediator"), 2)
+	list, _ := chain(f, ptesting.Pair(f, "mediator"), 2)
 	return [][]byte{
 		list[0], list[1],
 		[]byte(`{"payloadType":"application/vnd.in-toto+json","payload":"e30=","signatures":[]}`),
@@ -59,16 +59,17 @@ func FuzzDecode(f *testing.F) {
 // envelope, under any mediator, Accord and card. It never panics; a refusal is an Error, and a report
 // names only parties that kept a record.
 func FuzzReconcile(f *testing.F) {
-	med := ptesting.Key(f, "mediator")
+	med := ptesting.Pair(f, "mediator")
 	list, _ := chain(f, med, 2)
 	party := ptesting.Key(f, "applier").Reference()
-	f.Add(med.Reference(), accord, card, list[1], list[1], party, int64(2), mhash)
-	f.Add(med.Reference(), accord, card, list[1], list[0], party, int64(1), mhash)
-	f.Add("mediator", "", "", []byte(`{}`), []byte("\xff"), "", int64(-1), "")
+	record := ptesting.RecordOf(f, med)
+	f.Add(record, accord, card, list[1], list[1], party, int64(2), mhash)
+	f.Add(record, accord, card, list[1], list[0], party, int64(1), mhash)
+	f.Add([]byte("mediator"), "", "", []byte(`{}`), []byte("\xff"), "", int64(-1), "")
 	for _, in := range seeds.Inputs(f, "receipts") {
-		f.Add(med.Reference(), accord, card, in, in, party, int64(2), mhash)
+		f.Add(record, accord, card, in, in, party, int64(2), mhash)
 	}
-	f.Fuzz(func(t *testing.T, mediator, acc, crd string, presented, kept []byte, actor string, seq int64, hash string) {
+	f.Fuzz(func(t *testing.T, mediator []byte, acc, crd string, presented, kept []byte, actor string, seq int64, hash string) {
 		report, err := receipts.Reconcile(mediator, acc, crd, [][]byte{list[0], presented},
 			[]receipts.Kept{{Actor: actor, Delivered: [][]byte{kept}, Envelopes: []receipts.Envelope{{Seq: seq, Hash: hash}}}})
 		if err != nil {

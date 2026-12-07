@@ -15,8 +15,8 @@
   },
   "operation": "verify-signature",
   "reference": "ed25519:7953e3ee4311c21f4990662dbe506689868533db6fb93a77351351e8d6119574",
-  "spec": "0.1",
+  "spec": "0.2",
   "tests": "signing-2, signing-4: a binding signed under the binding type URI on another host fails under the binding's",
-  "typeUri": "https://placket.tech/binding/0.1",
+  "typeUri": "https://placket.tech/binding/0.2",
   "vector": "signatures/a-binding-under-the-old-domain"
 }

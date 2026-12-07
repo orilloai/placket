@@ -109,7 +109,7 @@ func TestAViewReadsTheViewersReceipts(t *testing.T) {
 	sub := receipts.Subject{Name: "note", Digest: strings.Repeat("cd", 32)}
 	sg.add(t, sub, receipts.Predicate{Accord: w.accord, Card: st.Predicate.Card, Kind: receipts.KindCrossing, From: p, To: ap,
 		At: "2026-11-12T09:00:00Z", Envelope: env, Verdict: "escalate", Reason: "maybe", By: receipts.By{Decider: receipts.ByTerms}})
-	sg.add(t, sub, receipts.Predicate{Accord: w.accord, Card: st.Predicate.Card, Kind: receipts.KindResolution, From: ptesting.Key(t, "mediator").Reference(), To: p,
+	sg.add(t, sub, receipts.Predicate{Accord: w.accord, Card: st.Predicate.Card, Kind: receipts.KindResolution, From: ptesting.Pair(t, "mediator").Reference(), To: p,
 		At: "2026-11-12T09:00:00Z", Envelope: env, Verdict: "block", Reason: "timeout", By: receipts.By{Decider: receipts.ByMediator, Event: receipts.EventDeadline}})
 	e.Receipts = sg.list
 	r, err = Check(e)

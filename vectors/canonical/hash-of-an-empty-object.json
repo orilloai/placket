@@ -5,7 +5,7 @@
   },
   "inputText": "{ }",
   "operation": "canonical",
-  "spec": "0.1",
+  "spec": "0.2",
   "tests": "canonical-3: the typed hash of an empty object is the SHA-256 of the two bytes {}",
   "vector": "canonical/hash-of-an-empty-object"
 }

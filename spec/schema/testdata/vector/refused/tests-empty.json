@@ -1,6 +1,6 @@
 {
   "vector": "canonical/members-sorted-and-no-whitespace",
-  "spec": "0.1",
+  "spec": "0.2",
   "tests": "",
   "operation": "canonical",
   "inputText": "{ \"b\": 1, \"a\": [ true ] }",

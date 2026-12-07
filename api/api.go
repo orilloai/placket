@@ -4,7 +4,7 @@
 // under config/. docs/reference/mediator-api.md is generated from them by go run ./api/gen, and
 // core/conformance's TestAPISchemas compiles each and validates the worked calls, the recorded
 // replies and the config fixtures under testdata/ against them. Every $id is under
-// https://placket.tech/api/0.1/, and no schema names one outside this directory.
+// https://placket.tech/api/0.2/, and no schema names one outside this directory.
 //
 // The package holds the files only, and imports nothing of placket.
 package api

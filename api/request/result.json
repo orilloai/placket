@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://placket.tech/api/0.1/request/result.json",
+  "$id": "https://placket.tech/api/0.2/request/result.json",
   "title": "result: the request",
   "description": "How a question the key asked closed: the closing, the release, and after an accept or a change, the answer or the version. With wait, it waits for the closing.",
   "type": "object",

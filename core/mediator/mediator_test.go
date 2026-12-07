@@ -27,14 +27,14 @@ func askAndLog(t testing.TB) (founding.Inputs, string) {
 func found(t testing.TB) *mediator.Mediator {
 	t.Helper()
 	set, at := askAndLog(t)
-	m, err := mediator.Found(set, ptesting.Key(t, "mediator"), at)
+	m, err := mediator.Found(set, ptesting.Pair(t, "mediator"), at)
 	if err != nil {
 		t.Fatal(err)
 	}
 	return m
 }
 
-const extension = "https://placket.tech/crossing/0.1"
+const extension = "https://placket.tech/crossing/0.2"
 
 // saltOf returns s's bytes as a salt of SaltBytes: cut, or padded with zero bytes.
 func saltOf(s string) []byte {
@@ -136,7 +136,7 @@ func TestTwoMediatorsOneRecord(t *testing.T) {
 			t.Fatalf("receipt %d differs", i)
 		}
 	}
-	if _, err := receipts.Verify(ptesting.Key(t, "mediator").Reference(), ra); err != nil {
+	if _, err := receipts.Verify(ptesting.Record(t, "mediator"), ra); err != nil {
 		t.Fatalf("the receipts do not verify: %v", err)
 	}
 	for _, k := range []signing.Key{p, ap, d} {
@@ -197,7 +197,7 @@ func TestARejectedGiveChangesNothing(t *testing.T) {
 	if err != nil || out.Verdict != "pass" {
 		t.Fatalf("got %+v, %v", out, err)
 	}
-	st, err := verifyAll(ptesting.Key(t, "mediator").Reference(), m.Receipts())
+	st, err := verifyAll(ptesting.Record(t, "mediator"), m.Receipts())
 	if err != nil || len(st) != 1 || st[0].Predicate.Envelope.Seq != 1 || st[0].Predicate.Seq != 1 || st[0].Predicate.Prev != "" {
 		t.Fatalf("got %+v, %v", st, err)
 	}
@@ -263,12 +263,12 @@ func TestReadsAreCopies(t *testing.T) {
 func TestFoundOnlyItsOwnSets(t *testing.T) {
 	t.Parallel()
 	set, at := askAndLog(t)
-	if _, err := mediator.Found(set, ptesting.Key(t, "other-mediator"), at); !errors.Is(err, mediator.ErrOtherMediator) {
+	if _, err := mediator.Found(set, ptesting.Pair(t, "other-mediator"), at); !errors.Is(err, mediator.ErrOtherMediator) {
 		t.Fatalf("got %v", err)
 	}
 	cut := set
 	cut.Set = set.Set[1:]
-	_, err := mediator.Found(cut, ptesting.Key(t, "mediator"), at)
+	_, err := mediator.Found(cut, ptesting.Pair(t, "mediator"), at)
 	var se *setup.Error
 	if !errors.As(err, &se) || se.Code != setup.NotCanonical {
 		t.Fatalf("got %v", err)
@@ -345,7 +345,7 @@ func FuzzGive(f *testing.F) {
 	f.Add(prop, envelope(f, 5, prop, p), p.Reference(), "2026-11-12T09:01:00Z")
 	f.Add(note, envelope(f, 1, note, p), ap.Reference(), "2026-11-12T09:01:00Z")
 	f.Add([]byte(`{}`), []byte(`{"seq":1}`), "", "")
-	med := ptesting.Key(f, "mediator").Reference()
+	med := ptesting.Record(f, "mediator")
 	for _, in := range seeds.Inputs(f, "crossing", "message") {
 		f.Add(in, envelope(f, 2, note, p), p.Reference(), "2026-11-12T09:01:00Z")
 	}
@@ -377,7 +377,7 @@ func FuzzFound(f *testing.F) {
 	for _, s := range seeds.Inputs(f, "founding") {
 		f.Add(s, at)
 	}
-	k := ptesting.Key(f, "mediator")
+	k := ptesting.Pair(f, "mediator")
 	f.Fuzz(func(t *testing.T, set []byte, at string) {
 		m, err := mediator.Found(founding.Inputs{Set: set, Openings: in.Openings, Acceptances: in.Acceptances}, k, at)
 		if err == nil && (len(m.Receipts()) != 0 || len(m.Pending()) != 0 || m.Accord() == "") {
@@ -387,7 +387,7 @@ func FuzzFound(f *testing.F) {
 }
 
 // verifyAll verifies list under mediator and returns the statements, for tests that read them.
-func verifyAll(mediator string, list [][]byte) ([]receipts.Statement, error) {
+func verifyAll(mediator []byte, list [][]byte) ([]receipts.Statement, error) {
 	verified, err := receipts.Verify(mediator, list)
 	if err != nil {
 		return nil, err
@@ -407,7 +407,7 @@ func TestAMediatorDecidesOnlyOverOpenedTerms(t *testing.T) {
 	in, at := askAndLog(t)
 	sealedOnly := in
 	sealedOnly.Openings = setup.Openings{}
-	med := ptesting.Key(t, "mediator")
+	med := ptesting.Pair(t, "mediator")
 	var se *setup.Error
 	if _, err := mediator.Found(sealedOnly, med, at); !errors.As(err, &se) || se.Code != setup.OpeningMissing {
 		t.Fatalf("founded without the openings: %v", err)

@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://placket.tech/schema/0.1/founding.json",
+  "$id": "https://placket.tech/schema/0.2/founding.json",
   "title": "Founding set",
   "description": "Everything an Accord is founded from; its typed hash is the Accord id (setup-contract-5). Each declaration is held as its seal (setup-contract-12). The order of declarations and bindings, by actor reference, is a rule of the text (setup-contract-10) that a schema cannot state, and so are that no two policy entries name one principal and that every binding's policy is the typed hash of this set's policy (setup-contract-3).",
   "type": "object",
@@ -72,6 +72,10 @@
         "actor": {
           "$ref": "reference.json"
         },
+        "keys": {
+          "description": "The mediator's key record, signed by both keys of its pair; its actor is this mediator's actor, a rule of the text a schema cannot state (setup-contract-7, signing-5).",
+          "$ref": "keys.json"
+        },
         "operator": {
           "$ref": "reference.json"
         },
@@ -81,6 +85,7 @@
       },
       "required": [
         "actor",
+        "keys",
         "operator",
         "runs"
       ],

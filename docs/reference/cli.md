@@ -27,9 +27,10 @@ In a usage, `<socket flags>` stands for `--key <file> --socket <path> --accord <
 | Command | What it does |
 |---|---|
 | [`init`](#init) | Found an example Accord for one person, who holds every key, and print what to run next. |
-| [`key`](#key) | Make a key file, or print a key file's actor reference. |
+| [`key`](#key) | Make a key file, or print a key file's actor reference or the key record of the mediator's pair it holds. |
 | [`key new`](#key-new) | Write a new key file, mode 0600, and print its actor reference; it never prints the seed. |
 | [`key ref`](#key-ref) | Print the actor reference of a key file. |
+| [`key record`](#key-record) | Print the key record of the mediator's pair a key file holds, its Ed25519 and ML-DSA-87 keys, signed by both; it never prints a seed. |
 | [`declare`](#declare) | Sign the key's declaration of its terms and print it. |
 | [`seal`](#seal) | Seal the key's own signed declaration: print the seal entry for founding, and write the opening for whoever runs the window. |
 | [`bind`](#bind) | Sign, as a principal, a binding that gives an actor its roles under one mediator and one policy until a time, and print it. |
@@ -79,15 +80,15 @@ Exit codes: `0`, `3`.
 
 ## `key`
 
-Make a key file, or print a key file's actor reference.
+Make a key file, or print a key file's actor reference or the key record of the mediator's pair it holds.
 
 Usage: `placket key <subcommand>`
 
-Its subcommands: [`key new`](#key-new), [`key ref`](#key-ref).
+Its subcommands: [`key new`](#key-new), [`key ref`](#key-ref), [`key record`](#key-record).
 
 | Argument | Values | What it is |
 |---|---|---|
-| `<subcommand>` | `new`, `ref` | What to do: `key new` or `key ref`. |
+| `<subcommand>` | `new`, `ref`, `record` | What to do: `key new`, `key ref` or `key record`. |
 
 | Flag | Required | Default | What it is |
 |---|---|---|---|
@@ -121,6 +122,21 @@ Usage: `placket key ref --key <file>`
 | Flag | Required | Default | What it is |
 |---|---|---|---|
 | `--key <file>` | yes |  | The key file to read. |
+| `--json` | no |  | Print the result as one JSON object on standard output. |
+
+Its `--json` object follows [commands-1](../../spec/protocol.md#commands-1-one-object-on-standard-output), [commands-3](../../spec/protocol.md#commands-3-what-a-command-makes-or-fetches).
+
+Exit codes: `0`, `3`.
+
+## `key record`
+
+Print the key record of the mediator's pair a key file holds, its Ed25519 and ML-DSA-87 keys, signed by both; it never prints a seed.
+
+Usage: `placket key record --key <file>`
+
+| Flag | Required | Default | What it is |
+|---|---|---|---|
+| `--key <file>` | yes |  | The mediator's key file to read. |
 | `--json` | no |  | Print the result as one JSON object on standard output. |
 
 Its `--json` object follows [commands-1](../../spec/protocol.md#commands-1-one-object-on-standard-output), [commands-3](../../spec/protocol.md#commands-3-what-a-command-makes-or-fetches).
@@ -527,13 +543,13 @@ Exit codes: `0`, `3`.
 
 Check a journal's receipts for validity under the mediator's key and, with a founding set, for conformance to the Accord, and print what was checked and what is not claimed.
 
-Usage: `placket verify --receipts <dir> (--mediator <actor> | --accord <id> --founding <file>) [--founding <file>] [--acceptances <file>] [--answers <file>] [--subset] [--delivery <file>] [--superseded-by <file> --successor-accord <id> --successor-acceptances <file>] [--open <file>]... [--view <file>]`
+Usage: `placket verify --receipts <dir> (--mediator <file> | --accord <id> --founding <file>) [--founding <file>] [--acceptances <file>] [--answers <file>] [--subset] [--delivery <file>] [--superseded-by <file> --successor-accord <id> --successor-acceptances <file>] [--open <file>]... [--view <file>]`
 
 | Flag | Required | Default | What it is |
 |---|---|---|---|
 | `--receipts <dir>` | yes |  | The journal's directory, whose `receipts.jsonl` is checked. |
-| `--mediator <actor>` | no |  | The mediator's actor reference, under which the receipts are checked; one of `--mediator` and `--accord` is needed. |
-| `--accord <id>` | no |  | The Accord id, the one value given out of band: the mediator's reference comes from the founding set whose typed hash it is. |
+| `--mediator <file>` | no |  | The mediator's key record, as `key record` prints it, from your own record, under which the receipts are checked; one of `--mediator` and `--accord` is needed. |
+| `--accord <id>` | no |  | The Accord id, the one value given out of band: the mediator's key record comes from the founding set whose typed hash it is. |
 | `--founding <file>` | no |  | The founding set, for conformance to the Accord; needed with `--accord`. |
 | `--acceptances <file>` | no |  | The founding set's acceptances; by default the `acceptances.json` beside it. |
 | `--answers <file>` | no |  | A file of answer calls, one a line, read beside the journal's `answers.jsonl` to witness answers. |
@@ -569,11 +585,11 @@ Exit codes: `0`, `3`.
 
 Export a verified journal as a log, one row per question, and with `--all` one for every crossing.
 
-Usage: `placket log --mediator <actor> --receipts <dir> [--kept <dir>]... [--format <format>] [--words | --no-words] [--all]`
+Usage: `placket log --mediator <file> --receipts <dir> [--kept <dir>]... [--format <format>] [--words | --no-words] [--all]`
 
 | Flag | Required | Default | What it is |
 |---|---|---|---|
-| `--mediator <actor>` | yes |  | The mediator's actor reference, under which the receipts are checked. |
+| `--mediator <file>` | yes |  | The mediator's key record, as `key record` prints it, under which the receipts are checked. |
 | `--receipts <dir>` | yes |  | The journal's directory. |
 | `--format <format>` | no | `json` | How the log is printed: `json` or `csv`. |
 | `--words` | no |  | Add the texts of the parts the state directories kept. |
@@ -590,11 +606,11 @@ Exit codes: `0`, `3`.
 
 Reconcile a journal's receipts with what each state directory kept, and print what was removed, unrecorded or missing.
 
-Usage: `placket reconcile --mediator <actor> --accord <id> --card <hash> --receipts <dir> --kept <dir>...`
+Usage: `placket reconcile --mediator <file> --accord <id> --card <hash> --receipts <dir> --kept <dir>...`
 
 | Flag | Required | Default | What it is |
 |---|---|---|---|
-| `--mediator <actor>` | yes |  | The mediator's actor reference, under which the receipts are checked. |
+| `--mediator <file>` | yes |  | The mediator's key record, as `key record` prints it, under which the receipts are checked. |
 | `--accord <id>` | yes |  | The Accord id. |
 | `--card <hash>` | yes |  | The card hash. |
 | `--receipts <dir>` | yes |  | The journal's directory. |
@@ -708,6 +724,7 @@ Two kinds of code follow another and are not listed here. After `error verify`, 
 | `error` | `internal` | The mediator could not write a receipt or delivery; see the window's log and restart it. |
 | `error` | `journal` | A reloaded receipt does not verify or names another Accord; restore the journal or close the Accord. |
 | `error` | `question` | A reloaded open question does not match the receipts; restore the journal's questions file. |
+| `error` | `signer` | The mediator's ML-DSA-87 signer failed, so no receipt was written and nothing changed; check the signer, then call again. |
 | `error` | `unfounded` | The window's mediator is not founded; restart the window on its founding set. |
 | `rejection` | `accord-mismatch` | The message names another Accord than the window's; name this mediator's Accord. |
 | `rejection` | `answer-body` | The answer's text and salt do not fit its call; send the text whose salted digest the call signs. |

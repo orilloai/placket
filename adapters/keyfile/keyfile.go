@@ -1,12 +1,15 @@
 // Package keyfile reads and writes key files: an Ed25519 seed, 32 bytes, as 64 lowercase hex digits
 // and a line feed, in a file of mode 0600. A key file is a door format, not a frozen one: no receipt
-// carries it and no verifier reads it.
+// carries it and no verifier reads it. A mediator's key file holds its pair: the ML-DSA-87 key's
+// seed is derived from the file's seed (ParsePair).
 //
-// A seed never leaves this package but as a signing.Key, which prints as a fixed text
-// (secrets-never-print), and no error of this package holds a byte of the file.
+// A seed never leaves this package but as a signing.Key or a signing.Pair, each of which prints as a
+// fixed text (secrets-never-print), and no error of this package holds a byte of the file.
 package keyfile
 
 import (
+	"crypto/hkdf"
+	"crypto/sha256"
 	"encoding/hex"
 	"errors"
 	"io"
@@ -46,24 +49,67 @@ const seedBytes = 32
 
 // Parse reads a key file's bytes: 64 lowercase hex digits and a line feed, and nothing else.
 func Parse(b []byte) (signing.Key, error) {
-	if len(b) != 2*seedBytes+1 || b[2*seedBytes] != '\n' {
-		return signing.Key{}, &Error{Code: CodeKey}
+	seed, err := parseSeed(b)
+	if err != nil {
+		return signing.Key{}, err
 	}
-	for _, c := range b[:2*seedBytes] {
-		if (c < '0' || c > '9') && (c < 'a' || c > 'f') {
-			return signing.Key{}, &Error{Code: CodeKey}
-		}
-	}
-	seed := make([]byte, seedBytes)
-	if _, err := hex.Decode(seed, b[:2*seedBytes]); err != nil {
-		return signing.Key{}, &Error{Code: CodeKey}
-	}
+	defer clear(seed)
 	k, err := signing.NewKey(seed)
-	clear(seed)
 	if err != nil {
 		return signing.Key{}, &Error{Code: CodeKey}
 	}
 	return k, nil
+}
+
+// parseSeed reads a key file's seed: 64 lowercase hex digits and a line feed, and nothing else.
+func parseSeed(b []byte) ([]byte, error) {
+	if len(b) != 2*seedBytes+1 || b[2*seedBytes] != '\n' {
+		return nil, &Error{Code: CodeKey}
+	}
+	for _, c := range b[:2*seedBytes] {
+		if (c < '0' || c > '9') && (c < 'a' || c > 'f') {
+			return nil, &Error{Code: CodeKey}
+		}
+	}
+	seed := make([]byte, seedBytes)
+	if _, err := hex.Decode(seed, b[:2*seedBytes]); err != nil {
+		return nil, &Error{Code: CodeKey}
+	}
+	return seed, nil
+}
+
+// mlInfo is HKDF's info for the ML-DSA-87 seed of a mediator's pair, derived from its key file's
+// seed (docs/adr/0020-two-signatures-on-every-receipt.md).
+const mlInfo = "placket ml-dsa-87 seed"
+
+// ParsePair reads a key file's bytes as a mediator's pair (signing-5): the Ed25519 key of its seed,
+// and the ML-DSA-87 key whose seed is HKDF-SHA-256 of that seed, with no salt and the info
+// "placket ml-dsa-87 seed", 32 bytes (RFC 5869). One file holds the pair, so the two keys change
+// together.
+func ParsePair(b []byte) (signing.Pair, error) {
+	seed, err := parseSeed(b)
+	if err != nil {
+		return signing.Pair{}, err
+	}
+	defer clear(seed)
+	ed, err := signing.NewKey(seed)
+	if err != nil {
+		return signing.Pair{}, &Error{Code: CodeKey}
+	}
+	mlSeed, err := hkdf.Key(sha256.New, seed, nil, mlInfo, seedBytes)
+	if err != nil {
+		return signing.Pair{}, &Error{Code: CodeKey}
+	}
+	defer clear(mlSeed)
+	ml, err := signing.NewMLDSAKey(mlSeed)
+	if err != nil {
+		return signing.Pair{}, &Error{Code: CodeKey}
+	}
+	p, err := signing.NewPair(ed, ml)
+	if err != nil {
+		return signing.Pair{}, &Error{Code: CodeKey}
+	}
+	return p, nil
 }
 
 // maxFile is the most Read reads of a key file. A key file is 65 bytes; anything longer is refused
@@ -73,30 +119,51 @@ const maxFile = 4 << 10
 // getuid is os.Getuid, a variable so a test can show the owner check.
 var getuid = os.Getuid
 
+// ReadPair reads the key file at path as a mediator's pair, as Read reads it and ParsePair parses
+// it.
+func ReadPair(path string) (signing.Pair, error) {
+	b, err := readPrivate(path)
+	defer clear(b)
+	if err != nil {
+		return signing.Pair{}, err
+	}
+	return ParsePair(b)
+}
+
 // Read reads the key file at path. It follows a symbolic link and checks the file it reaches: a file
 // that is not regular is CodeRead, and one whose mode lets others read or write it, or that another
 // user owns, is CodeMode (keys-on-disk). It opens the file as lines.Open does, which checks the path
 // before it opens it, so a FIFO or a device never holds it, and checks the file it opened again, so a
 // swap in between is refused.
 func Read(path string) (signing.Key, error) {
+	b, err := readPrivate(path)
+	defer clear(b)
+	if err != nil {
+		return signing.Key{}, err
+	}
+	return Parse(b)
+}
+
+// readPrivate reads at most maxFile bytes of the key file at path, as Read describes.
+func readPrivate(path string) ([]byte, error) {
 	f, err := lines.Open(path)
 	if err != nil {
-		return signing.Key{}, &Error{Code: CodeRead}
+		return nil, &Error{Code: CodeRead}
 	}
 	defer func() { _ = f.Close() }()
 	opened, err := f.Stat()
 	if err != nil {
-		return signing.Key{}, &Error{Code: CodeRead}
+		return nil, &Error{Code: CodeRead}
 	}
 	if err := private(opened); err != nil {
-		return signing.Key{}, err
+		return nil, err
 	}
 	b, err := io.ReadAll(io.LimitReader(f, maxFile))
-	defer clear(b)
 	if err != nil {
-		return signing.Key{}, &Error{Code: CodeRead}
+		clear(b)
+		return nil, &Error{Code: CodeRead}
 	}
-	return Parse(b)
+	return b, nil
 }
 
 // private refuses a file that is not regular (CodeRead), or that lines.Private refuses: one that

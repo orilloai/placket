@@ -1,4 +1,4 @@
-# The placket protocol, version 0.1
+# The placket protocol, version 0.2
 
 This document is the normative text of the placket protocol. It says what a mediator does at a handoff between parties that do not fully trust each other: how an Accord is founded from terms each party keeps sealed from the others and a view each signs, how a part is given, judged, held, asked about, answered, released and fetched, how an Accord is closed, what every receipt states and who it says decided, and how a third party who holds only the Accord's id, its founding set and its acceptances checks that the receipts are valid and that every decision was one the Accord let its decider make, and how a member checks its own receipts against the view it signed. `README.md` beside it says how to read `spec/`; the schemas under `schema/` and the register, `frozen-formats.md`, hold the formats this text defines.
 
@@ -18,7 +18,7 @@ These rules hold in every section.
 - **Codes are closed lists.** Each operation returns only the codes its table lists, spelled as the table spells them. A code is a result a caller or a verifier sees; how a program reports its own misuse is not part of the protocol.
 - **Nothing past the crossing.** The protocol judges what crosses a handoff. No requirement, receipt or code states anything about what a receiver does with a part after it was queued for it.
 
-The external standards this text uses are named once, by version: JSON (RFC 8259), JSON Pointer (RFC 6901), UTF-8 (RFC 3629), UTF-16 code units as Unicode 16.0 defines them, SHA-256 (FIPS 180-4), Ed25519 (RFC 8032), base64 (RFC 4648), timestamps (a profile of RFC 3339), DSSE 1.0 (Dead Simple Signing Envelope), the in-toto Statement v1, the A2A protocol 1.0 Message, of which the crossing message is a closed profile, and JSON Schema draft 2020-12 for the schemas.
+The external standards this text uses are named once, by version: JSON (RFC 8259), JSON Pointer (RFC 6901), UTF-8 (RFC 3629), UTF-16 code units as Unicode 16.0 defines them, SHA-256 (FIPS 180-4), SHAKE256 (FIPS 202), Ed25519 (RFC 8032), ML-DSA-87 (FIPS 204), base64 (RFC 4648), timestamps (a profile of RFC 3339), DSSE 1.0 (Dead Simple Signing Envelope), the in-toto Statement v1, the A2A protocol 1.0 Message, of which the crossing message is a closed profile, and JSON Schema draft 2020-12 for the schemas.
 
 ## 1. Canonical form and hashes
 
@@ -234,7 +234,7 @@ Row 1 finds the strings of the input by scanning its quotes from the first byte,
 
 ## 2. Actor references and signing
 
-An actor is named by its Ed25519 public key. A declaration, a binding, an envelope, an answer call and an acceptance each carry a signature by the actor that stands behind it, and a receipt carries the mediator's. Signing has no codes of its own: an operation that checks a signature returns its own code when any row below fails, and the table is the same for each of them.
+An actor is named by its Ed25519 public key. A declaration, a binding, an envelope, an answer call and an acceptance each carry a signature by the actor that stands behind it. The mediator signs with a pair of keys, an Ed25519 key, whose reference names it, and an ML-DSA-87 key, and its key record and every receipt carry a signature by each, over the same bytes (signing-5). Signing has no codes of its own: an operation that checks a signature returns its own code when any row below fails, and the table is the same for each of them.
 
 | # | Check | Reads | Code |
 |---|---|---|---|
@@ -243,7 +243,7 @@ An actor is named by its Ed25519 public key. A declaration, a binding, an envelo
 | 3 | Signature form | The object's `sig`: present, a string of 128 lowercase hex | The calling operation's signature code |
 | 4 | Equation | The signing bytes of signing-2, under the type URI the caller names, and the signature | The calling operation's signature code |
 
-The calling operation's signature codes are `declaration-signature`, `binding-signature` and `acceptance-signature` in founding (setup-contract-8), `envelope-signature` at the door (crossing-6) and `answer-call` for an answer (section 6, maybe-11). A receipt's signature is checked by the verifier's `signature` row (receipt-6).
+The calling operation's signature codes are `declaration-signature`, `binding-signature` and `acceptance-signature` in founding (setup-contract-8), `envelope-signature` at the door (crossing-6) and `answer-call` for an answer (section 6, maybe-11). The mediator's key record is checked by founding's row 2a (`mediator-keys`) and by the verifier's row 0 (`reference`), and a receipt's two signatures by the verifier's `signature` row (receipt-6).
 
 ### signing-1 Actor references and keys that sign nothing
 
@@ -267,7 +267,7 @@ The signing bytes of an object under a type URI are the DSSE 1.0 pre-authenticat
 
 #### Scenario: the type URI comes from the operation
 
-- Given a binding signed under `https://placket.tech/declaration/0.1` instead of `https://placket.tech/binding/0.1`
+- Given a binding signed under `https://placket.tech/declaration/0.2` instead of `https://placket.tech/binding/0.2`
 - When founding verifies it
 - Then it fails with `binding-signature`
 
@@ -285,44 +285,69 @@ The signing bytes of an object under a type URI are the DSSE 1.0 pre-authenticat
 
 ### signing-4 Type URIs
 
-Placket signs objects of five kinds under five type URIs: `https://placket.tech/declaration/0.1`, `https://placket.tech/binding/0.1`, `https://placket.tech/envelope/0.1`, `https://placket.tech/answer/0.1`, the answer call's (maybe-11), and `https://placket.tech/acceptance/0.1`, a member's acceptance of its view (setup-contract-15). Each ends in the protocol number setup-contract-4 names. A signature over any other payload, such as a receipt's statement or a message of a door, is a DSSE signature over that payload under its own payload type, and its payload type is never one of the five, so no payload signature can be taken for a placket object's signature, or the reverse. A receipt is signed so, under the payload type `application/vnd.in-toto+json` (receipt-1).
+Placket signs objects of six kinds under six type URIs: `https://placket.tech/declaration/0.2`, `https://placket.tech/binding/0.2`, `https://placket.tech/envelope/0.2`, `https://placket.tech/answer/0.2`, the answer call's (maybe-11), `https://placket.tech/acceptance/0.2`, a member's acceptance of its view (setup-contract-15), and `https://placket.tech/keys/0.2`, the mediator's key record (signing-5). Each ends in the protocol number setup-contract-4 names. A signature over any other payload, such as a receipt's statement or a message of a door, is a DSSE signature over that payload under its own payload type, and no payload signature is made or checked under a payload type that starts with the 21 bytes `https://placket.tech/`, so no payload signature can be taken for a placket object's signature, of this version or another, or the reverse. Another scheme, another case or the host with no trailing slash is not placket's. A receipt is signed so, under the payload type `application/vnd.in-toto+json` (receipt-1).
 
 #### Scenario: a placket URI as a payload type
 
-- Given a payload signature whose payload type is `https://placket.tech/envelope/0.1`, and separately one whose payload type is `https://placket.tech/answer/0.1`
+- Given a payload signature whose payload type is `https://placket.tech/envelope/0.2`, one whose payload type is `https://placket.tech/answer/0.2`, and one whose payload type is `https://placket.tech/declaration/0.1`, a type URI of the version before this one
 - When each is made or checked as a payload signature
-- Then each is refused, and no envelope or answer call is signed or verified by that route
+- Then each is refused, and no envelope, answer call or object of another version is signed or verified by that route
 
 #### Scenario: an answer call signed and verified
 
-- Given an answer call signed by its answerer under `https://placket.tech/answer/0.1`
+- Given an answer call signed by its answerer under `https://placket.tech/answer/0.2`
 - When it is verified under that type URI by its `from`, by another key, and under the envelope's type URI
 - Then only the first verifies
 
 #### Scenario: an acceptance signed and verified
 
-- Given a member's acceptance of its view, signed by that member under `https://placket.tech/acceptance/0.1`
+- Given a member's acceptance of its view, signed by that member under `https://placket.tech/acceptance/0.2`
 - When it is verified under that type URI by its `from`, by another key, and under the declaration's type URI
 - Then only the first verifies
 
+### signing-5 The mediator's key pair and its key record
+
+The mediator signs with two keys that are one pair: an Ed25519 key, whose actor reference names the mediator wherever a reference does, and an ML-DSA-87 key (FIPS 204). The parties sign with Ed25519 alone. The pair is named by its key record (`keys.json`): an object of exactly `actor`, the Ed25519 key's reference; `ml-dsa-87`, the ML-DSA-87 public key, its 2,592 bytes as 5,184 lowercase hex digits; and `sig`, an object of exactly `ed25519`, the Ed25519 signature as 128 lowercase hex digits, and `ml-dsa-87`, the ML-DSA-87 signature, its 4,627 bytes as 9,254 lowercase hex digits. Both signatures are over the same bytes, the signing bytes of signing-2 under `https://placket.tech/keys/0.2`, which leave `sig` out. The Ed25519 signature verifies as signing-2 says, under the key `actor` names. The ML-DSA-87 signature verifies as pure ML-DSA-87, FIPS 204's ML-DSA.Verify, under the key `ml-dsa-87` names, with placket's context string for this version, the 11 ASCII bytes `placket/0.2`; a signature made with no context or another, by the pre-hash variant HashML-DSA, or under another parameter set fails. A key record reads only when its bytes are accepted by the canonical form, it has exactly this shape, `actor`'s key can sign (signing-1), and both signatures verify. So each key vouches for the other, and neither can be paired with another key under the other's signature alone. The two keys change together: a new pair is a new key record, and so a new founding set and Accord id (setup-contract-7).
+
+Every signature of the mediator's is made by both keys over the same bytes: the key record's over its signing bytes, and a receipt's or a close's over the pre-authentication encoding of its payload type and its payload (receipt-1, close-2), each verified by the rules above. An ML-DSA-87 signature may be made by a signer that is given only ML-DSA's 64-byte message representative, mu, computed from the public key, the context string and the message as FIPS 204 computes it; the signature verifies the same. Signing may differ each time it runs, so two signatures of one message need not be equal, and no rule compares the mediator's signatures as bytes.
+
+#### Scenario: the key record of a pair
+
+- Given a mediator's key record
+- When it is read, and its two signatures are verified apart, each over the signing bytes of signing-2 under `https://placket.tech/keys/0.2`
+- Then it reads, the Ed25519 signature verifies by the key `actor` names, and the ML-DSA-87 signature verifies as pure ML-DSA-87 under `placket/0.2` by the key `ml-dsa-87` names
+
+#### Scenario: a key record short of a signature
+
+- Given a key record whose `sig` has no `ml-dsa-87`, one whose ML-DSA-87 signature is by another key, and one whose `ml-dsa-87` names another key under the first record's Ed25519 signature
+- When each is read
+- Then none reads
+
+#### Scenario: an ML-DSA signature made another way
+
+- Given ML-DSA-87 signatures by the mediator's key of a receipt's pre-authentication encoding, made with no context, with the context `placket/0.1`, and of the payload alone
+- When each is verified as the receipt's second signature
+- Then none verifies
+
 ## 3. Founding an Accord
 
-Founding reads a founding set, the openings its founder holds, the members' acceptances and the time it is founded at, and either founds an Accord or refuses with one code. The set holds each declaration as its seal, not in the clear (setup-contract-12); the openings are what open the seals (setup-contract-13), and the acceptances are each member's signed consent to its view of the merged Accord (setup-contract-14, setup-contract-15). The set itself names the mediator. Founding opens with the canonical form and a whole-shape check. After them, each seal entry is checked in actor-reference order (setup-contract-10), all its rows before the next entry's, then the rows that look across declarations, then the acceptances: the list whole, and then each member's in actor-reference order, all its rows before the next member's. The first failing row decides. A founder that holds no opening, as any party and any verifier, runs every row but 4a, 5 to 8 and 21 (setup-contract-16).
+Founding reads a founding set, the openings its founder holds, the members' acceptances and the time it is founded at, and either founds an Accord or refuses with one code. The set holds each declaration as its seal, not in the clear (setup-contract-12); the openings are what open the seals (setup-contract-13), and the acceptances are each member's signed consent to its view of the merged Accord (setup-contract-14, setup-contract-15). The set itself names the mediator. Founding opens with the canonical form, a whole-shape check and the mediator's key record. After them, each seal entry is checked in actor-reference order (setup-contract-10), all its rows before the next entry's, then the rows that look across declarations, then the acceptances: the list whole, and then each member's in actor-reference order, all its rows before the next member's. The first failing row decides. A founder that holds no opening, as any party and any verifier, runs every row but 4a, 5 to 8 and 21 (setup-contract-16).
 
 | # | Check | Reads | Code |
 |---|---|---|---|
 | 1 | Canonical form | The set's bytes (canonical-1) | `not-canonical` |
-| 2 | Shape | The whole set but what row 4 reads: the top level; `policy`, `mediator` and `card` in full; `declarations` and `bindings` as non-empty arrays of objects; each seal entry's members, exactly `actor`, a string, and `seal`, a typed hash in the form `hash.json` reads (setup-contract-12); each binding in full, `until` by the timestamp rule included; the order of both lists (setup-contract-9, setup-contract-10) | `invalid-shape` |
+| 2 | Shape | The whole set but what rows 2a and 4 read: the top level; `policy`, `mediator` and `card` in full, but `mediator.keys` as an object only; `declarations` and `bindings` as non-empty arrays of objects; each seal entry's members, exactly `actor`, a string, and `seal`, a typed hash in the form `hash.json` reads (setup-contract-12); each binding in full, `until` by the timestamp rule included; the order of both lists (setup-contract-9, setup-contract-10) | `invalid-shape` |
+| 2a | Mediator keys | `mediator.keys`, as the mediator's key record (signing-5): it reads, both its signatures verifying, and its `actor` is `mediator.actor` (setup-contract-7) | `mediator-keys` |
 | 3 | One binding per actor | The bindings' `actor` members | `binding-duplicate` |
 | 4 | Actor | The seal entry's `actor`, as an actor reference (signing-1) | `actor-reference` |
 | 4a | Opening | The opening the founder holds for the entry: one is held (`opening-missing`); its bytes are accepted by the canonical form and hold exactly `declaration` and `salt`, the salt 32 bytes in lowercase hex, the declaration an object of no member but `actor`, `terms` and `sig`, its `actor` present and a string (`invalid-shape`); the declaration's `actor` is the entry's, and the salted digest of its canonical bytes under the salt is the seal (setup-contract-13) | `opening-missing`, `seal-mismatch` |
-| 5 | Declaration signature | The opened declaration's `sig`, and the declaration, under `https://placket.tech/declaration/0.1` by its `actor` (signing-2) | `declaration-signature` |
+| 5 | Declaration signature | The opened declaration's `sig`, and the declaration, under `https://placket.tech/declaration/0.2` by its `actor` (signing-2) | `declaration-signature` |
 | 6 | Terms | The opened declaration's `terms` and each term's members, a `resolve` on a term that is not a `maybe` and the form of every `resolve` and of its `judges` included, but not whether a `maybe` term has one (setup-contract-1) | `term-invalid` |
 | 7 | Maybe rule | Each term of stance `maybe`, for the presence of its `resolve` member | `maybe-without-resolve` |
 | 8 | Judges | Each judge a term's `resolve.judges` names, against the names of the card's `judges` | `judge-unknown` |
 | 9 | Binding present | A binding whose `actor` is the declaration's | `binding-missing` |
 | 10 | Principal | That binding's `principal`, against the `principal` of each entry of the policy's `principals` | `binding-principal` |
-| 11 | Binding signature | That binding's `sig`, under `https://placket.tech/binding/0.1` by its `principal` (signing-2) | `binding-signature` |
+| 11 | Binding signature | That binding's `sig`, under `https://placket.tech/binding/0.2` by its `principal` (signing-2) | `binding-signature` |
 | 12 | Binding roles | Each role of that binding's `roles`, against the `roles` of its principal's entry | `binding-role` |
 | 13 | Binding policy | That binding's `policy`, against the typed hash of the set's `policy` (canonical-3) | `binding-policy` |
 | 14 | Binding mediator | That binding's `mediator`, against the set's `mediator.actor` | `binding-mediator` |
@@ -330,7 +355,7 @@ Founding reads a founding set, the openings its founder holds, the members' acce
 | 16 | Declaration present | Each binding's `actor`, for a declaration by that actor | `declaration-missing` |
 | 17 | Roles held | Each role of the policy's `roles`, for a declaring actor whose binding holds it | `role-missing` |
 | 18 | Acceptance present | First, once, the acceptance list whole: bytes the canonical form refuses are `not-canonical`; a list of objects each of exactly `accord`, `view`, `from` and `sig`, `accord` and `view` typed hashes and `from` a string, in strictly ascending actor-reference order of `from`, each `from` a member, or it is `invalid-shape`. Then, for each member, an acceptance whose `from` is the member (setup-contract-15) | `acceptance-missing` |
-| 19 | Acceptance signature | That acceptance's `sig`, and the acceptance, under `https://placket.tech/acceptance/0.1` by the member (signing-2) | `acceptance-signature` |
+| 19 | Acceptance signature | That acceptance's `sig`, and the acceptance, under `https://placket.tech/acceptance/0.2` by the member (signing-2) | `acceptance-signature` |
 | 20 | Acceptance Accord | That acceptance's `accord`, against the Accord id (setup-contract-5) | `acceptance-accord` |
 | 21 | Acceptance view | That acceptance's `view`, against the typed hash of the member's view built from the openings (setup-contract-14); run only by a founder that holds every opening | `acceptance-view` |
 
@@ -338,7 +363,7 @@ When every row passes, the Accord is founded: its id is the typed hash of the se
 
 ### setup-contract-1 Declarations
 
-A declaration is an actor's own terms, signed by that actor (`declaration.json`, `term.json`). Its `actor` is the actor's reference, its `terms` a non-empty list of terms, and its `sig` the actor's signature under `https://placket.tech/declaration/0.1`. A term has a `stance` (`need`, `want`, `maybe` or `no`), a `dir` (`give` or `get`), `with`, a non-empty list of distinct role selectors `role:<label>` naming roles the other side must hold, and `select`, an object whose one member `kind` is a non-empty list of distinct kinds. A label and a kind are lowercase letters and digits in words joined by single hyphens, at most 64 characters. A term of stance `maybe` has a `resolve` member: `to`, a non-empty list of distinct role selectors naming who answers, `timeout`, a whole number of seconds from 1 to 2^53 − 1, and optionally `judges`, the judges the term grants, in order: a non-empty list of objects each with exactly a judge's `name`, a label the card's `judges` names, and its `use`, `decide` or `advise`, no two of one name (composition-7). A judge the card does not name is `judge-unknown`. A term of any other stance has no `resolve`. A term holds no other member: a term with a member missing, of the wrong type, of the wrong form or not listed, such as `checks`, is `term-invalid`, and so is a `terms` member that is missing, empty or not a list. Every party of an Accord signs its own terms: founding refuses a declaration signed by any key but its actor's. A founding set holds a declaration only as its seal, and these rules read the declaration its opening holds (setup-contract-12, setup-contract-13).
+A declaration is an actor's own terms, signed by that actor (`declaration.json`, `term.json`). Its `actor` is the actor's reference, its `terms` a non-empty list of terms, and its `sig` the actor's signature under `https://placket.tech/declaration/0.2`. A term has a `stance` (`need`, `want`, `maybe` or `no`), a `dir` (`give` or `get`), `with`, a non-empty list of distinct role selectors `role:<label>` naming roles the other side must hold, and `select`, an object whose one member `kind` is a non-empty list of distinct kinds. A label and a kind are lowercase letters and digits in words joined by single hyphens, at most 64 characters. A term of stance `maybe` has a `resolve` member: `to`, a non-empty list of distinct role selectors naming who answers, `timeout`, a whole number of seconds from 1 to 2^53 − 1, and optionally `judges`, the judges the term grants, in order: a non-empty list of objects each with exactly a judge's `name`, a label the card's `judges` names, and its `use`, `decide` or `advise`, no two of one name (composition-7). A judge the card does not name is `judge-unknown`. A term of any other stance has no `resolve`. A term holds no other member: a term with a member missing, of the wrong type, of the wrong form or not listed, such as `checks`, is `term-invalid`, and so is a `terms` member that is missing, empty or not a list. Every party of an Accord signs its own terms: founding refuses a declaration signed by any key but its actor's. A founding set holds a declaration only as its seal, and these rules read the declaration its opening holds (setup-contract-12, setup-contract-13).
 
 #### Scenario: a selector that is not a role
 
@@ -378,7 +403,7 @@ A declaration is an actor's own terms, signed by that actor (`declaration.json`,
 
 ### setup-contract-2 Bindings and roles
 
-An actor holds a role only by a binding: a principal's signed statement that the actor holds a list of roles under one mediator and one policy until a time (`binding.json`). A binding has the `actor`, the `principal` that signs it, `roles`, a non-empty list of distinct labels, `policy`, the typed hash of the canonical bytes of the founding set's `policy` object it was signed for (canonical-3), the `mediator`'s reference, `until`, a timestamp, and `sig`, the principal's signature under `https://placket.tech/binding/0.1`. Roles come from nowhere else: not from a declaration, a policy or a message. The policy says which roles each principal may grant; a binding gives an actor only roles its principal's entry lists. The principal that signs an actor's binding is that party's principal, and one principal may stand behind several parties of an Accord, or all of them. The policy does not list actors: founding checks that a binding's principal has an entry, may grant the roles the binding gives and signed for this policy, and never which actor a principal may bind. Who stands behind each actor is read from the founding set (commands-4, `verify --founding`). A binding's `until` must be later than the founding time; a binding is checked against the clock at founding only. One binding may name several roles, and one actor may then hold them all.
+An actor holds a role only by a binding: a principal's signed statement that the actor holds a list of roles under one mediator and one policy until a time (`binding.json`). A binding has the `actor`, the `principal` that signs it, `roles`, a non-empty list of distinct labels, `policy`, the typed hash of the canonical bytes of the founding set's `policy` object it was signed for (canonical-3), the `mediator`'s reference, `until`, a timestamp, and `sig`, the principal's signature under `https://placket.tech/binding/0.2`. Roles come from nowhere else: not from a declaration, a policy or a message. The policy says which roles each principal may grant; a binding gives an actor only roles its principal's entry lists. The principal that signs an actor's binding is that party's principal, and one principal may stand behind several parties of an Accord, or all of them. The policy does not list actors: founding checks that a binding's principal has an entry, may grant the roles the binding gives and signed for this policy, and never which actor a principal may bind. Who stands behind each actor is read from the founding set (commands-4, `verify --founding`). A binding's `until` must be later than the founding time; a binding is checked against the clock at founding only. One binding may name several roles, and one actor may then hold them all.
 
 #### Scenario: two principals
 
@@ -446,7 +471,7 @@ For each declaration, founding finds the binding whose `actor` is the declaratio
 
 ### setup-contract-4 The card
 
-The card says what can change a verdict under the Accord (`card.json`). Its `spec` is `0.1`, the version of this protocol and the one protocol number every placket URI carries: each type URI (signing-4), the receipt's predicate type (receipt-1) and the crossing extension's URI (crossing-1) end in it, and each schema's `$id` holds it as the segment after `schema/`, as in `https://placket.tech/schema/0.1/card.json`. This version knows one value, `0.1`, and a card whose `spec` is any other is `invalid-shape`. A later version changes every URI and the `spec` together. Its `kernel` names the decision module by a `version` and a `hash`, which the operator writes and founding reads for shape only. Its `judges` is the ordered list of the judges a term may grant, each entry a `name`, a label, and the `version` and `hash` that pin the judge's build, its configuration included; no two entries share a name, so one name with two versions or hashes is `invalid-shape`. Running a judge is not founding's: founding reads the list for shape. The card holds no other member. Its typed hash is the card hash, which every receipt carries (receipt-3), so every receipt names the module that judged it.
+The card says what can change a verdict under the Accord (`card.json`). Its `spec` is `0.2`, the version of this protocol and the one protocol number every placket URI carries: each type URI (signing-4), the receipt's predicate type (receipt-1) and the crossing extension's URI (crossing-1) end in it, and each schema's `$id` holds it as the segment after `schema/`, as in `https://placket.tech/schema/0.2/card.json`. This version knows one value, `0.2`, and a card whose `spec` is any other, `0.1` included, is `invalid-shape`. A later version changes every URI and the `spec` together. Its `kernel` names the decision module by a `version` and a `hash`, which the operator writes and founding reads for shape only. Its `judges` is the ordered list of the judges a term may grant, each entry a `name`, a label, and the `version` and `hash` that pin the judge's build, its configuration included; no two entries share a name, so one name with two versions or hashes is `invalid-shape`. Running a judge is not founding's: founding reads the list for shape. The card holds no other member. Its typed hash is the card hash, which every receipt carries (receipt-3), so every receipt names the module that judged it.
 
 #### Scenario: a card that loads a check
 
@@ -468,7 +493,7 @@ The card says what can change a verdict under the Accord (`card.json`). Its `spe
 
 #### Scenario: a card of another spec
 
-- Given a set whose card's `spec` is `0.2`
+- Given a set whose card's `spec` is `0.1`, the version before this one
 - When it is founded
 - Then it is refused with `invalid-shape`
 
@@ -512,7 +537,7 @@ The members of an Accord are the actors with a declaration in its founding set, 
 
 ### setup-contract-7 The mediator and its operator
 
-The set's `mediator` names who runs the Accord: `actor`, the mediator's reference, which signs every receipt; `operator`, the reference of the party that runs the mediator; and `runs`, the class of place it runs in, which in this version is `process`. All three are hashed into the Accord id, so every party founds with them. A mediator founds only a set whose `mediator.actor` is its own key; asked to found any other, it refuses, and that refusal is not a founding code, since no set is wrong for it.
+The set's `mediator` names who runs the Accord: `actor`, the mediator's reference, the Ed25519 key of its pair; `keys`, the mediator's key record (signing-5), whose `actor` is that reference and which both keys of the pair sign; `operator`, the reference of the party that runs the mediator; and `runs`, the class of place it runs in, which in this version is `process`. All four are hashed into the Accord id, so every party founds with them, every member's acceptance consents to both of the mediator's keys, and changing either key changes the Accord id. A key record that does not read, or whose `actor` is not `mediator.actor`, is `mediator-keys`. A mediator founds only a set whose `mediator.keys` names both keys of its own pair; asked to found any other, it refuses, and that refusal is not a founding code, since no set is wrong for it. The pair changes only with the Accord: a mediator with a new pair founds a new set, a successor of the old Accord that pins its close (setup-contract-11).
 
 #### Scenario: a class other than process
 
@@ -525,6 +550,18 @@ The set's `mediator` names who runs the Accord: `actor`, the mediator's referenc
 - Given two sets that differ only in `mediator.operator`
 - When both are founded
 - Then their Accord ids differ
+
+#### Scenario: either key changes the id
+
+- Given a founding set, the same set whose mediator's key record names another ML-DSA-87 key, and the same set whose `mediator.actor` and key record name another Ed25519 key, each record signed by both keys it names
+- When the three are founded
+- Then their three Accord ids differ
+
+#### Scenario: a key record that does not read
+
+- Given a set whose `mediator.keys` lacks its ML-DSA-87 signature, and a set whose `mediator.keys` is another mediator's key record
+- When each is founded
+- Then each is refused with `mediator-keys`
 
 ### setup-contract-8 The refusal order
 
@@ -723,7 +760,7 @@ Crossings are sorted by counterpart in actor-reference order, then by `dir` and 
 
 ### setup-contract-15 The acceptance and the founding record
 
-A member consents to the Accord by signing an acceptance of its view (`acceptance.json`): an object of exactly `accord`, the Accord id; `view`, the typed hash of the member's view (setup-contract-14); `from`, the member's reference; and `sig`, its signature under `https://placket.tech/acceptance/0.1` (signing-4). The founding record is the founding set and `acceptances.json`, the list of every member's acceptance in strictly ascending actor-reference order of `from`, kept beside the set. The Accord is founded only when every member has accepted, so consent is given to the outcome while the terms behind it stay sealed. Rows 18 to 21 read the list: whole first, then each member's acceptance, all its rows before the next member's. The same set and acceptances found the same Accord. For the window, the founding time is when it holds the last acceptance. There is no deadline and no decline: a member that does not consent does not accept, and a set never fully accepted leaves no record and no receipt.
+A member consents to the Accord by signing an acceptance of its view (`acceptance.json`): an object of exactly `accord`, the Accord id; `view`, the typed hash of the member's view (setup-contract-14); `from`, the member's reference; and `sig`, its signature under `https://placket.tech/acceptance/0.2` (signing-4). The founding record is the founding set and `acceptances.json`, the list of every member's acceptance in strictly ascending actor-reference order of `from`, kept beside the set. The Accord is founded only when every member has accepted, so consent is given to the outcome while the terms behind it stay sealed. Rows 18 to 21 read the list: whole first, then each member's acceptance, all its rows before the next member's. The same set and acceptances found the same Accord. For the window, the founding time is when it holds the last acceptance. There is no deadline and no decline: a member that does not consent does not accept, and a set never fully accepted leaves no record and no receipt.
 
 #### Scenario: an acceptance refused
 
@@ -773,7 +810,7 @@ The door is where a member gives a part to another member and fetches what was q
 |---|---|---|---|
 | 1 | Member | The caller's key, against the Accord's members (setup-contract-6) | `not-a-member` |
 | 1a | Open Accord | The Accord: not closed (close-3) | `closed` |
-| 2 | Envelope signature | The envelope bytes: accepted by the canonical form, an object with exactly `seq`, `hash` and `sig`, its `sig` verifying under the caller's key and `https://placket.tech/envelope/0.1` (signing-2) | `envelope-signature` |
+| 2 | Envelope signature | The envelope bytes: accepted by the canonical form, an object with exactly `seq`, `hash` and `sig`, its `sig` verifying under the caller's key and `https://placket.tech/envelope/0.2` (signing-2) | `envelope-signature` |
 | 3 | Canonical message | The message bytes (canonical-1) | `not-canonical` |
 | 4 | Envelope hash | The envelope's `hash`: the typed hash of the message's canonical bytes (crossing-4) | `envelope-hash` |
 | 5 | Sequence | The envelope's `seq`: a whole number from 1 to 2^53 − 1, above the caller's highest accepted `seq` in this Accord (crossing-4) | `envelope-sequence` |
@@ -795,7 +832,7 @@ A member's fetch returns the first delivery queued for it, once, or nothing when
 
 ### crossing-1 The crossing message
 
-A part crosses in an A2A protocol 1.0 message that carries the crossing extension, `https://placket.tech/crossing/0.1` (`message.json`). The frame is a closed profile of the A2A 1.0 Message: it keeps A2A's names and meanings, fixes which members a message has and the values some of them take, and allows nothing else. The mediator stands on the agent's side of A2A's roles, and each member on the client's. The message has exactly the members `messageId`, a non-empty string; `role`, `ROLE_USER` for a part a member gives, as an A2A client sends, and `ROLE_AGENT` for one the mediator forms from an answer (maybe-8, maybe-9), as an A2A agent answers; `parts`, the list of its one part; `extensions`, the list holding exactly the crossing extension's URI; and `metadata`, holding exactly one member, under that URI, the crossing extension's object. That object has `accord`, the Accord's id; `to`, the receiver's reference; and it may have `re`, the id of the receipt the message answers; `topic`, a non-empty string that groups crossings; and `gate`, reserved for a later version and read for shape only: lowercase letters and digits in words joined by single hyphens or underscores, at most 64 characters, such as `out_you`. The sender is not a member of the message: it is the caller, whose key signed the envelope (crossing-6). The extension has no `from`, so a give whose extension carries one is `extension-missing`, as for any member the frame does not list, whatever its value; no member of a message can name a sender other than the caller. The door accepts only `ROLE_USER` from a member: a give with `ROLE_AGENT` is `extension-missing`, as for any other defect of the frame. No check reads `topic` or `gate` but for their shape, no check reads `role` but for its value, and no receipt or delivery carries `topic` or `gate`.
+A part crosses in an A2A protocol 1.0 message that carries the crossing extension, `https://placket.tech/crossing/0.2` (`message.json`). The frame is a closed profile of the A2A 1.0 Message: it keeps A2A's names and meanings, fixes which members a message has and the values some of them take, and allows nothing else. The mediator stands on the agent's side of A2A's roles, and each member on the client's. The message has exactly the members `messageId`, a non-empty string; `role`, `ROLE_USER` for a part a member gives, as an A2A client sends, and `ROLE_AGENT` for one the mediator forms from an answer (maybe-8, maybe-9), as an A2A agent answers; `parts`, the list of its one part; `extensions`, the list holding exactly the crossing extension's URI; and `metadata`, holding exactly one member, under that URI, the crossing extension's object. That object has `accord`, the Accord's id; `to`, the receiver's reference; and it may have `re`, the id of the receipt the message answers; `topic`, a non-empty string that groups crossings; and `gate`, reserved for a later version and read for shape only: lowercase letters and digits in words joined by single hyphens or underscores, at most 64 characters, such as `out_you`. The sender is not a member of the message: it is the caller, whose key signed the envelope (crossing-6). The extension has no `from`, so a give whose extension carries one is `extension-missing`, as for any member the frame does not list, whatever its value; no member of a message can name a sender other than the caller. The door accepts only `ROLE_USER` from a member: a give with `ROLE_AGENT` is `extension-missing`, as for any other defect of the frame. No check reads `topic` or `gate` but for their shape, no check reads `role` but for its value, and no receipt or delivery carries `topic` or `gate`.
 
 #### Scenario: a message from another Accord
 
@@ -885,7 +922,7 @@ A part is named in a receipt by its kind and its salted digest: the lowercase he
 
 ### crossing-4 The envelope
 
-The envelope is the sender's signed claim to one submission (`envelope.json`): `seq`, its sequence number in this Accord, `hash`, the typed hash of the message's canonical bytes, and `sig`, the sender's signature under `https://placket.tech/envelope/0.1`. A message edited after its envelope was signed is `envelope-hash`. A `seq` at or below the highest the caller has had accepted in this Accord, or not a whole number from 1 to 2^53 − 1, is `envelope-sequence`, so a replayed envelope is refused. A `seq` is accepted when its give writes a receipt; a rejected give consumes none. A `seq` may skip numbers: it need only be above the last accepted.
+The envelope is the sender's signed claim to one submission (`envelope.json`): `seq`, its sequence number in this Accord, `hash`, the typed hash of the message's canonical bytes, and `sig`, the sender's signature under `https://placket.tech/envelope/0.2`. A message edited after its envelope was signed is `envelope-hash`. A `seq` at or below the highest the caller has had accepted in this Accord, or not a whole number from 1 to 2^53 − 1, is `envelope-sequence`, so a replayed envelope is refused. A `seq` is accepted when its give writes a receipt; a rejected give consumes none. A `seq` may skip numbers: it need only be above the last accepted.
 
 #### Scenario: an edited message
 
@@ -1075,7 +1112,7 @@ A give that composition decides `escalate` opens a question: the mediator writes
 |---|---|---|---|
 | 1 | Member | The caller's key (setup-contract-6) | `not-a-member` |
 | 1a | Open Accord | The Accord: not closed (close-3) | `closed` |
-| 2 | Answer call | The call: canonical bytes, its closed shape (maybe-11), its `accord` this Accord's id, its `from` the caller, and its `sig` under `from` and `https://placket.tech/answer/0.1` (signing-2) | `answer-call` |
+| 2 | Answer call | The call: canonical bytes, its closed shape (maybe-11), its `accord` this Accord's id, its `from` the caller, and its `sig` under `from` and `https://placket.tech/answer/0.2` (signing-2) | `answer-call` |
 | 3 | Open question | The call's `question`: a question that is open, at a time before its deadline (maybe-7) | `no-open-question` |
 | 4 | Answerer | The call's `from`, by its action: for an accept, a change or a decline, among the question's answerers (maybe-6); for a cancel, the question's asker, of a question with at least one answerer. An asker who is also an answerer cancels as the asker | `not-an-answerer` |
 | 5 | Answer body | For an accept or a change, a salt of exactly 32 bytes and a text, not empty for a change, whose salted digest (crossing-3) is the call's `digest`; for a decline or a cancel, no text and no salt | `answer-body` |
@@ -1283,7 +1320,7 @@ A release receipt consumes no sequence number of any sender. A question has at m
 
 ### maybe-11 The answer call
 
-An answer is one signed call, the answer call (`answer.json`): a closed object with exactly `accord`, the Accord's id; `question`, the question's id, the id of its ask's receipt; `action`, `accepted`, `changed`, `declined` or `cancelled`; for `accepted` and `changed` exactly, `digest`, the salted digest (crossing-3) of the answer's text, or the version, under the answerer's salt, and `release`, a boolean, whether it asks for release; `from`, the signer's actor reference; and `sig`, its signature under `https://placket.tech/answer/0.1`, by signing-2. It has no time and no nonce. The answerer mints the answer's salt, exactly 32 bytes, and signs the salted digest, never the text: the text and the salt are given beside the call, never inside it. Its typed hash (canonical-3), over its canonical bytes with `sig`, names it in the receipts its answer writes (receipt-11). The mediator checks the call, by section 6's rows, before it writes anything.
+An answer is one signed call, the answer call (`answer.json`): a closed object with exactly `accord`, the Accord's id; `question`, the question's id, the id of its ask's receipt; `action`, `accepted`, `changed`, `declined` or `cancelled`; for `accepted` and `changed` exactly, `digest`, the salted digest (crossing-3) of the answer's text, or the version, under the answerer's salt, and `release`, a boolean, whether it asks for release; `from`, the signer's actor reference; and `sig`, its signature under `https://placket.tech/answer/0.2`, by signing-2. It has no time and no nonce. The answerer mints the answer's salt, exactly 32 bytes, and signs the salted digest, never the text: the text and the salt are given beside the call, never inside it. Its typed hash (canonical-3), over its canonical bytes with `sig`, names it in the receipts its answer writes (receipt-11). The mediator checks the call, by section 6's rows, before it writes anything.
 
 #### Scenario: a call signed by another key
 
@@ -1324,13 +1361,13 @@ A receipt is the mediator's signed statement of one decision. Writing one refuse
 
 ### receipt-1 The receipt
 
-A receipt is a DSSE 1.0 envelope (`receipt.json`) with exactly `payloadType`, `application/vnd.in-toto+json`; `payload`, the standard base64 of the canonical bytes of the receipt's statement; and `signatures`, a list of exactly one entry with exactly `keyid`, the mediator's reference, and `sig`, the standard base64 of the mediator's Ed25519 signature over the DSSE pre-authentication encoding of the payload type and the payload's bytes (signing-2). The statement is an in-toto Statement v1 (`statement.json`): `_type` `https://in-toto.io/Statement/v1`, `subject`, `predicateType` `https://placket.tech/receipt/0.1`, and `predicate`. A receipt's id is the typed hash of the canonical bytes of its statement. The mediator writes the payload in canonical form, so putting it in canonical form again changes nothing. A receipt verifies only when its payload is exactly the canonical bytes of its statement: a payload the canonical form accepts but would write otherwise, with whitespace, members in another order, or a number or a string spelled another way, is `not-canonical` at section 8's row 1, even under the mediator's signature, so each receipt id has one signed payload. A reader that decodes a receipt without verifying it holds the payload to the same rule (receipt-8). The envelope around the payload is not held to it: its own bytes are read in any spelling the canonical form accepts, its members in any order and with any whitespace, because a delivery carries the receipt as a JSON value and need not keep its bytes. Its `payload` is the same string whichever way the envelope is written, and the id is taken from the payload alone. A close receipt is an envelope of this form whose statement is the close's own (close-2); its id is taken the same way.
+A receipt is a DSSE 1.0 envelope (`receipt.json`) with exactly `payloadType`, `application/vnd.in-toto+json`; `payload`, the standard base64 of the canonical bytes of the receipt's statement; and `signatures`, the mediator's signatures by both keys of its pair (signing-5), one entry for each scheme of the predicate's `algorithms`, in that order, each entry with exactly `keyid` and `sig`. The first is the Ed25519 signature: `keyid`, the mediator's reference, and `sig`, the standard base64 of its 64 bytes. The second is the ML-DSA-87 signature: `keyid`, `ml-dsa-87:` followed by the lowercase hex SHA-256 of the ML-DSA-87 public key's 2,592 bytes, and `sig`, the standard base64 of its 4,627 bytes. Both are over the same bytes, the DSSE pre-authentication encoding of the payload type and the payload's bytes (signing-2), and the ML-DSA-87 signature is pure ML-DSA-87 under `placket/0.2` (signing-5). After them, `signatures` may hold one more entry, reserved for a later version's SLH-DSA signature over the heads of the chains: its `keyid` a string that starts with `slh-dsa-`, and its `sig` standard base64 in its one encoding. This version's mediator never writes it, and a verifier reads it for that shape only and checks nothing else of it. The statement is an in-toto Statement v1 (`statement.json`): `_type` `https://in-toto.io/Statement/v1`, `subject`, `predicateType` `https://placket.tech/receipt/0.2`, and `predicate`. The signed bytes so hold the protocol version, in the predicate type, and the list of the schemes that sign them, in the predicate's `algorithms`, so a later version can add a scheme without another envelope, and no signature can be taken off a receipt without the list it signed saying one is missing. A receipt's id is the typed hash of the canonical bytes of its statement, so a receipt's id, and the `prev` that names it (receipt-5), cover what it states and never its signatures. The mediator writes the payload in canonical form, so putting it in canonical form again changes nothing. A receipt verifies only when its payload is exactly the canonical bytes of its statement: a payload the canonical form accepts but would write otherwise, with whitespace, members in another order, or a number or a string spelled another way, is `not-canonical` at section 8's row 1, even under the mediator's signatures, so each receipt id has one signed payload. A reader that decodes a receipt without verifying it holds the payload to the same rule (receipt-8). The envelope around the payload is not held to it: its own bytes are read in any spelling the canonical form accepts, its members in any order and with any whitespace, because a delivery carries the receipt as a JSON value and need not keep its bytes. Its `payload` is the same string whichever way the envelope is written, and the id is taken from the payload alone. A receipt built again from the same inputs has the same payload type, payload and id; its signatures may differ, since ML-DSA-87 signing may differ each time it runs (signing-5). A close receipt is an envelope of this form whose statement is the close's own (close-2); its id is taken the same way.
 
 #### Scenario: the anatomy of a receipt
 
 - Given any receipt a mediator wrote
 - When its payload is decoded from base64
-- Then the bytes are the canonical form of a statement whose `_type` and `predicateType` are those above, the signature verifies under the mediator's key over the pre-authentication encoding of `application/vnd.in-toto+json` and those bytes, and the receipt's id is their typed hash
+- Then the bytes are the canonical form of a statement whose `_type` and `predicateType` are those above and whose predicate's `algorithms` is `["ed25519","ml-dsa-87"]`, the Ed25519 signature and the ML-DSA-87 signature each verify under the mediator's key of its scheme over the same pre-authentication encoding of `application/vnd.in-toto+json` and those bytes, and the receipt's id is their typed hash
 
 #### Scenario: a payload the canonical form would rewrite
 
@@ -1344,6 +1381,12 @@ A receipt is a DSSE 1.0 envelope (`receipt.json`) with exactly `payloadType`, `a
 - When it is verified
 - Then it verifies, and its id is unchanged
 
+#### Scenario: a receipt signed again
+
+- Given a receipt that verifies, and the same statement signed again by the same pair, with a second ML-DSA-87 signature whose bytes differ from the first's
+- When both are verified, and their ids are taken
+- Then both verify, and their ids are equal
+
 ### receipt-2 The subject
 
 The statement's `subject` is a list of exactly one entry, the part the receipt is about: `name`, the part's kind, and `digest`, an object with exactly `salted-sha256`, the part's salted digest of crossing-3 in lowercase hex, with no prefix. A block names the part that was attempted, and a closing that queues nothing names the asked part.
@@ -1356,7 +1399,7 @@ The statement's `subject` is a list of exactly one entry, the part the receipt i
 
 ### receipt-3 What a predicate holds
 
-The predicate (`predicate.json`) has exactly these members: `accord`, the Accord's id; `card`, the card hash; `mediator`, the mediator's reference; `kind`, `crossing` or `resolution`; `from` and `to`, the references of the receipt's two parties; `seq` and `prev`, its place in its chain (receipt-5); `at`, its time (receipt-10); `envelope`, the echoed envelope: `sender`, the reference of the key that signed it, and its `seq` and `hash` (crossing-5); `verdict`; `reason`; and `by`, who decided (receipt-11). In a crossing receipt the envelope's `sender` is the receipt's `from`: a give's receipt echoes the giver's own envelope, and a release after an accept the asker's, which is the question's. A member a receipt cannot fill is absent, never `null`: `prev` is absent exactly when `seq` is 1, and no other member is ever absent.
+The predicate (`predicate.json`) has exactly these members: `accord`, the Accord's id; `card`, the card hash; `mediator`, the mediator's reference; `algorithms`, the list of the schemes that sign the receipt, exactly `["ed25519","ml-dsa-87"]` in this version (receipt-1); `kind`, `crossing` or `resolution`; `from` and `to`, the references of the receipt's two parties; `seq` and `prev`, its place in its chain (receipt-5); `at`, its time (receipt-10); `envelope`, the echoed envelope: `sender`, the reference of the key that signed it, and its `seq` and `hash` (crossing-5); `verdict`; `reason`; and `by`, who decided (receipt-11). In a crossing receipt the envelope's `sender` is the receipt's `from`: a give's receipt echoes the giver's own envelope, and a release after an accept the asker's, which is the question's. A member a receipt cannot fill is absent, never `null`: `prev` is absent exactly when `seq` is 1, and no other member is ever absent.
 
 #### Scenario: the first receipt of a pair
 
@@ -1487,16 +1530,17 @@ Every receipt carries an envelope in its predicate's `envelope`, as its signer's
 
 ## 8. Verifying receipts
 
-A verifier needs only the mediator's reference and a list of receipts in the order the mediator wrote them, such as its journal; or the Accord's id, its founding set and its acceptances, from which it takes the mediator's reference (verify-1). It checks the reference once, then each receipt in list order, every row of one receipt before the next receipt, and stops at the first failure, which it reports with its code and the receipt's index, counted from 0. An empty list verifies. A list that verifies yields its statements, and its close when it holds one. A close receipt (close-2) goes through rows 1 to 5, its statement read against the close's form at row 4 and its `mediator` at row 5, and through rows 8 and 9; it is in no chain and belongs to no question, so rows 6 and 7 do not read it.
+A verifier needs only the mediator's key record (signing-5) and a list of receipts in the order the mediator wrote them, such as its journal; or the Accord's id, its founding set and its acceptances, from which it takes the key record, the set's `mediator.keys` (verify-1). The mediator's reference alone does not do: it names the Ed25519 key only. It checks the key record once, then each receipt in list order, every row of one receipt before the next receipt, and stops at the first failure, which it reports with its code and the receipt's index, counted from 0. An empty list verifies. A list that verifies yields its statements, and its close when it holds one. A close receipt (close-2) goes through rows 1 to 5, row 2a included, its statement read against the close's form at row 4 and its `mediator` at row 5, and through rows 8 and 9; it is in no chain and belongs to no question, so rows 6 and 7 do not read it.
 
 | # | Check | Reads | Code |
 |---|---|---|---|
-| 0 | Mediator | The reference the verifier is given, before any receipt (signing-1) | `reference` |
+| 0 | Mediator | The key record the verifier is given, before any receipt: it reads, both its signatures verifying (signing-5) | `reference` |
 | 1 | Bytes | The receipt's bytes, and the bytes `payload` decodes to when it is a string of standard base64 in its one encoding: the canonical form accepts both (canonical-1), and the payload's bytes are their own canonical form (receipt-1) | `not-canonical` |
 | 2 | Payload type | `payloadType`: present, exactly `application/vnd.in-toto+json` | `payload-type` |
-| 3 | Signature | `payload` as standard base64 in its one encoding; `signatures`, exactly one entry with exactly `keyid`, the given mediator's reference, and `sig`, standard base64 of 64 bytes; the signature, over the pre-authentication encoding of the payload type and the payload's bytes, under the given mediator's key; and no member of the receipt but these three | `signature` |
-| 4 | Statement | The statement: exactly `_type`, `subject`, `predicateType` and `predicate`, with the values receipt-1 and receipt-2 give; the predicate's members as receipt-3, receipt-4, receipt-9, receipt-10 and receipt-11 give, but `mediator`, `seq` and `prev`, its `by` fitting its kind, verdict and reason; and in a crossing receipt, the envelope's `sender` equal to its `from` (receipt-3) | `statement-type` |
-| 5 | Mediator named | The predicate's `mediator`: the given mediator's reference | `mediator` |
+| 2a | Version | The statement the payload's bytes hold: a `predicateType` that starts with `https://placket.tech/` is this version's, `https://placket.tech/receipt/0.2` or `https://placket.tech/close/0.2` (receipt-12) | `version` |
+| 3 | Signature | `payload` as standard base64 in its one encoding; `signatures`, the two entries of receipt-1 in its order, each with exactly `keyid` and `sig`: the Ed25519 entry's `keyid` the key record's `actor` and its `sig` standard base64 of 64 bytes, the ML-DSA-87 entry's `keyid` the key id of the key record's ML-DSA-87 key and its `sig` standard base64 of 4,627 bytes, then at most the reserved entry, of its shape; both signatures, over the same pre-authentication encoding of the payload type and the payload's bytes, each under the key record's key of its scheme (signing-5); and no member of the receipt but these three | `signature` |
+| 4 | Statement | The statement: exactly `_type`, `subject`, `predicateType` and `predicate`, with the values receipt-1 and receipt-2 give; the predicate's `algorithms` exactly `["ed25519","ml-dsa-87"]`; the predicate's members as receipt-3, receipt-4, receipt-9, receipt-10 and receipt-11 give, but `mediator`, `seq` and `prev`, its `by` fitting its kind, verdict and reason; and in a crossing receipt, the envelope's `sender` equal to its `from` (receipt-3) | `statement-type` |
+| 5 | Mediator named | The predicate's `mediator`: the key record's `actor`, the mediator's reference | `mediator` |
 | 6 | Chain | The predicate's `seq` and `prev`, against the receipt before it in the list from the same `from` to the same `to` (receipt-5) | `chain` |
 | 7 | Release | The receipt's place among the receipts before it that echo the same envelope, and a release's `by` against its closing's (receipt-6) | `release` |
 | 8 | Close | A close's `chains` and `unfetched` against the receipts before it, and the place of each closing with reason `closed` (close-4) | `close` |
@@ -1504,7 +1548,7 @@ A verifier needs only the mediator's reference and a list of receipts in the ord
 
 ### receipt-6 The verifier
 
-A verifier checks receipts with the mediator's key alone and performs no key lookup: the mediator's reference comes from the verifier's caller, or from the founding set whose typed hash is the Accord id its caller gives (verify-1), never from a receipt. A receipt edited after signing, or signed again by another key, fails `signature`. A receipt signed by the right key that names another mediator fails `mediator`. In each pair the first receipt in the list must have `seq` 1 and no `prev`, and each later one `seq` one above and `prev` the id of the one before; a receipt removed from the middle of a chain therefore fails `chain` at the receipt after it. A list cut short after any receipt, the journal's last receipts removed, still verifies (receipt-7). Row 7 reads questions from receipts, by this rule, which every reader of a journal applies and none restates:
+A verifier checks receipts with the mediator's key record alone and performs no key lookup: the key record comes from the verifier's caller, or from the founding set whose typed hash is the Accord id its caller gives (verify-1), never from a receipt. A receipt verifies only with a valid signature by each key of the pair: a receipt edited after signing, signed again by another key, short of either signature, or with either signature broken fails `signature`, whichever key the other signature is by. A receipt signed by the right keys that names another mediator fails `mediator`. In each pair the first receipt in the list must have `seq` 1 and no `prev`, and each later one `seq` one above and `prev` the id of the one before; a receipt removed from the middle of a chain therefore fails `chain` at the receipt after it. A list cut short after any receipt, the journal's last receipts removed, still verifies (receipt-7). Row 7 reads questions from receipts, by this rule, which every reader of a journal applies and none restates:
 
 1. A crossing receipt with verdict `escalate` is a question, and its echoed envelope, `sender`, `seq` and `hash`, is its key. It always opens a question of its own and belongs to no question before it, even one with the same key, as after a shortened journal is resumed.
 2. A later receipt that is not a question and echoes the same envelope belongs to the latest question before it with that key. Since row 4 makes a question's `sender` its `from`, every receipt that belongs to a question names the question's `from` as `sender`.
@@ -1521,6 +1565,18 @@ A release receipt with verdict `pass` released its part; one with verdict `block
 - Given a journal of three receipts whose second has its payload replaced by the base64 of its statement with the verdict changed, still canonical
 - When it is verified
 - Then it fails with `signature` at index 1
+
+#### Scenario: a receipt short of a signature
+
+- Given a receipt of a journal with its ML-DSA-87 entry removed, the same receipt with its Ed25519 entry removed, one whose ML-DSA-87 signature has one bit flipped, and one whose ML-DSA-87 signature is by another ML-DSA-87 key with the key id of the mediator's
+- When each is verified under the mediator's key record
+- Then each fails with `signature` at its index
+
+#### Scenario: a key record given that does not read
+
+- Given a journal and the mediator's key record with its Ed25519 signature removed
+- When the journal is verified under that record
+- Then it fails with `reference`, before any receipt is read
 
 #### Scenario: a receipt that names another mediator
 
@@ -1576,6 +1632,16 @@ A release receipt with verdict `pass` released its part; one with verdict `block
 - When they are verified as a subset
 - Then they verify, and the chain is named as starting at `seq` 2; verified as a whole list they fail with `chain` at index 0
 
+### receipt-12 The version
+
+A verifier of this version verifies receipts of this version only. A receipt or a close whose statement names a `predicateType` that starts with `https://placket.tech/` and is neither `https://placket.tech/receipt/0.2` nor `https://placket.tech/close/0.2`, as every receipt of version 0.1 does, fails `version` at row 2a, before any signature is read, so a receipt of another version is refused for its version and not for its signatures. Row 2a reads the bytes row 1 accepted; a payload whose statement is not an object, or whose `predicateType` is absent, not a string or not under `https://placket.tech/`, passes row 2a and fails a later row. A founding set of another version is refused at founding, by its card's `spec` (setup-contract-4).
+
+#### Scenario: a receipt of version 0.1
+
+- Given a journal whose first receipt a mediator of version 0.1 wrote, with one Ed25519 signature and the predicate type `https://placket.tech/receipt/0.1`, and a close of version 0.1, with the predicate type `https://placket.tech/close/0.1`
+- When each is verified
+- Then each fails with `version` at index 0
+
 ### receipt-8 Reading without verifying
 
 A receipt can be decoded and shown without being verified: its statement read from its payload, its words printed. Decoding reads the receipt's bytes and its payload as section 8's row 1 does, so a payload that is not its own canonical form is refused with `not-canonical`, and no id is shown for a receipt a verifier refuses at that row. Whatever does so says the receipt was not verified, because a forged receipt decodes and shows exactly as a real one does. Anything that presents a receipt as the mediator's decision verifies it first.
@@ -1588,13 +1654,13 @@ A receipt can be decoded and shown without being verified: its statement read fr
 
 ### verify-1 What a verifier is given
 
-A verifier that checks conformance is given the Accord's id out of band, and nothing else: the founding set and its acceptances, the receipts, and optionally the openings of some or every member, answer calls, a subset of the receipts rather than the whole list, one delivery, and one member's view, the view that member kept. It founds the set, with the openings it holds, at the first receipt's time (setup-contract-16); with no receipt there is no time to found at, so no binding's `until` is checked, whenever the verifier runs. It takes the mediator's reference from the set whose typed hash is the Accord id, its `mediator.actor`; a set of another typed hash, one that does not found, or one whose mediator is not the reference the verifier was also given, is `founding`, and nothing else is checked. It checks the receipts' validity, section 8's first table, under that reference, and then their conformance, the table below. It never runs a judge again, never fetches anything, and never takes the mediator's reference from a receipt.
+A verifier that checks conformance is given the Accord's id out of band, and nothing else: the founding set and its acceptances, the receipts, and optionally the openings of some or every member, answer calls, a subset of the receipts rather than the whole list, one delivery, and one member's view, the view that member kept. It founds the set, with the openings it holds, at the first receipt's time (setup-contract-16); with no receipt there is no time to found at, so no binding's `until` is checked, whenever the verifier runs. It takes the mediator's key record from the set whose typed hash is the Accord id, its `mediator.keys`; a set of another typed hash, one that does not found, or one whose key record is not, in its canonical bytes, the key record the verifier was also given, is `founding`, and nothing else is checked. It checks the receipts' validity, section 8's first table, under that key record, and then their conformance, the table below. It never runs a judge again, never fetches anything, and never takes the mediator's reference or either of its keys from a receipt.
 
 Conformance runs only with a founding set whose typed hash is the Accord id, receipt by receipt in list order after validity passes, every row of one receipt before the next; the first failure decides, with its code and the receipt's index. Row 3 runs only when the card's kernel hash is one the verifier trusts to decide again, the module it runs itself; with any other, row 3 is skipped and rows 4 and 5 still run. Row 3 also reads terms, so for each receipt it runs only when the verifier holds the opening of every member whose terms the decision reads: the receipt's `from` and `to`, and for a question's closing or release the question's asker and receiver; otherwise it is skipped for that receipt, and row 4 reads a decline's signer as a member, as when the module is not trusted. So a verifier with no opening checks what was signed: the receipts' validity, the founding set's clear parts and its acceptances, each receipt's Accord and parties, and each answer call against the bindings; and it says that the terms were not checked. A member that also gives its own view checks, with no other party's terms, its own receipts against the view it signed (verify-2). With some openings it checks the decisions whose sides they open, and with every opening it checks every decision. Row 5 reads only a delivery and its receipt, and runs with or without a founding set, and whether or not the receipts conform.
 
 | # | Check | Reads | Code |
 |---|---|---|---|
-| 0 | Founding | The set: with its acceptances and the openings the verifier holds, it founds at the first receipt's `at`, or, with no receipt, with no binding's `until` checked (setup-contract-16), its typed hash is the Accord id, and the receipts are verified under its `mediator.actor` | `founding` |
+| 0 | Founding | The set: with its acceptances and the openings the verifier holds, it founds at the first receipt's `at`, or, with no receipt, with no binding's `until` checked (setup-contract-16), its typed hash is the Accord id, and the receipts are verified under its `mediator.keys` | `founding` |
 | 0a | View | With a view given, before any receipt and before validity: the view's bytes, accepted by the canonical form, of the closed shape of `view.json`, its `accord` the Accord id, its `viewer` a member, and its typed hash the `view` of the viewer's acceptance (setup-contract-15) | `acceptance-view`, the code of founding's row 21 |
 | 1 | Accord | Each receipt's `accord` and `card`, a close's included, against the set's | `accord` |
 | 2 | Parties | Each receipt's `from` and `to`, members of the set, or a `from` that is the mediator where maybe-4, maybe-5 or close-1 let it be | `party` |
@@ -1732,12 +1798,12 @@ A verifier checks the receipts it is given. Until an Accord has a close, no rece
 
 ## 9. Reconciling kept records
 
-Reconciling compares a mediator's receipts, as they are presented, with what each party kept: the envelopes it signed and the receipts of the deliveries it fetched. It names what is in one record and not the other. Its inputs are the mediator's reference, the Accord id and the card hash it expects, the presented receipts in order, and for each party its kept envelopes and delivered receipts. A close among the presented receipts is checked against the Accord id and the card hash as every receipt is; it echoes no envelope and queued nothing, so no list names it. Parties are read in actor-reference order and each party's records in the order kept.
+Reconciling compares a mediator's receipts, as they are presented, with what each party kept: the envelopes it signed and the receipts of the deliveries it fetched. It names what is in one record and not the other. Its inputs are the mediator's key record (signing-5), the Accord id and the card hash it expects, the presented receipts in order, and for each party its kept envelopes and delivered receipts. A close among the presented receipts is checked against the Accord id and the card hash as every receipt is; it echoes no envelope and queued nothing, so no list names it. Parties are read in actor-reference order and each party's records in the order kept.
 
 | # | Check | Reads | Code |
 |---|---|---|---|
 | 0 | Parties | Each party's kept records, before any other row: their party is an actor reference, and no party's records are given twice | `kept`, with the index in the list of kept records and no party |
-| 1 | Presented | The mediator's reference and the presented receipts, by every row of section 8 | That row's code, with the index but for `reference` |
+| 1 | Presented | The mediator's key record and the presented receipts, by every row of section 8 | That row's code, with the index but for `reference` |
 | 2 | Presented Accord | Each presented receipt's `accord` and `card`, against the expected (receipt-7) | `presented`, with the index |
 | 3 | Kept | Each kept delivered receipt: rows 1 to 5 of section 8, the expected Accord and card, verdict `pass`, `to` the party that kept it (receipt-7) | `kept`, with the party and the index in its list |
 
@@ -1795,17 +1861,17 @@ A conformance vector is a file that states inputs and the exact results an imple
 
 ### conformance-vectors-1 The header
 
-Every vector has `vector`, its path under `vectors/` without the `.json` extension, a group and a name each in lowercase words joined by hyphens; `spec`, `0.1`; `tests`, one line saying what the vector tests; and `operation`, what it runs: `canonical`, `sign`, `verify-signature`, `found`, `view`, `scenario`, `verify`, `reconcile` or `conform`.
+Every vector has `vector`, its path under `vectors/` without the `.json` extension, a group and a name each in lowercase words joined by hyphens; `spec`, `0.2`; `tests`, one line saying what the vector tests; and `operation`, what it runs: `canonical`, `sign`, `verify-signature`, `found`, `view`, `scenario`, `verify`, `reconcile` or `conform`.
 
 #### Scenario: a vector's path
 
 - Given the file `vectors/canonical/duplicate-key.json`
 - When its header is read
-- Then its `vector` is `canonical/duplicate-key` and its `spec` is `0.1`
+- Then its `vector` is `canonical/duplicate-key` and its `spec` is `0.2`
 
 ### conformance-vectors-2 Inputs an implementation would choose
 
-A vector gives every input an implementation could choose or read from the world: each key as a 32-byte Ed25519 seed in lowercase hex under a name in `keys`, every salt, every message id, and every time. An implementation run on a vector generates none of them, so two implementations produce the same bytes.
+A vector gives every input an implementation could choose or read from the world: each key as a 32-byte Ed25519 seed in lowercase hex under a name in `keys`, the mediator's ML-DSA-87 key as its 32-byte seed (FIPS 204's ξ) in lowercase hex under the mediator's name in `mlDsaKeys`, every salt, every message id, and every time. An implementation run on a vector generates none of them, so two implementations produce the same bytes.
 
 #### Scenario: an answer's salt
 
@@ -1815,7 +1881,7 @@ A vector gives every input an implementation could choose or read from the world
 
 ### conformance-vectors-3 Scenario vectors
 
-A `scenario` vector founds one mediator from `founding`, with every member's opening under `openings` and the acceptances under `acceptances`, at `foundedAt`, run by the key named `mediator`, and applies its `steps` in order. A step is `give`, `get`, `resolve`, `tick` or `close`, and each names the time it runs at in `at`, but `get`, which reads no time. A `close` step closes the Accord (close-1) from the mediator's state as the steps before it left it, and expects `receipts`, the outcomes of the closings it writes, in order, and `close`, the close receipt and its id; a `get` after the close that finds nothing queued expects that `close` (close-3). A `give` step may carry `judge`, `{"name","verdict"}`, the judgment the decision is given: a judge's card name and `pass` or `block` (composition-7). After the last step the runner compares `final`: `receipts`, every receipt the mediator wrote, in order, each with its id; `delivered`, for each party by name, the deliveries still queued for it, in order, a party with none left out; and `pending`, the ids of the questions still open, in the order they were opened. Every outcome a step expects names a receipt's `verdict` and `reason`, paired as receipt-4 says: a `give` step's is a crossing receipt's, never with a reason only a resolution receipt has; a `tick` step's are timeouts, `block` with reason `timeout`; and a `resolve` step's is its resolution receipt's, with its `release` composition's. Every expected receipt names its decider (receipt-11). The runner also verifies `final.receipts` under the mediator's reference (section 8), and a list that fails fails the vector. Steps after a rejected step still run.
+A `scenario` vector founds one mediator from `founding`, with every member's opening under `openings` and the acceptances under `acceptances`, at `foundedAt`, run by the pair of the keys named `mediator` in `keys` and `mlDsaKeys`, and applies its `steps` in order. A step is `give`, `get`, `resolve`, `tick` or `close`, and each names the time it runs at in `at`, but `get`, which reads no time. A `close` step closes the Accord (close-1) from the mediator's state as the steps before it left it, and expects `receipts`, the outcomes of the closings it writes, in order, and `close`, the close receipt and its id; a `get` after the close that finds nothing queued expects that `close` (close-3). A `give` step may carry `judge`, `{"name","verdict"}`, the judgment the decision is given: a judge's card name and `pass` or `block` (composition-7). After the last step the runner compares `final`: `receipts`, every receipt the mediator wrote, in order, each with its id; `delivered`, for each party by name, the deliveries still queued for it, in order, a party with none left out; and `pending`, the ids of the questions still open, in the order they were opened. Every outcome a step expects names a receipt's `verdict` and `reason`, paired as receipt-4 says: a `give` step's is a crossing receipt's, never with a reason only a resolution receipt has; a `tick` step's are timeouts, `block` with reason `timeout`; and a `resolve` step's is its resolution receipt's, with its `release` composition's. Every expected receipt names its decider (receipt-11). The runner also verifies `final.receipts` under the mediator's key record (section 8), and a list that fails fails the vector. Steps after a rejected step still run.
 
 #### Scenario: a give, then the end state
 
@@ -1825,7 +1891,7 @@ A `scenario` vector founds one mediator from `founding`, with every member's ope
 
 ### conformance-vectors-4 Operations and groups
 
-Each operation names what the runner calls and what it compares. `canonical` puts `inputText` or `inputHex` in canonical form and expects `canonicalHex` and `hash`, or `code` and `offset`. `sign` signs `input`, an object, as the key named `signer` under `typeUri`, and expects `signingBytesHex` and `sig`. `verify-signature` verifies the object given as `input`, `inputText` or `inputHex` under `typeUri` by `reference`, and expects `valid`. `found` founds the set given as `input`, `inputText` or `inputHex` at `foundedAt`, as the mediator the set names, with `openings`, every member's, or none when it has none, and the acceptance list as `acceptances`, `acceptancesText` or `acceptancesHex`, and expects `accord` and `card`, with `terms` `not-checked` when it holds no opening (setup-contract-16), or `code`. `view` runs founding's rows 1 to 17 over the set given as `found`'s is, at `foundedAt` with every member's opening under `openings`, and builds the view of the member `viewer` names (setup-contract-14), and expects `view` and `hash`, its typed hash, or `code`. `verify` verifies `receipts` under `reference`, and expects `verified`, the number of receipts, or `code`, with `index` for every code but `reference`. `reconcile` reconciles `receipts` with `kept` under `reference`, `accord` and `card`, `parties` giving each party's name its reference, and expects `removed`, `unrecorded` and `missing`, or `code` with the index, and for `kept` the party. `conform` checks `receipts` for conformance (verify-1) given `accord`, `founding` with `acceptances` or `reference`, `openings`, those the verifier holds, some or every member's, or none, `answers`, each a call as `call` or `callHex`, `subset`, `delivery`, `view`, one member's view as a JSON value, given only with a founding set, and `kernel`, the kernel hash the verifier trusts to decide again, and expects `code` with `index`, a code of section 8's first table or of verify-1's, its `index` `-1` where no receipt is at fault, as for `founding` and `acceptance-view`, or `conforms` with the counts `witnessed`, `unwitnessed` and `unmatched`, `module`, whether the card's kernel was the trusted one, `terms` `not-checked` when a founding set was given and a seal was not opened, `body` when a delivery was given, and `viewed`, the number of receipts read against the view (verify-2), when a view was given. A `verify` or `conform` vector expects the codes of rows 8 and 9 of section 8, `close` and `after-close`, as it does every code of that table. Vectors are filed in groups by the section of this text they test: `canonical`, `signatures`, `founding`, `view`, `crossing`, `receipts`, `questions`, `conform`, `conform-view` and `close`; `view` is filed under section 3, and `conform-view`, the `conform` vectors that give a view, under section 8.
+Each operation names what the runner calls and what it compares. `canonical` puts `inputText` or `inputHex` in canonical form and expects `canonicalHex` and `hash`, or `code` and `offset`. `sign` signs `input`, an object, as the key named `signer` under `typeUri`, and expects `signingBytesHex` and `sig`. `verify-signature` verifies the object given as `input`, `inputText` or `inputHex` under `typeUri` by `reference`, and expects `valid`. `found` founds the set given as `input`, `inputText` or `inputHex` at `foundedAt`, as the mediator the set names, with `openings`, every member's, or none when it has none, and the acceptance list as `acceptances`, `acceptancesText` or `acceptancesHex`, and expects `accord` and `card`, with `terms` `not-checked` when it holds no opening (setup-contract-16), or `code`. `view` runs founding's rows 1 to 17 over the set given as `found`'s is, at `foundedAt` with every member's opening under `openings`, and builds the view of the member `viewer` names (setup-contract-14), and expects `view` and `hash`, its typed hash, or `code`. `verify` verifies `receipts` under `mediatorKeys`, the mediator's key record as a JSON value (signing-5), and expects `verified`, the number of receipts, or `code`, with `index` for every code but `reference`. `reconcile` reconciles `receipts` with `kept` under `mediatorKeys`, `accord` and `card`, `parties` giving each party's name its reference, and expects `removed`, `unrecorded` and `missing`, or `code` with the index, and for `kept` the party. `conform` checks `receipts` for conformance (verify-1) given `accord`, `founding` with `acceptances` or `mediatorKeys`, `openings`, those the verifier holds, some or every member's, or none, `answers`, each a call as `call` or `callHex`, `subset`, `delivery`, `view`, one member's view as a JSON value, given only with a founding set, and `kernel`, the kernel hash the verifier trusts to decide again, and expects `code` with `index`, a code of section 8's first table or of verify-1's, its `index` `-1` where no receipt is at fault, as for `founding` and `acceptance-view`, or `conforms` with the counts `witnessed`, `unwitnessed` and `unmatched`, `module`, whether the card's kernel was the trusted one, `terms` `not-checked` when a founding set was given and a seal was not opened, `body` when a delivery was given, and `viewed`, the number of receipts read against the view (verify-2), when a view was given. A `verify` or `conform` vector expects the codes of rows 8 and 9 of section 8, `close` and `after-close`, as it does every code of that table. Vectors are filed in groups by the section of this text they test: `canonical`, `signatures`, `founding`, `view`, `crossing`, `receipts`, `questions`, `conform`, `conform-view` and `close`; `view` is filed under section 3, and `conform-view`, the `conform` vectors that give a view, under section 8.
 
 #### Scenario: a founding refusal
 
@@ -1853,13 +1919,19 @@ Each operation names what the runner calls and what it compares. `canonical` put
 
 ### conformance-vectors-5 How results compare
 
-The runner compares exactly. A rejection is compared by its code. An outcome is compared by `verdict`, `reason`, `receiptId` and the receipt, byte for byte in its canonical form. A delivery is compared member by member, its body in the form it crossed. A canonical output is compared as bytes, a code with its offset. No result is compared by a part of its value, and a result the vector does not state is not taken as a pass.
+The runner compares exactly. A rejection is compared by its code. An outcome is compared by `verdict`, `reason`, `receiptId` and the receipt. A receipt is compared by its payload type and its payload, byte for byte, and its `signatures` are not compared as bytes: each receipt an implementation wrote must verify under the mediator's key record (section 8), so both its signatures must hold, but they need not be the vector's, since ML-DSA-87 signing may differ each time it runs (signing-5). A delivery is compared member by member, its body in the form it crossed, and the receipt it carries as a receipt is. A canonical output is compared as bytes, a code with its offset. No result is compared by a part of its value but a receipt's signatures, and a result the vector does not state is not taken as a pass.
 
 #### Scenario: a receipt that differs in one byte
 
-- Given a give step whose expected receipt differs from the one the implementation wrote in one byte of its signature
+- Given a give step whose expected receipt differs from the one the implementation wrote in one byte of its payload
 - When the runner compares them
 - Then the vector fails at that step
+
+#### Scenario: a receipt signed again
+
+- Given a give step whose expected receipt differs from the one the implementation wrote only in its ML-DSA-87 signature, both signatures of each verifying under the mediator's key record
+- When the runner compares them
+- Then the step passes
 
 ### conformance-vectors-6 The resolve step
 
@@ -1958,6 +2030,7 @@ A command that is refused, or fails, has the members of its refusal beside what 
 | Command | Members |
 |---|---|
 | `key new`, `key ref` | `actor`, the key's actor reference |
+| `key record` | `actor`, the key's actor reference, and `keys`, the key record of the mediator's pair the key file holds (signing-5) |
 | `declare` | `declaration`, the signed declaration |
 | `seal` | `seal`, the seal entry; `opening`, the path of the file the opening was written to, never the opening |
 | `bind` | `binding`, the signed binding |
@@ -2008,7 +2081,7 @@ With `--json`, a command prints exactly one JSON object and a line feed on stand
 - Given every command, `placket verify` among them, with none of the flags it requires
 - When it runs with `--help`, and separately with `-help`, `-h` and `--help --json`
 - Then standard output is its usage line and one line per flag it reads, or with `--json` one object of `command`, `exit` 0 and `flags` in name order, standard error is empty, and it exits 0
-- And `key --help` names `key new` and `key ref`, `window --help` names `window close`, `mcp --help --json` is `{"error":"usage","exit":3}`, and `give --text --help` takes `--help` as the text
+- And `key --help` names `key new`, `key ref` and `key record`, `window --help` names `window close`, `mcp --help --json` is `{"error":"usage","exit":3}`, and `give --text --help` takes `--help` as the text
 
 #### Scenario: every result under every flag
 
@@ -2262,7 +2335,7 @@ On a match the command prints on standard output the receipt id of the first mat
 
 #### Scenario: a log that does not conform
 
-- Given a journal holding a receipt the mediator's key signed whose decision the terms do not allow
+- Given a journal holding a receipt the mediator's keys signed whose decision the terms do not allow
 - When `verify` runs with the Accord id
 - Then it exits 1, prints the valid line and that the log does not conform at that receipt's line, and still prints every other line: each decision line, the count of the terms' decisions, and the complete, claim and scope lines
 - And with a delivery whose body is its receipt's part, it also prints the `body` line that the part is the one its receipt names; with one byte of the body changed, that the body does not conform at its receipt's line, the `conforms` line keeping the code `decision`
@@ -2271,7 +2344,7 @@ On a match the command prints on standard output the receipt id of the first mat
 #### Scenario: a log that fails validity
 
 - Given the worked journal with one receipt's signature changed, and separately two Accords' receipts under one mediator in one list
-- When `verify` runs with the mediator's reference, with and without `--json`
+- When `verify` runs with the mediator's key record, with and without `--json`
 - Then the first prints `error verify signature receipts.jsonl line 1` and exits 1, and its object is `error` `verify`, `detail` the code, the file and the line, and `exit` 1; the second prints `error verify accord` at the second Accord's first receipt and exits 1
 - And with a receipts directory that is not there, with no `--receipts`, with a founding set that does not found, or with a delivery that is not one, it exits 3
 
@@ -2284,7 +2357,7 @@ On a match the command prints on standard output the receipt id of the first mat
 #### Scenario: the claim says what was checked
 
 - Given the worked journal, its founding set and its acceptances
-- When `verify` runs with every member's opening, with `--mediator` alone, and with no opening, with and without `--json`
+- When `verify` runs with every member's opening, with the mediator's key record alone, and with no opening, with and without `--json`
 - Then the first prints the claim line that each receipt is this mediator's signed decision about one part under this Accord's terms, the others the claim line that each receipt and close is signed by this mediator, and each object's `claim` is the line it printed
 
 #### Scenario: a call given that does not fit
@@ -2313,7 +2386,7 @@ On a match the command prints on standard output the receipt id of the first mat
 
 ## 12. The log of a journal
 
-`placket log` reads a journal, verifies it under the mediator's key, and prints its log: rows of what crossed, as one JSON object or as CSV. The log is a door format, not a frozen one: a mediator never reads it and a verifier never needs it, so this section adds no receipt, no code and no format of the protocol. Every cell of every row comes from a receipt that verified, or from a kept part such a receipt covers; nothing comes from a file name, the clock, or a line no receipt covers. A journal that does not verify, or whose receipts name more than one Accord or card, prints no row. A verdict is never decided again: the answer and the release are read from the receipts by receipt-6's rule, the one every reader applies.
+`placket log` reads a journal, verifies it under the mediator's key record, and prints its log: rows of what crossed, as one JSON object or as CSV. The log is a door format, not a frozen one: a mediator never reads it and a verifier never needs it, so this section adds no receipt, no code and no format of the protocol. Every cell of every row comes from a receipt that verified, or from a kept part such a receipt covers; nothing comes from a file name, the clock, or a line no receipt covers. A journal that does not verify, or whose receipts name more than one Accord or card, prints no row. A verdict is never decided again: the answer and the release are read from the receipts by receipt-6's rule, the one every reader applies.
 
 A kept part is a line of a party's kept record, given with `--kept`. It is used only when a verified receipt covers it, and it is joined to that receipt by what the receipt signed, never by a time, a kind or a sender alone:
 
@@ -2388,7 +2461,7 @@ With `--all`, the log has one row for every receipt that opens a question and ev
 
 ## 13. Closing an Accord
 
-An Accord is closed once, by whoever runs its mediator, and never reopens. The close is the mediator's own act: no member calls it, and no door identity is given to the operator or to the mediator's key. It closes every question still open, then writes the close receipt, the last receipt of the Accord, which pins the last receipt of every chain and lists every delivery not yet fetched. It never waits for a fetch, a deadline or a member. A verifier given a whole list that ends in its close can then say the list is complete against that close; a new Accord whose policy `supersedes` names the close (setup-contract-11) pins it, which is how a mediator's key is retired.
+An Accord is closed once, by whoever runs its mediator, and never reopens. The close is the mediator's own act: no member calls it, and no door identity is given to the operator or to the mediator's key. It closes every question still open, then writes the close receipt, the last receipt of the Accord, which pins the last receipt of every chain and lists every delivery not yet fetched. It never waits for a fetch, a deadline or a member. A verifier given a whole list that ends in its close can then say the list is complete against that close; a new Accord whose policy `supersedes` names the close (setup-contract-11) pins it, which is how a mediator's pair of keys is retired, both keys together.
 
 | Closing written by a close | Receipt from, to | Subject | Verdict, reason | `at` | `by` |
 |---|---|---|---|---|---|
@@ -2413,13 +2486,19 @@ A close writes, in one operation and in this order: first a timeout for every op
 
 ### close-2 The close receipt
 
-A close receipt is a DSSE 1.0 envelope as receipt-1 gives it, payload type `application/vnd.in-toto+json`, with one signature by the mediator. Its statement (`close.json`) has exactly `_type`, `https://in-toto.io/Statement/v1`; `subject`, a list of exactly one entry, `name` `accord` and `digest` an object with exactly `sha256`, the 64 lowercase hex digits of the Accord id, the SHA-256 of the founding set's canonical bytes; `predicateType`, `https://placket.tech/close/0.1`; and `predicate`, with exactly `accord`, the Accord id; `card`, the card hash; `mediator`, the mediator's reference; `at`, its time; `chains`, a list with one entry for each chain of the receipts before it, `from`, `to`, `seq` and `receipt`, that chain's last receipt's `seq` and id, ordered by `from` and then by `to` in actor-reference order; and `unfetched`, a list with one entry for each delivery not yet fetched at the close, `to`, its receiver, and `receipt`, the id of the receipt that queued it, in the order queued. Both lists are there when empty. A close has no `seq`, `prev`, `kind`, `envelope`, `verdict`, `reason` or `by`: it is in no chain and belongs to no question. Its id is the typed hash of its statement's canonical bytes.
+A close receipt is a DSSE 1.0 envelope as receipt-1 gives it, payload type `application/vnd.in-toto+json`, with the mediator's two signatures over the same bytes, Ed25519 and ML-DSA-87 in that order, and the reserved slot of receipt-1 (signing-5). Its statement (`close.json`) has exactly `_type`, `https://in-toto.io/Statement/v1`; `subject`, a list of exactly one entry, `name` `accord` and `digest` an object with exactly `sha256`, the 64 lowercase hex digits of the Accord id, the SHA-256 of the founding set's canonical bytes; `predicateType`, `https://placket.tech/close/0.2`; and `predicate`, with exactly `accord`, the Accord id; `card`, the card hash; `mediator`, the mediator's reference; `algorithms`, exactly `["ed25519","ml-dsa-87"]`, as a receipt's (receipt-3); `at`, its time; `chains`, a list with one entry for each chain of the receipts before it, `from`, `to`, `seq` and `receipt`, that chain's last receipt's `seq` and id, ordered by `from` and then by `to` in actor-reference order; and `unfetched`, a list with one entry for each delivery not yet fetched at the close, `to`, its receiver, and `receipt`, the id of the receipt that queued it, in the order queued. Both lists are there when empty. A close has no `seq`, `prev`, `kind`, `envelope`, `verdict`, `reason` or `by`: it is in no chain and belongs to no question. Its id is the typed hash of its statement's canonical bytes.
 
 #### Scenario: the anatomy of a close
 
 - Given any close receipt
 - When its payload is decoded
-- Then its `predicateType` is `https://placket.tech/close/0.1`, its one subject is the Accord by the hex of its id, and the statement validates against `close.json` and is refused by `statement.json`
+- Then its `predicateType` is `https://placket.tech/close/0.2`, its one subject is the Accord by the hex of its id, its predicate's `algorithms` is `["ed25519","ml-dsa-87"]`, and the statement validates against `close.json` and is refused by `statement.json`
+
+#### Scenario: a close short of a signature
+
+- Given a whole list that ends in its close, and the same list with the close's ML-DSA-87 entry removed, and with its Ed25519 entry removed
+- When each is verified
+- Then the first verifies, and each of the others fails with `signature` at the close's index
 
 #### Scenario: every chain and every delivery not fetched
 
@@ -2451,7 +2530,7 @@ A closed Accord never reopens, and nothing extends it. A member's give and a mem
 
 ### close-4 Verifying against a close
 
-Section 8 reads a close in its rows 1 to 5, and in two rows of its own. Row 8, `close`, over a whole list: the close's `chains` are exactly one entry for each chain of the receipts before it, at that chain's last `seq` and receipt id, in pair order, and no other; each entry of its `unfetched` names a distinct receipt before it that queued a delivery to the entry's `to`, one with verdict `pass` addressed to it; the entries come in the order of those receipts, the order queued; and for each member, the entries for it name the last receipts that queued a delivery to it, with none queued to it after them left out, since a member fetches its deliveries in the order queued (crossing-3); the closings with reason `closed` come together right before the close, each at the close's `at`, or end the list, as a close cut short leaves it. A closing with reason `closed` whose `at` is not the first such closing's fails `close` at its own index, whether the list ends there or a close follows; a close whose lists or `at` do not hold fails `close` at its index; a closing with reason `closed` followed by any receipt but another such closing or a close fails `close` at that receipt's index. Row 9, `after-close`: a receipt after a close fails at its index. Over a subset, a verifier checks a close's signature, its form and row 9, and of row 8 only that each chain the subset holds ends at the `seq` and receipt the close lists for it. An Accord with no receipts can be closed: its close is the first receipt, with both lists empty.
+Section 8 reads a close in its rows 1 to 5, row 2a included, so a close verifies only with both of the mediator's signatures (row 3), and in two rows of its own. Row 8, `close`, over a whole list: the close's `chains` are exactly one entry for each chain of the receipts before it, at that chain's last `seq` and receipt id, in pair order, and no other; each entry of its `unfetched` names a distinct receipt before it that queued a delivery to the entry's `to`, one with verdict `pass` addressed to it; the entries come in the order of those receipts, the order queued; and for each member, the entries for it name the last receipts that queued a delivery to it, with none queued to it after them left out, since a member fetches its deliveries in the order queued (crossing-3); the closings with reason `closed` come together right before the close, each at the close's `at`, or end the list, as a close cut short leaves it. A closing with reason `closed` whose `at` is not the first such closing's fails `close` at its own index, whether the list ends there or a close follows; a close whose lists or `at` do not hold fails `close` at its index; a closing with reason `closed` followed by any receipt but another such closing or a close fails `close` at that receipt's index. Row 9, `after-close`: a receipt after a close fails at its index. Over a subset, a verifier checks a close's signature, its form and row 9, and of row 8 only that each chain the subset holds ends at the `seq` and receipt the close lists for it. An Accord with no receipts can be closed: its close is the first receipt, with both lists empty.
 
 A fetch writes no receipt, so a verifier cannot see how many of a member's deliveries were fetched: row 8 holds a close's `unfetched` to the order queued and to the end of each member's queue, never to its length. A close that lists fewer of a member's last deliveries, or none, verifies as the close written after that member fetched the rest.
 

@@ -108,8 +108,8 @@ func TestNoCommandPrintsASeed(t *testing.T) {
 	add(run(t, env(), s.as("proposer", "give", "--to", s.refs["applier"], "--kind", "proposal", "--text", "x")...))
 	add(must(t, s.as("proposer", "cancel", "--question", q)...))
 	add(must(t, s.as("applier", "get", "--keep")...))
-	add(must(t, "verify", "--mediator", s.refs["mediator"], "--receipts", s.journal(), "--founding", filepath.Join(s.dir, "founding.json")))
-	add(must(t, "log", "--mediator", s.refs["mediator"], "--receipts", s.journal(), "--words", "--kept", s.state("proposer")))
+	add(must(t, "verify", "--mediator", s.keys(t, "mediator"), "--receipts", s.journal(), "--founding", filepath.Join(s.dir, "founding.json")))
+	add(must(t, "log", "--mediator", s.keys(t, "mediator"), "--receipts", s.journal(), "--words", "--kept", s.state("proposer")))
 	for _, r := range append(outs, s.steps["answer"], s.steps["change"], s.steps["decline"], s.steps["accepted"], s.steps["changed"]) {
 		for _, seed := range seeds {
 			if strings.Contains(r.stdout+r.stderr, seed) {

@@ -1,6 +1,6 @@
 {
   "vector": "canonical/sorted",
-  "spec": "0.1",
+  "spec": "0.2",
   "tests": "members are sorted",
   "operation": "canonical",
   "inputText": "{\"b\":1,\"a\":2}",

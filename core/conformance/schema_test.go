@@ -43,7 +43,7 @@ func TestSchemaExamples(t *testing.T) {
 	total := 0
 	for _, d := range dirs {
 		name := filepath.Base(d)
-		root, err := set.compile("https://placket.tech/schema/0.1/" + name + ".json#")
+		root, err := set.compile("https://placket.tech/schema/0.2/" + name + ".json#")
 		if err != nil {
 			t.Fatalf("%s: %v", name, err)
 		}
@@ -254,7 +254,7 @@ func TestDecimal(t *testing.T) {
 
 // FuzzValidate checks that no value, however it is built, makes the validator stop.
 func FuzzValidate(f *testing.F) {
-	f.Add([]byte(`{"vector":"canonical/x","spec":"0.1","tests":"t","operation":"canonical","inputHex":"","expect":{"code":"invalid-json","offset":0}}`))
+	f.Add([]byte(`{"vector":"canonical/x","spec":"0.2","tests":"t","operation":"canonical","inputHex":"","expect":{"code":"invalid-json","offset":0}}`))
 	f.Add([]byte(`{"operation":"scenario","steps":[{"op":"give"},{"op":"resolve","action":"changed","content":{"answer":""}}],"final":{"pending":[1,1]}}`))
 	f.Add([]byte(`[1e99999999999999999999,-0.0,{"":null}]`))
 	set := newSchemaSet()
@@ -268,7 +268,7 @@ func FuzzValidate(f *testing.F) {
 			f.Fatal(err)
 		}
 	}
-	root, err := set.compile("https://placket.tech/schema/0.1/vector.json#")
+	root, err := set.compile("https://placket.tech/schema/0.2/vector.json#")
 	if err != nil {
 		f.Fatal(err)
 	}

@@ -5,6 +5,7 @@ import (
 
 	"github.com/orilloai/placket/core/canonical"
 	"github.com/orilloai/placket/core/composition"
+	"github.com/orilloai/placket/core/signing"
 )
 
 var (
@@ -13,17 +14,18 @@ var (
 	escalate = string(composition.Escalate)
 )
 
-// Verify checks a list of receipts, in the order the mediator wrote them, with the mediator's
-// reference alone, by the rows of section 8: the reference once, then each receipt in list order,
+// Verify checks a list of receipts, in the order the mediator wrote them, with the mediator's key
+// record alone, by the rows of section 8: the key record once, then each receipt in list order,
 // every row of one before the next (receipt-6). It stops at the first failure and returns its code
 // with the receipt's index. A list that verifies yields its statements as Verified, the type only
 // verification makes (record 0002); an empty list verifies.
-func Verify(mediator string, list [][]byte) ([]Verified, error) {
+func Verify(mediator []byte, list [][]byte) ([]Verified, error) {
 	// Row 0.
-	if !isReference(mediator) {
+	keys, ok := signing.ReadKeys(mediator)
+	if !ok {
 		return nil, &Error{Code: CodeReference, Index: -1}
 	}
-	entries, _, fail := chain(mediator, list, false)
+	entries, _, fail := chain(keys, list, false)
 	// Rows 1 to 6 hold up to fail; rows 7 to 9 read only the receipts up to each one, so a failure of
 	// theirs before fail is the first failure of the list.
 	_, err := releases(entries, false)
@@ -81,11 +83,12 @@ type Subset struct {
 // seq, with its prev of the form receipt-3 gives it, and a chain that starts above 1 is listed in
 // Starts; and a receipt that belongs to no question of the subset, where Verify would fail release,
 // has the place RoleOutside, since its question may be among the receipts left out.
-func VerifySubset(mediator string, list [][]byte) (Subset, error) {
-	if !isReference(mediator) {
+func VerifySubset(mediator []byte, list [][]byte) (Subset, error) {
+	keys, ok := signing.ReadKeys(mediator)
+	if !ok {
 		return Subset{}, &Error{Code: CodeReference, Index: -1}
 	}
-	entries, starts, fail := chain(mediator, list, true)
+	entries, starts, fail := chain(keys, list, true)
 	places, err := releases(entries, true)
 	if err := first(err, closeRows(entries, true), fail); err != nil {
 		return Subset{}, err
@@ -103,7 +106,7 @@ type entry struct {
 // chain runs rows 1 to 6 over the list and returns the entries of the receipts before the first
 // that fails, and that failure. For a subset, the first receipt of a pair may have any seq, and the
 // chains that start above 1 are returned. A close has no seq or prev, and row 6 does not read it.
-func chain(mediator string, list [][]byte, subset bool) ([]entry, []Start, *Error) {
+func chain(keys signing.Keys, list [][]byte, subset bool) ([]entry, []Start, *Error) {
 	type link struct {
 		seq int64
 		id  string
@@ -112,7 +115,7 @@ func chain(mediator string, list [][]byte, subset bool) ([]entry, []Start, *Erro
 	var out []entry
 	var starts []Start
 	for i, r := range list {
-		st, cl, code := one(r, mediator)
+		st, cl, code := one(r, keys)
 		if code != "" {
 			return out, starts, &Error{Code: code, Index: i}
 		}
@@ -144,8 +147,9 @@ func chain(mediator string, list [][]byte, subset bool) ([]entry, []Start, *Erro
 
 // one runs rows 1 to 5 of section 8 over one receipt: a receipt's statement, or a close's, read
 // against close-2 by the predicate type its payload names.
-func one(receipt []byte, mediator string) (reading, *Close, Code) {
-	payload, code := open(receipt, mediator)
+func one(receipt []byte, keys signing.Keys) (reading, *Close, Code) {
+	mediator := keys.Reference()
+	payload, code := open(receipt, keys)
 	if code != "" {
 		return reading{}, nil, code
 	}
@@ -449,7 +453,7 @@ type Report struct {
 // reference, and that no party's records are given twice: a record that does not, or a second
 // record for an actor already given, fails kept at the record's index in kept, and its error names
 // no party, so text a caller passed never reaches the error.
-func Reconcile(mediator, accord, card string, presented [][]byte, kept []Kept) (Report, error) {
+func Reconcile(mediator []byte, accord, card string, presented [][]byte, kept []Kept) (Report, error) {
 	given := map[string]bool{}
 	for i, k := range kept {
 		if !isReference(k.Actor) || given[k.Actor] {
@@ -462,6 +466,7 @@ func Reconcile(mediator, accord, card string, presented [][]byte, kept []Kept) (
 	if err != nil {
 		return Report{}, err
 	}
+	keys, _ := signing.ReadKeys(mediator)
 	// A close is presented with the receipts and checked against the same Accord and card; it echoes
 	// no envelope and queued nothing, so the lists read only the others (close-2).
 	var statements []Statement
@@ -489,7 +494,7 @@ func Reconcile(mediator, accord, card string, presented [][]byte, kept []Kept) (
 	delivered := make([][]string, len(parties))
 	for pi, k := range parties {
 		for i, r := range k.Delivered {
-			st, cl, code := one(r, mediator)
+			st, cl, code := one(r, keys)
 			if code != "" || cl != nil || st.Predicate.Accord != accord || st.Predicate.Card != card ||
 				st.Predicate.Verdict != pass || st.Predicate.To != k.Actor {
 				return Report{}, &Error{Code: CodeKept, Index: i, Actor: k.Actor}

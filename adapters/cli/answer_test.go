@@ -184,7 +184,7 @@ func TestTheAnswerCallTravelsWithTheAnswer(t *testing.T) {
 	})
 	signed := func(journal string, kept ...string) []string {
 		t.Helper()
-		args := []string{"log", "--mediator", a.refs["mediator"], "--receipts", journal, "--format", "json"}
+		args := []string{"log", "--mediator", a.keys(t, "mediator"), "--receipts", journal, "--format", "json"}
 		for _, k := range kept {
 			args = append(args, "--kept", k)
 		}

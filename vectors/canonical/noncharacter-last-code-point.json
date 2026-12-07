@@ -5,7 +5,7 @@
   },
   "inputText": "\"\\udbff\\udfff\"",
   "operation": "canonical",
-  "spec": "0.1",
+  "spec": "0.2",
   "tests": "canonical-9: U+10FFFF as a surrogate pair is invalid-string at the string's quote",
   "vector": "canonical/noncharacter-last-code-point"
 }

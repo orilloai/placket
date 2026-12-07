@@ -99,7 +99,7 @@ func TestVerifyByTheAccordID(t *testing.T) {
 	}
 	for _, args := range [][]string{
 		{"verify", "--receipts", a.journal(), "--accord", a.id},
-		{"verify", "--receipts", a.journal(), "--accord", a.id, "--mediator", a.refs["mediator"], "--founding", filepath.Join(a.dir, "founding.json")},
+		{"verify", "--receipts", a.journal(), "--accord", a.id, "--mediator", a.keys(t, "mediator"), "--founding", filepath.Join(a.dir, "founding.json")},
 		{"verify", "--receipts", a.journal()},
 	} {
 		if r := run(t, env(), args...); r.code != 3 || r.stderr != "error usage\n" {
@@ -170,18 +170,18 @@ func TestVerifyASubset(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "receipts.jsonl"), bytes.Join(l[1:], nil), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	r := run(t, env(), "verify", "--receipts", dir, "--mediator", a.refs["mediator"], "--subset")
+	r := run(t, env(), "verify", "--receipts", dir, "--mediator", a.keys(t, "mediator"), "--subset")
 	if r.code != 0 || !slices.Contains(r.lines(), fmt.Sprintf(cli.LineChainStart, a.refs["p1"], a.refs["p2"], 2)) ||
 		!slices.Contains(r.lines(), cli.LineSubsetNotComplete) || !slices.Contains(r.lines(), fmt.Sprintf(cli.LineOutsideSubset, 0)) {
 		t.Fatalf("verify --subset: %v", r)
 	}
-	if r := run(t, env(), "verify", "--receipts", dir, "--mediator", a.refs["mediator"]); r.code != cli.ExitBlock || r.stderr != "error verify chain receipts.jsonl line 1\n" {
+	if r := run(t, env(), "verify", "--receipts", dir, "--mediator", a.keys(t, "mediator")); r.code != cli.ExitBlock || r.stderr != "error verify chain receipts.jsonl line 1\n" {
 		t.Fatalf("verify of the subset as a whole: %v", r)
 	}
 	// A whole journal given as a subset with no founding set leaves no question out: its answer's
 	// decisions are not counted as outside the subset.
 	acc, _ := accepted(t)
-	if r := run(t, env(), "verify", "--receipts", acc.journal(), "--mediator", acc.refs["mediator"], "--subset"); r.code != 0 ||
+	if r := run(t, env(), "verify", "--receipts", acc.journal(), "--mediator", acc.keys(t, "mediator"), "--subset"); r.code != 0 ||
 		!slices.Contains(r.lines(), fmt.Sprintf(cli.LineOutsideSubset, 0)) {
 		t.Fatalf("verify --subset of a whole journal: %v", r)
 	}
@@ -203,7 +203,7 @@ func TestVerifyOneBody(t *testing.T) {
 		t.Fatal(err)
 	}
 	id := journalIDs(t, a, a.journal())[0]
-	r := run(t, env(), "verify", "--receipts", a.journal(), "--mediator", a.refs["mediator"], "--delivery", saved)
+	r := run(t, env(), "verify", "--receipts", a.journal(), "--mediator", a.keys(t, "mediator"), "--delivery", saved)
 	if r.code != 0 || !slices.Contains(r.lines(), cli.LineConformNoFounding) || !slices.Contains(r.lines(), fmt.Sprintf(cli.LineBody, id)) {
 		t.Fatalf("verify --delivery: %v", r)
 	}
@@ -211,7 +211,7 @@ func TestVerifyOneBody(t *testing.T) {
 	if err := os.WriteFile(saved, []byte(changed), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	r = run(t, env(), "verify", "--receipts", a.journal(), "--mediator", a.refs["mediator"], "--delivery", saved)
+	r = run(t, env(), "verify", "--receipts", a.journal(), "--mediator", a.keys(t, "mediator"), "--delivery", saved)
 	if r.code != 1 || !slices.Contains(r.lines(), cli.LineConformNoFounding) || !slices.Contains(r.lines(), fmt.Sprintf(cli.LineBodyNot, 1)) {
 		t.Fatalf("verify --delivery of a changed body: %v", r)
 	}
@@ -224,7 +224,7 @@ func TestVerifyOneBody(t *testing.T) {
 		if err := os.WriteFile(saved, []byte(b), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		for _, form := range [][]string{{"--mediator", a.refs["mediator"]}, {"--accord", a.id, "--founding", filepath.Join(a.dir, "founding.json")}} {
+		for _, form := range [][]string{{"--mediator", a.keys(t, "mediator")}, {"--accord", a.id, "--founding", filepath.Join(a.dir, "founding.json")}} {
 			args := append([]string{"verify", "--receipts", a.journal(), "--delivery", saved}, form...)
 			if r := run(t, env(), args...); r.code != 3 || r.stderr != "error delivery\n" {
 				t.Fatalf("verify %s of %s: %v", form[0], name, r)
@@ -289,7 +289,7 @@ func TestVerifyANonconformingLog(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	mk, err := keyfile.Read(a.key("mediator"))
+	mk, err := keyfile.ReadPair(a.key("mediator"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -577,7 +577,7 @@ func TestVerifyAgainstAView(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	mk, err := keyfile.Read(a.key("mediator"))
+	mk, err := keyfile.ReadPair(a.key("mediator"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -604,7 +604,7 @@ func TestVerifyAgainstAView(t *testing.T) {
 	if r := run(t, env(), append(base, "--open", own)...); r.code != cli.ExitTool || r.stderr != cli.LineViewOwnOpening+"\nerror usage\n" {
 		t.Fatalf("--view with the viewer's own opening: %v", r)
 	}
-	if r := run(t, env(), "verify", "--receipts", a.journal(), "--mediator", a.refs["mediator"], "--view", view); r.code != cli.ExitTool || r.stderr != "error usage\n" {
+	if r := run(t, env(), "verify", "--receipts", a.journal(), "--mediator", a.keys(t, "mediator"), "--view", view); r.code != cli.ExitTool || r.stderr != "error usage\n" {
 		t.Fatalf("--view with no founding set: %v", r)
 	}
 	if r := run(t, env(), "verify", "--receipts", a.journal(), "--accord", a.id, "--founding", a.founding(), "--view", filepath.Join(t.TempDir(), "none.json")); r.code != cli.ExitTool || r.stderr != "error file view\n" {
@@ -638,7 +638,7 @@ func reanswered(t *testing.T, a *accord, name string, change func(*answer.Call))
 	if err != nil {
 		t.Fatal(err)
 	}
-	mk, err := keyfile.Read(a.key("mediator"))
+	mk, err := keyfile.ReadPair(a.key("mediator"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -762,7 +762,7 @@ func TestVerifyReadsTheViewBeforeValidity(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "receipts.jsonl"), append(bytes.Join(lines, []byte("\n")), '\n'), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if r := run(t, env(), "verify", "--receipts", dir, "--mediator", a.refs["mediator"]); r.code != cli.ExitBlock || r.stderr != "error verify signature receipts.jsonl line 2\n" {
+	if r := run(t, env(), "verify", "--receipts", dir, "--mediator", a.keys(t, "mediator")); r.code != cli.ExitBlock || r.stderr != "error verify signature receipts.jsonl line 2\n" {
 		t.Fatalf("the broken journal alone: %v", r)
 	}
 	r := run(t, env(), "verify", "--receipts", dir, "--accord", a.id, "--founding", a.founding(), "--view", changed)
@@ -791,7 +791,7 @@ func TestVerifyABodyOfALogThatDoesNotConform(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	mk, err := keyfile.Read(a.key("mediator"))
+	mk, err := keyfile.ReadPair(a.key("mediator"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -847,7 +847,7 @@ func TestVerifyADeliveryOfNoReceiptAfterAClose(t *testing.T) {
 		if err := os.WriteFile(saved, []byte(d+"\n"), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		if r := run(t, env(), "verify", "--receipts", a.journal(), "--mediator", a.refs["mediator"], "--delivery", saved); r.code != cli.ExitTool || r.stderr != "error delivery\n" {
+		if r := run(t, env(), "verify", "--receipts", a.journal(), "--mediator", a.keys(t, "mediator"), "--delivery", saved); r.code != cli.ExitTool || r.stderr != "error delivery\n" {
 			t.Fatalf("%s: %v", name, r)
 		}
 	}
@@ -982,7 +982,7 @@ func TestVerifyClaimsWhatItChecked(t *testing.T) {
 		claim string
 	}{
 		"every opening":   {every, cli.ClaimVerified},
-		"--mediator only": {[]string{"verify", "--receipts", a.journal(), "--mediator", a.refs["mediator"]}, cli.ClaimSigned},
+		"--mediator only": {[]string{"verify", "--receipts", a.journal(), "--mediator", a.keys(t, "mediator")}, cli.ClaimSigned},
 		"no opening":      {[]string{"verify", "--receipts", a.journal(), "--accord", a.id, "--founding", a.founding()}, cli.ClaimSigned},
 	} {
 		r := run(t, env(), c.args...)
@@ -1015,7 +1015,7 @@ func TestVerifyExitsOneWhenTheLogFails(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "receipts.jsonl"), append(bytes.Join(lines, []byte("\n")), '\n'), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	broken := []string{"verify", "--mediator", a.refs["mediator"], "--receipts", dir}
+	broken := []string{"verify", "--mediator", a.keys(t, "mediator"), "--receipts", dir}
 	if r := run(t, env(), broken...); r.code != cli.ExitBlock || r.stdout != "" || r.stderr != "error verify signature receipts.jsonl line 1\n" {
 		t.Fatalf("a changed signature: %v", r)
 	}
@@ -1033,11 +1033,11 @@ func TestVerifyExitsOneWhenTheLogFails(t *testing.T) {
 		args   []string
 		stderr string
 	}{
-		"no receipts directory": {[]string{"verify", "--mediator", a.refs["mediator"], "--receipts", filepath.Join(t.TempDir(), "none")}, "error journal receipts.jsonl\n"},
-		"no --receipts":         {[]string{"verify", "--mediator", a.refs["mediator"]}, "usage: placket verify: --receipts is required\nerror usage\n"},
-		"a set that does not found": {[]string{"verify", "--mediator", a.refs["p1"], "--receipts", a.journal(), "--founding", a.founding()},
+		"no receipts directory": {[]string{"verify", "--mediator", a.keys(t, "mediator"), "--receipts", filepath.Join(t.TempDir(), "none")}, "error journal receipts.jsonl\n"},
+		"no --receipts":         {[]string{"verify", "--mediator", a.keys(t, "mediator")}, "usage: placket verify: --receipts is required\nerror usage\n"},
+		"a set that does not found": {[]string{"verify", "--mediator", a.keys(t, "p1"), "--receipts", a.journal(), "--founding", a.founding()},
 			"error founding\n"},
-		"a delivery that is not one": {[]string{"verify", "--mediator", a.refs["mediator"], "--receipts", a.journal(), "--delivery", notOne},
+		"a delivery that is not one": {[]string{"verify", "--mediator", a.keys(t, "mediator"), "--receipts", a.journal(), "--delivery", notOne},
 			"error delivery\n"},
 	} {
 		if r := run(t, env(), c.args...); r.code != cli.ExitTool || r.stdout != "" || r.stderr != c.stderr {

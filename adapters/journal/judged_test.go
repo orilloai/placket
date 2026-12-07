@@ -22,7 +22,7 @@ func TestAddJudged(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer j.Close()
-	if err := j.Found(accord, card, med, "2026-11-12T09:00:00Z"); err != nil {
+	if err := j.Found(accord, card, med, keys, "2026-11-12T09:00:00Z"); err != nil {
 		t.Fatal(err)
 	}
 	before, err := j.Read()

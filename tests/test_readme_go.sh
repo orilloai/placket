@@ -4,7 +4,8 @@
 # verify, and exits 0. It refuses a changed signature by naming the receipt, and an input the
 # canonical form refuses, such as a repeated name or a second value. The README's Go section gives
 # the go get line of the core at the tag the root's go.mod requires, the one a release ships with,
-# and says what the core's packages promise.
+# or, while go.mod replaces the core between releases, at the clone's newest core tag, and says what
+# the core's packages promise.
 set -u
 
 root=$(cd "$(dirname "$0")/.." && pwd)
@@ -40,19 +41,54 @@ else
 	fail "the core's requirement in a require block, want v0.9.8"
 fi
 rm -f "$tmp/out"
+# replaces_core <go.mod>: true when the file replaces the core, as Go reads it.
+replaces_core() {
+	(cd "$tmp" && GOWORK=off GOTOOLCHAIN=local go mod edit -json "$1") 2>"$tmp/out" |
+		jq -r '[.Replace[]? | select(.Old.Path == "github.com/orilloai/placket/core")] | length > 0'
+}
+# readme_core <go.mod> <clone>: the core's version the README's go get line names. Between releases
+# the root may require the core at v0.0.0 replaced with ./core, which no Go user outside placket can
+# get; the line then names the clone's newest tag core/vX.Y.Z. Otherwise it names the version go.mod
+# requires.
+readme_core() {
+	if [ "$(replaces_core "$1")" = true ]; then
+		git -C "$2" tag -l 'core/v*' --sort=-v:refname | sed -n '1s|^core/||p'
+	else
+		required_core "$1"
+	fi
+}
+# has_line <section> <version>: the section holds the go get line of the core at the version as a
+# line of its own, exactly, so a version that only begins with it is not taken for it.
+has_line() {
+	grep -qxF "go get github.com/orilloai/placket/core@$2" "$1"
+}
+# With the core replaced, the line names the clone's newest core tag, not v0.0.0 and not a release
+# tag of the root.
+git init -q "$tmp/clone" && git -C "$tmp/clone" -c user.name=t -c user.email=t@example.com commit -q --allow-empty --no-gpg-sign -m t &&
+	for t in core/v0.1.0 core/v0.1.1 core/v0.1.10 v0.2.0; do git -C "$tmp/clone" tag "$t"; done
+printf 'module github.com/orilloai/placket\n\ngo 1.27\n\nrequire github.com/orilloai/placket/core v0.0.0\n\nreplace github.com/orilloai/placket/core => ./core\n' >"$tmp/replaced.mod"
+printf 'go get github.com/orilloai/placket/core@v0.1.10\n' >"$tmp/tagged.md"
+printf 'go get github.com/orilloai/placket/core@v0.0.0\n' >"$tmp/untagged.md"
+got=$(readme_core "$tmp/replaced.mod" "$tmp/clone")
+if [ "$got" = v0.1.10 ] && has_line "$tmp/tagged.md" "$got" && ! has_line "$tmp/untagged.md" "$got"; then
+	echo "ok   with the core replaced, the go get line names the newest core tag, and v0.0.0 is refused"
+else
+	fail "with the core replaced, want the newest core tag v0.1.10, got '$got'"
+fi
+rm -f "$tmp/out"
 core=$(required_core "$root/go.mod")
 if [ -z "$core" ]; then
 	echo "FAIL go.mod does not require github.com/orilloai/placket/core once"
 	sed 's/^/    | /' "$tmp/out"
 	exit 1
 fi
-# The go get line is a line of its own, exactly, so a version that only begins with the one go.mod
-# requires is not taken for it.
-line="go get github.com/orilloai/placket/core@$core"
-if grep -qxF "$line" "$tmp/section.md"; then
-	echo "ok   the Go section has the line: $line"
+tag=$(readme_core "$root/go.mod" "$root")
+if [ -z "$tag" ]; then
+	fail "go.mod replaces the core and the clone has no tag core/vX.Y.Z for the go get line"
+elif has_line "$tmp/section.md" "$tag"; then
+	echo "ok   the Go section has the line: go get github.com/orilloai/placket/core@$tag"
 else
-	fail "the Go section has no line exactly: $line"
+	fail "the Go section has no line exactly: go get github.com/orilloai/placket/core@$tag"
 fi
 for want in '0.x, may change' 'internal/'; do
 	if grep -qF "$want" "$tmp/section.md"; then

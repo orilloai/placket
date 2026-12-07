@@ -59,7 +59,7 @@ func signed(t testing.TB, o map[string]any, typeURI string, k signing.Key) map[s
 // binding names the typed hash of that policy (setup-contract-2).
 func buildSet(t testing.TB, roles []string, parties ...party) []byte {
 	t.Helper()
-	med, op, pr := ptesting.Key(t, "mediator"), ptesting.Key(t, "operator"), ptesting.Key(t, "principal")
+	med, op, pr := ptesting.Pair(t, "mediator"), ptesting.Key(t, "operator"), ptesting.Key(t, "principal")
 	grants := append([]string{}, roles...)
 	for _, p := range parties {
 		for _, r := range p.roles {
@@ -104,8 +104,8 @@ func buildSet(t testing.TB, roles []string, parties ...party) []byte {
 	kernel, _ := canonical.TypedHash([]byte(`"placket reference decision module 0.1"`))
 	b, _ := json.Marshal(map[string]any{
 		"policy":   policy,
-		"mediator": map[string]any{"actor": med.Reference(), "operator": op.Reference(), "runs": "process"},
-		"card": map[string]any{"spec": "0.1", "kernel": map[string]any{"version": "0.1.0", "hash": kernel},
+		"mediator": map[string]any{"actor": med.Reference(), "keys": json.RawMessage(ptesting.RecordOf(t, med)), "operator": op.Reference(), "runs": "process"},
+		"card": map[string]any{"spec": "0.2", "kernel": map[string]any{"version": "0.1.0", "hash": kernel},
 			"judges": []any{}},
 		"declarations": decls,
 		"bindings":     binds,
@@ -143,7 +143,7 @@ var askAndLogRoles = []string{"proposer", "applier", "decider"}
 // foundSet founds a set a test built, at the founding time of the vectors.
 func foundSet(t testing.TB, s []byte) *mediator.Mediator {
 	t.Helper()
-	m, err := mediator.Found(ptesting.SealedByAll(t, s, "2026-11-12T08:00:00Z"), ptesting.Key(t, "mediator"), "2026-11-12T08:00:00Z")
+	m, err := mediator.Found(ptesting.SealedByAll(t, s, "2026-11-12T08:00:00Z"), ptesting.Pair(t, "mediator"), "2026-11-12T08:00:00Z")
 	if err != nil {
 		t.Fatalf("the test's set does not found: %v", err)
 	}

@@ -102,11 +102,21 @@ func ClearSet(t testing.TB, parties []Party, judges ...string) []byte {
 	}
 	return shape.Encode(shape.Object{
 		"policy":   policy,
-		"mediator": shape.Object{"actor": med.Reference(), "operator": op.Reference(), "runs": "process"},
-		"card": shape.Object{"spec": "0.1", "kernel": shape.Object{"version": "0.1.0", "hash": canonical.HashPrefix + "ab" + hex62},
+		"mediator": shape.Object{"actor": med.Reference(), "keys": record(t, Record(t, "mediator")), "operator": op.Reference(), "runs": "process"},
+		"card": shape.Object{"spec": "0.2", "kernel": shape.Object{"version": "0.1.0", "hash": canonical.HashPrefix + "ab" + hex62},
 			"judges": cardJudges},
 		"declarations": decls, "bindings": binds,
 	})
+}
+
+// record decodes a key record into the value a founding set holds.
+func record(t testing.TB, b []byte) any {
+	t.Helper()
+	v, _, err := shape.Decode(b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return v
 }
 
 // hex62 is 62 lowercase hex digits, so "ab" before it makes a digest's 64.

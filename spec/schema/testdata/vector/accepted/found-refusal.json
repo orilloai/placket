@@ -1,6 +1,6 @@
 {
   "vector": "founding/repeated-member-is-not-canonical",
-  "spec": "0.1",
+  "spec": "0.2",
   "tests": "A set with a repeated member name is refused before its shape is read.",
   "operation": "found",
   "inputText": "{\"policy\":{},\"policy\":{}}",

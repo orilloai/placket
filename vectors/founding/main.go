@@ -172,6 +172,31 @@ func main() {
 	otherOperator := base()
 	otherOperator["mediator"].(kit.Obj)["operator"] = kit.OtherMediator.Ref
 
+	// The mediator's pair with another ML-DSA-87 key, and with another Ed25519 key, each record
+	// signed by both keys it names (setup-contract-7, signing-5).
+	otherML := kit.AskAndLog()
+	otherML.Mediator = kit.Mediator.WithML(kit.OtherMediator)
+	otherEd := kit.AskAndLog()
+	otherEd.Mediator = kit.OtherMediator.WithML(kit.Mediator)
+	// Key records that do not read, or are another mediator's.
+	recordWith := func(change func(r kit.Obj)) kit.Obj {
+		set := base()
+		r := kit.Copy(kit.Mediator.Record()).(kit.Obj)
+		change(r)
+		set["mediator"].(kit.Obj)["keys"] = r
+		return set
+	}
+	noMLSig := recordWith(func(r kit.Obj) { delete(r["sig"].(kit.Obj), "ml-dsa-87") })
+	mlSigByAnother := recordWith(func(r kit.Obj) {
+		m := kit.PAE(kit.TypeKeys, kit.Canon(kit.Obj{"actor": r["actor"], "ml-dsa-87": r["ml-dsa-87"]}))
+		r["sig"].(kit.Obj)["ml-dsa-87"] = kit.HexOf(kit.OtherMediator.MLSign(m))
+	})
+	anotherMediators := recordWith(func(r kit.Obj) {
+		for k, v := range kit.OtherMediator.Record() {
+			r[k] = v
+		}
+	})
+
 	noRoles := base()
 	noRoles["policy"].(kit.Obj)["roles"] = []any{}
 	noRoles = rebind(noRoles)
@@ -292,7 +317,7 @@ func main() {
 	badClose = rebind(badClose)
 	cardModels := base()
 	cardSpec := base()
-	cardSpec["card"].(kit.Obj)["spec"] = "0.2"
+	cardSpec["card"].(kit.Obj)["spec"] = "0.1"
 	cardModels["card"].(kit.Obj)["models"] = []any{}
 
 	auditor := base()
@@ -401,6 +426,11 @@ func main() {
 		accepted("two-waits", "setup-contract-5: the set of the close scenarios, whose two maybe terms wait 3600 and 60 seconds, founds", kit.TwoWaits().Open(), at),
 		accepted("one-binding-two-roles", "setup-contract-2: one binding gives an actor two of the policy's three roles, the third held by another", twoRoles, at),
 		accepted("operator-changes-the-id", "setup-contract-7: a set differing from ask-and-log only in its operator founds to another id", otherOperator, at),
+		accepted("another-ml-dsa-key-changes-the-id", "setup-contract-7, signing-5: a set differing from ask-and-log only in its mediator's ML-DSA-87 key, its key record signed by both keys it names, founds to another id", otherML.Open(), at),
+		accepted("another-ed25519-key-changes-the-id", "setup-contract-7, signing-5: a set differing from ask-and-log only in its mediator's Ed25519 key, the bindings naming it and its key record signed by both keys it names, founds to another id", otherEd.Open(), at),
+		refused("a-key-record-without-its-ml-dsa-signature", "setup-contract-7, signing-5, section 3 row 2a: a set whose mediator's key record lacks its ML-DSA-87 signature is mediator-keys", noMLSig, "mediator-keys"),
+		refused("a-key-record-signed-by-another-ml-dsa-key", "setup-contract-7, signing-5, section 3 row 2a: a set whose mediator's key record carries an ML-DSA-87 signature by another key is mediator-keys", mlSigByAnother, "mediator-keys"),
+		refused("a-key-record-of-another-mediator", "setup-contract-7, section 3 row 2a: a set whose mediator's key record is another mediator's, both its signatures good, is mediator-keys", anotherMediators, "mediator-keys"),
 		accepted("policy-without-roles", "setup-contract-5: a policy whose roles are empty founds", noRoles, at),
 		accepted("two-principals", "setup-contract-2: a principal per side, one that may grant proposer and applier and binds those two, the other that may grant decider and binds the decider, founds", twoPrincipals().Open(), at),
 		accepted("two-entries-one-role", "setup-contract-9: two policy entries that both list decider found, the decider bound by the second", oneRoleTwice.Open(), at),
@@ -442,7 +472,7 @@ func main() {
 		refused("card-judge-name-twice", "setup-contract-4: a card whose judges list jev twice, under two hashes, is invalid-shape", judgeNameTwice, "invalid-shape"),
 		refused("supersedes-close-not-a-hash", "setup-contract-11: a policy whose supersedes names a close that is not a typed hash is invalid-shape", badClose, "invalid-shape"),
 		refused("card-unlisted-member", "setup-contract-4: a card with a member models is invalid-shape", cardModels, "invalid-shape"),
-		refused("a-card-of-another-spec", "setup-contract-4: a card whose spec is 0.2, a protocol number this version does not know, is invalid-shape", cardSpec, "invalid-shape"),
+		refused("a-card-of-another-spec", "setup-contract-4: a card whose spec is 0.1, the protocol number before this version's, is invalid-shape", cardSpec, "invalid-shape"),
 		refused("policy-role-nobody-holds", "setup-contract-5: a policy role no binding gives is role-missing", auditor, "role-missing"),
 		refused("runs-container", "setup-contract-7: a mediator whose runs is container is invalid-shape", container, "invalid-shape"),
 		refused("two-defects-in-one-declaration", "setup-contract-8: the first declaration's bad signature comes before its expired binding", twoInOne, "declaration-signature"),

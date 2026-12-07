@@ -31,13 +31,9 @@ func canonicalJSON(t testing.TB, v any) []byte {
 
 // signed returns the receipt med signs over a statement given as a JSON value, whatever the
 // statement holds, and the receipt's id (receipt-1).
-func signed(t testing.TB, med signing.Key, statement map[string]any) ([]byte, string) {
+func signed(t testing.TB, med signing.Pair, statement map[string]any) ([]byte, string) {
 	t.Helper()
 	payload := canonicalJSON(t, statement)
-	sig, err := signing.SignPayload(receipts.PayloadType, payload, med)
-	if err != nil {
-		t.Fatal(err)
-	}
 	id, err := canonical.TypedHash(payload)
 	if err != nil {
 		t.Fatal(err)
@@ -45,15 +41,29 @@ func signed(t testing.TB, med signing.Key, statement map[string]any) ([]byte, st
 	return canonicalJSON(t, map[string]any{
 		"payloadType": receipts.PayloadType,
 		"payload":     base64.StdEncoding.EncodeToString(payload),
-		"signatures":  []any{map[string]any{"keyid": med.Reference(), "sig": base64.StdEncoding.EncodeToString(sig)}},
+		"signatures":  signaturesOver(t, med, payload),
 	}), id
+}
+
+// signaturesOver is a receipt's two signature entries by med over payload, whatever its form
+// (receipt-1, signing-5).
+func signaturesOver(t testing.TB, med signing.Pair, payload []byte) []any {
+	t.Helper()
+	ed, ml, err := med.SignPayload(receipts.PayloadType, payload)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return []any{
+		map[string]any{"keyid": med.Reference(), "sig": base64.StdEncoding.EncodeToString(ed)},
+		map[string]any{"keyid": med.KeyID(), "sig": base64.StdEncoding.EncodeToString(ml)},
+	}
 }
 
 // statementOf writes the statement of a subject and a predicate as a JSON value, with prev present
 // only when the predicate holds one.
 func statementOf(s receipts.Subject, p receipts.Predicate) map[string]any {
 	pred := map[string]any{
-		"accord": p.Accord, "card": p.Card, "mediator": p.Mediator, "kind": p.Kind,
+		"accord": p.Accord, "card": p.Card, "mediator": p.Mediator, "algorithms": []any{"ed25519", "ml-dsa-87"}, "kind": p.Kind,
 		"from": p.From, "to": p.To, "seq": p.Seq, "at": p.At,
 		"envelope": map[string]any{"sender": p.Envelope.Sender, "seq": p.Envelope.Seq, "hash": p.Envelope.Hash},
 		"verdict":  p.Verdict, "reason": p.Reason,
@@ -80,7 +90,7 @@ type entry struct {
 
 // journal signs the entries in order as med, each chained in the pair of its from and to
 // (receipt-5), with med as the mediator named.
-func journal(t testing.TB, med signing.Key, entries []entry) [][]byte {
+func journal(t testing.TB, med signing.Pair, entries []entry) [][]byte {
 	t.Helper()
 	type link struct {
 		seq int64
@@ -171,7 +181,7 @@ func predicateOf(kind, from, to, verdict, reason string, env receipts.Envelope) 
 // id; a receipt that breaks either fails chain at its index, and pairs chain apart.
 func TestChainsPerPair(t *testing.T) {
 	t.Parallel()
-	med := ptesting.Key(t, "mediator")
+	med := ptesting.Pair(t, "mediator")
 	from, to, other, _ := questionParties(t)
 	link := func(n byte, from, to string, seq int64, prev string) []byte {
 		p := predicateOf(receipts.KindCrossing, from, to, "pass", "ok", receipts.Envelope{Sender: from, Seq: seq, Hash: mhash})
@@ -204,7 +214,7 @@ func TestChainsPerPair(t *testing.T) {
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
-			st, err := receipts.Verify(med.Reference(), c.list)
+			st, err := receipts.Verify(ptesting.RecordOf(t, med), c.list)
 			if c.index < 0 {
 				if err != nil || len(st) != len(c.list) {
 					t.Fatalf("got %d statements, %v", len(st), err)
@@ -226,7 +236,7 @@ func TestChainsPerPair(t *testing.T) {
 // verify, each receipt in its place.
 func TestReleaseForm(t *testing.T) {
 	t.Parallel()
-	med := ptesting.Key(t, "mediator")
+	med := ptesting.Pair(t, "mediator")
 	asker, receiver, answerer, stranger := questionParties(t)
 	env := receipts.Envelope{Sender: asker, Seq: 1, Hash: mhash}
 	asked := receipts.Subject{Name: "proposal", Digest: digestOf(1)}
@@ -262,7 +272,7 @@ func TestReleaseForm(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			st, err := receipts.Verify(med.Reference(), journal(t, med, entries))
+			st, err := receipts.Verify(ptesting.RecordOf(t, med), journal(t, med, entries))
 			if err != nil || len(st) != 3 {
 				t.Fatalf("got %d statements, %v", len(st), err)
 			}
@@ -319,7 +329,7 @@ func TestReleaseForm(t *testing.T) {
 			if !c.signable {
 				return
 			}
-			if _, err := receipts.Verify(med.Reference(), journal(t, med, c.entries)); !isCode(err, receipts.CodeRelease, 2) {
+			if _, err := receipts.Verify(ptesting.RecordOf(t, med), journal(t, med, c.entries)); !isCode(err, receipts.CodeRelease, 2) {
 				t.Fatalf("Verify: got %v, want release at index 2", err)
 			}
 		})
@@ -331,7 +341,7 @@ func TestReleaseForm(t *testing.T) {
 // second question, not the first.
 func TestAQuestionKeyAfterItsQuestionClosed(t *testing.T) {
 	t.Parallel()
-	med := ptesting.Key(t, "mediator")
+	med := ptesting.Pair(t, "mediator")
 	asker, receiver, answerer, _ := questionParties(t)
 	env := receipts.Envelope{Sender: asker, Seq: 1, Hash: mhash}
 	first := receipts.Subject{Name: "proposal", Digest: digestOf(1)}
@@ -342,7 +352,7 @@ func TestAQuestionKeyAfterItsQuestionClosed(t *testing.T) {
 		{second, predicateOf(receipts.KindCrossing, asker, receiver, "escalate", "maybe", env)},
 		{second, predicateOf(receipts.KindResolution, answerer, asker, "block", receipts.ReasonDeclined, env)},
 	})
-	st, err := receipts.Verify(med.Reference(), list)
+	st, err := receipts.Verify(ptesting.RecordOf(t, med), list)
 	if err != nil || len(st) != 4 {
 		t.Fatalf("got %d statements, %v", len(st), err)
 	}
@@ -373,7 +383,7 @@ func withPaddingBit(t testing.TB, s string) string {
 // entry fails signature at that receipt's index, though a lenient decoder reads the same bytes.
 func TestBase64InItsOneEncoding(t *testing.T) {
 	t.Parallel()
-	med := ptesting.Key(t, "mediator")
+	med := ptesting.Pair(t, "mediator")
 	from, to, _, _ := questionParties(t)
 	// The second receipt's payload must end in padding; the subject's name sets its length.
 	var list [][]byte
@@ -391,7 +401,7 @@ func TestBase64InItsOneEncoding(t *testing.T) {
 			break
 		}
 	}
-	if _, err := receipts.Verify(med.Reference(), list); err != nil {
+	if _, err := receipts.Verify(ptesting.RecordOf(t, med), list); err != nil {
 		t.Fatalf("the list does not verify: %v", err)
 	}
 	newline := func(s string) string { return s[:4] + "\n" + s[4:] }
@@ -441,7 +451,7 @@ func TestBase64InItsOneEncoding(t *testing.T) {
 					t.Fatalf("a lenient decoder reads other bytes: %v %v", err1, err2)
 				}
 			}
-			if _, err := receipts.Verify(med.Reference(), [][]byte{list[0], edited}); !isCode(err, receipts.CodeSignature, 1) {
+			if _, err := receipts.Verify(ptesting.RecordOf(t, med), [][]byte{list[0], edited}); !isCode(err, receipts.CodeSignature, 1) {
 				t.Fatalf("got %v, want signature at index 1", err)
 			}
 		})
@@ -453,7 +463,7 @@ func TestBase64InItsOneEncoding(t *testing.T) {
 // values fails statement-type at its index, the statement written as given.
 func TestStatementShape(t *testing.T) {
 	t.Parallel()
-	med := ptesting.Key(t, "mediator")
+	med := ptesting.Pair(t, "mediator")
 	from, to, answerer, other := questionParties(t)
 	prior := journal(t, med, []entry{{receipts.Subject{Name: "note", Digest: digestOf(1)},
 		predicateOf(receipts.KindCrossing, other, to, "pass", "ok", receipts.Envelope{Sender: other, Seq: 1, Hash: mhash})}})
@@ -476,13 +486,13 @@ func TestStatementShape(t *testing.T) {
 	t.Run("the base statement", func(t *testing.T) {
 		t.Parallel()
 		r, _ := signed(t, med, base())
-		if _, err := receipts.Verify(med.Reference(), [][]byte{prior[0], r}); err != nil {
+		if _, err := receipts.Verify(ptesting.RecordOf(t, med), [][]byte{prior[0], r}); err != nil {
 			t.Fatalf("the base statement does not verify: %v", err)
 		}
 		s := base()
 		resolution(s)
 		r, _ = signed(t, med, s)
-		if _, err := receipts.Verify(med.Reference(), [][]byte{prior[0], r}); !isCode(err, receipts.CodeRelease, 1) {
+		if _, err := receipts.Verify(ptesting.RecordOf(t, med), [][]byte{prior[0], r}); !isCode(err, receipts.CodeRelease, 1) {
 			t.Fatalf("the base resolution: got %v, want release at index 1", err)
 		}
 	})
@@ -491,7 +501,7 @@ func TestStatementShape(t *testing.T) {
 		"a fifth statement member":          func(s map[string]any) { s["note"] = "x" },
 		"no _type":                          func(s map[string]any) { delete(s, "_type") },
 		"another _type":                     func(s map[string]any) { s["_type"] = "https://in-toto.io/Statement/v0.1" },
-		"another predicateType":             func(s map[string]any) { s["predicateType"] = "https://placket.tech/receipt/0.2" },
+		"another predicateType":             func(s map[string]any) { s["predicateType"] = "https://example.com/receipt/0.2" },
 		"the predicateType on another host": func(s map[string]any) { s["predicateType"] = "https://placket.dev/receipt/0.1" },
 		"no predicateType":                  func(s map[string]any) { delete(s, "predicateType") },
 		"a subject that is no list":         func(s map[string]any) { s["subject"] = subject(s) },
@@ -540,7 +550,7 @@ func TestStatementShape(t *testing.T) {
 			s := base()
 			change(s)
 			r, _ := signed(t, med, s)
-			if _, err := receipts.Verify(med.Reference(), [][]byte{prior[0], r}); !isCode(err, receipts.CodeStatementType, 1) {
+			if _, err := receipts.Verify(ptesting.RecordOf(t, med), [][]byte{prior[0], r}); !isCode(err, receipts.CodeStatementType, 1) {
 				t.Fatalf("got %v, want statement-type at index 1", err)
 			}
 		})
@@ -554,7 +564,7 @@ func TestStatementShape(t *testing.T) {
 // receipt follows an ask: a crossing one is a give of its own, a resolution one the ask's closing.
 func TestVerdictsAndReasons(t *testing.T) {
 	t.Parallel()
-	med := ptesting.Key(t, "mediator")
+	med := ptesting.Pair(t, "mediator")
 	asker, receiver, answerer, _ := questionParties(t)
 	env := receipts.Envelope{Sender: asker, Seq: 1, Hash: mhash}
 	asked := receipts.Subject{Name: "proposal", Digest: digestOf(1)}
@@ -618,7 +628,7 @@ func TestVerdictsAndReasons(t *testing.T) {
 				e = entry{receipts.Subject{Name: "note", Digest: digestOf(2)},
 					predicateOf(c.kind, asker, receiver, c.verdict, c.reason, receipts.Envelope{Sender: asker, Seq: 2, Hash: mhash})}
 			}
-			_, err := receipts.Verify(med.Reference(), journal(t, med, []entry{ask, e}))
+			_, err := receipts.Verify(ptesting.RecordOf(t, med), journal(t, med, []entry{ask, e}))
 			if c.ok && err != nil {
 				t.Fatalf("refused: %v", err)
 			}
@@ -635,7 +645,7 @@ func TestVerdictsAndReasons(t *testing.T) {
 // each fail kept with the party and the receipt's index in the party's list.
 func TestReconcileReadsAccordCardAndKept(t *testing.T) {
 	t.Parallel()
-	med := ptesting.Key(t, "mediator")
+	med := ptesting.Pair(t, "mediator")
 	from, to, _, _ := questionParties(t)
 	const otherCard = "sha256:4444444444444444444444444444444444444444444444444444444444444444"
 	give := func(seq int64, crd string) entry {
@@ -644,7 +654,7 @@ func TestReconcileReadsAccordCardAndKept(t *testing.T) {
 		return entry{receipts.Subject{Name: "note", Digest: digestOf(byte(seq))}, p}
 	}
 	good := journal(t, med, []entry{give(1, card), give(2, card)})
-	if _, err := receipts.Reconcile(med.Reference(), accord, card, good,
+	if _, err := receipts.Reconcile(ptesting.RecordOf(t, med), accord, card, good,
 		[]receipts.Kept{{Actor: to, Delivered: good}}); err != nil {
 		t.Fatalf("the good record does not reconcile: %v", err)
 	}
@@ -652,7 +662,7 @@ func TestReconcileReadsAccordCardAndKept(t *testing.T) {
 	t.Run("a presented receipt of another card", func(t *testing.T) {
 		t.Parallel()
 		list := journal(t, med, []entry{give(1, card), give(2, otherCard)})
-		if _, err := receipts.Reconcile(med.Reference(), accord, card, list, nil); !isCode(err, receipts.CodePresented, 1) {
+		if _, err := receipts.Reconcile(ptesting.RecordOf(t, med), accord, card, list, nil); !isCode(err, receipts.CodePresented, 1) {
 			t.Fatalf("got %v, want presented at index 1", err)
 		}
 	})
@@ -680,7 +690,7 @@ func TestReconcileReadsAccordCardAndKept(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			_, err := receipts.Reconcile(med.Reference(), accord, card, good[:1],
+			_, err := receipts.Reconcile(ptesting.RecordOf(t, med), accord, card, good[:1],
 				[]receipts.Kept{{Actor: to, Delivered: [][]byte{good[0], kept}}})
 			var re *receipts.Error
 			if !errors.As(err, &re) || *re != (receipts.Error{Code: receipts.CodeKept, Index: 1, Actor: to}) {

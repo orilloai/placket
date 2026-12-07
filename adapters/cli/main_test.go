@@ -106,6 +106,31 @@ func (a *accord) state(name string) string {
 	return filepath.Join(a.dir, name+".key.state", strings.TrimPrefix(a.id, "sha256:"))
 }
 
+// record is the key record of the pair name's key file holds, as `key record` prints it, without its
+// line feed (signing-5).
+func (a *accord) record(t testing.TB, name string) string {
+	t.Helper()
+	return strings.TrimSuffix(must(t, "key", "record", "--key", a.key(name)).stdout, "\n")
+}
+
+// keys is a file of the key record of name's key file, as `key record` prints it, which verify, log
+// and reconcile take as --mediator.
+func (a *accord) keys(t testing.TB, name string) string {
+	t.Helper()
+	p := filepath.Join(t.TempDir(), name+".keys")
+	if err := os.WriteFile(p, []byte(a.record(t, name)+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return p
+}
+
+// mediatorObject is a founding set's mediator: the mediator's reference and key record, and the
+// operator's reference, its window run as a process.
+func (a *accord) mediatorObject(t testing.TB, operator string) string {
+	t.Helper()
+	return `{"actor":"` + a.refs["mediator"] + `","keys":` + a.record(t, "mediator") + `,"operator":"` + a.refs[operator] + `","runs":"process"}`
+}
+
 // as is the socket flags of a command run by name.
 func (a *accord) as(name string, args ...string) []string {
 	return append(append([]string(nil), args...), "--key", a.key(name), "--socket", a.socket(), "--accord", a.id)
@@ -226,7 +251,7 @@ func newAccordWith(t testing.TB, by map[string]string, more map[string][]string,
 	}
 	args = append(args,
 		"--policy", policy,
-		"--mediator", write("mediator.json", `{"actor":"`+a.refs["mediator"]+`","operator":"`+a.refs["operator"]+`","runs":"process"}`),
+		"--mediator", write("mediator.json", a.mediatorObject(t, "operator")),
 		"--card", write("card.json", must(t, "card", "--default").stdout))
 	r := must(t, args...)
 	write("founding.json", r.stdout)

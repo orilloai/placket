@@ -5,7 +5,7 @@
   },
   "inputText": "[9007199254740991,-9007199254740991]",
   "operation": "canonical",
-  "spec": "0.1",
+  "spec": "0.2",
   "tests": "canonical-2: the ends of the safe range are accepted",
   "vector": "canonical/range-ends"
 }

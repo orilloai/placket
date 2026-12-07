@@ -37,7 +37,7 @@ func TestDoorRowsOneCheckEach(t *testing.T) {
 		{"an empty messageId", func(x map[string]any) { x["messageId"] = "" }, false, mediator.ExtensionMissing},
 		{"two extensions entries", func(x map[string]any) { x["extensions"] = []any{extension, extension} }, false, mediator.ExtensionMissing},
 		{"another extension too", func(x map[string]any) { x["extensions"] = []any{extension, "https://example.com/x"} }, false, mediator.ExtensionMissing},
-		{"another extension URI", func(x map[string]any) { x["extensions"] = []any{"https://placket.tech/crossing/0.2"} }, false, mediator.ExtensionMissing},
+		{"another extension URI", func(x map[string]any) { x["extensions"] = []any{"https://placket.tech/crossing/0.1"} }, false, mediator.ExtensionMissing},
 		{"the extension URI on another host", func(x map[string]any) {
 			const old = "https://placket.dev/crossing/0.1"
 			x["extensions"] = []any{old}
@@ -121,7 +121,7 @@ func TestAChainPerOrderedPair(t *testing.T) {
 			t.Fatalf("give %d: %v", i, err)
 		}
 	}
-	st, err := verifyAll(ptesting.Key(t, "mediator").Reference(), m.Receipts())
+	st, err := verifyAll(ptesting.Record(t, "mediator"), m.Receipts())
 	if err != nil || len(st) != 3 {
 		t.Fatalf("got %d statements, %v", len(st), err)
 	}

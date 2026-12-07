@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://placket.tech/schema/0.1/close.json",
+  "$id": "https://placket.tech/schema/0.2/close.json",
   "title": "Close statement",
   "description": "The payload of a close receipt (close-2): an in-toto Statement v1 whose one subject is the Accord, named accord, with the 64 lowercase hex digits of the Accord id as its sha256 digest, and whose predicate pins the last receipt of every chain and lists every delivery not yet fetched. chains is ordered by from and then by to in actor-reference order, and unfetched in the order the deliveries were queued; both are there when empty. That the subject's digest is the hex of accord, and that the lists match the receipts before the close, are the verifier's to check (close-4): a schema cannot compare two members.",
   "type": "object",
@@ -40,7 +40,7 @@
       }
     },
     "predicateType": {
-      "const": "https://placket.tech/close/0.1"
+      "const": "https://placket.tech/close/0.2"
     },
     "predicate": {
       "$ref": "#/$defs/predicate"
@@ -65,6 +65,13 @@
         },
         "mediator": {
           "$ref": "reference.json"
+        },
+        "algorithms": {
+          "description": "The schemes that sign the receipt, in the order of its signatures; in this version exactly ed25519 and then ml-dsa-87 (receipt-1, signing-5).",
+          "const": [
+            "ed25519",
+            "ml-dsa-87"
+          ]
         },
         "at": {
           "$ref": "timestamp.json"
@@ -120,6 +127,7 @@
         "accord",
         "card",
         "mediator",
+        "algorithms",
         "at",
         "chains",
         "unfetched"

@@ -1,0 +1,44 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://placket.tech/schema/0.2/keys.json",
+  "title": "Key record",
+  "description": "The mediator's key record (signing-5): the two public keys of its pair, the Ed25519 key's actor reference and the ML-DSA-87 key's 2,592 bytes in lowercase hex, and the signature of each key over the same signing bytes, those of signing-2 under https://placket.tech/keys/0.2 with sig left out. The Ed25519 signature is 64 bytes and the ML-DSA-87 signature 4,627, each in lowercase hex. That both signatures verify, the ML-DSA-87 one as pure ML-DSA-87 under the context string placket/0.2, is the text's to check: a schema cannot verify a signature.",
+  "type": "object",
+  "properties": {
+    "actor": {
+      "$ref": "reference.json"
+    },
+    "ml-dsa-87": {
+      "type": "string",
+      "minLength": 5184,
+      "maxLength": 5184,
+      "pattern": "^[0-9a-f]*$"
+    },
+    "sig": {
+      "type": "object",
+      "properties": {
+        "ed25519": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{128}$"
+        },
+        "ml-dsa-87": {
+          "type": "string",
+          "minLength": 9254,
+          "maxLength": 9254,
+          "pattern": "^[0-9a-f]*$"
+        }
+      },
+      "required": [
+        "ed25519",
+        "ml-dsa-87"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "required": [
+    "actor",
+    "ml-dsa-87",
+    "sig"
+  ],
+  "additionalProperties": false
+}

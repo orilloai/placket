@@ -5,7 +5,6 @@ import (
 	"bytes"
 	"context"
 	"crypto/rand"
-	"encoding/hex"
 	"encoding/json"
 	"io"
 	"net"
@@ -85,8 +84,7 @@ func newWorld(t *testing.T) *world {
 		openings["ed25519:"+strings.TrimSuffix(filepath.Base(f), ".opening.json")] = bytes.TrimSuffix(b, []byte{'\n'})
 	}
 	other := bytes.Replace(set, []byte(`"operator":"`+w.refs["operator"]+`"`), []byte(`"operator":"`+w.refs["principal"]+`"`), 1)
-	seed, _ := hex.DecodeString(ks.Keys["mediator"].Seed)
-	mk, err := signing.NewKey(seed)
+	mk, err := keyfile.ParsePair([]byte(ks.Keys["mediator"].Seed + "\n"))
 	if err != nil {
 		t.Fatal(err)
 	}

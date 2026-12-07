@@ -20,7 +20,7 @@ func init() { registered["scenario"] = runScenario }
 
 // runScenario founds one mediator and applies the steps in order, comparing each step's outcome,
 // then the final receipts, deliveries and open questions, and verifies the final receipts under the
-// mediator's reference (conformance-vectors-3). A close step closes the Accord and the steps after
+// mediator's key record (conformance-vectors-3). A close step closes the Accord and the steps after
 // it run on the closed mediator.
 func runScenario(v Vector) []Part {
 	m, _ := membersOf(v.Bytes)
@@ -28,10 +28,19 @@ func runScenario(v Vector) []Part {
 	if !ok {
 		return bad("keys", "a key does not decode")
 	}
-	key, ok := keys[m.str("mediator")]
+	key, ok := pairOf(m, keys)
 	if !ok {
-		return bad("mediator", "the mediator names no key")
+		return bad("mediator", "the mediator names no pair of keys in keys and mlDsaKeys")
 	}
+	record, err := key.Record()
+	if err != nil {
+		return bad("mediator", "the mediator's pair makes no key record")
+	}
+	medKeys, ok := signing.ReadKeys(record)
+	if !ok {
+		return bad("mediator", "the mediator's key record does not read")
+	}
+	compare := func(name string, got, want []byte) Part { return compareSigned(name, got, want, medKeys) }
 	set, err := canonical.Form(m["founding"])
 	if err != nil {
 		return bad("founding", "the founding set is not accepted by the canonical form")
@@ -156,7 +165,7 @@ func runScenario(v Vector) []Part {
 	pending := med.Pending()
 	parts = append(parts, compare("final.pending", jsonOf(pending), final["pending"]))
 
-	if _, err := vreceipts.Verify(key.Reference(), written); err != nil {
+	if _, err := vreceipts.Verify(record, written); err != nil {
 		parts = append(parts, Part{Name: "final.verified", Failure: "the receipts written do not verify: " + err.Error()})
 	} else {
 		parts = append(parts, Part{Name: "final.verified"})
@@ -169,7 +178,7 @@ func runScenario(v Vector) []Part {
 // with its deadline and roles as the mediator's own reference reads them, and each delivery not yet
 // fetched, in the order of the receipts that queued it. It returns the closed mediator, or nil, and
 // the closings' outcomes and the close receipt as a vector states them, or the error.
-func closeStep(med *mediator.Mediator, in founding.Inputs, key signing.Key, foundedAt, at string) (*mediator.Mediator, []byte) {
+func closeStep(med *mediator.Mediator, in founding.Inputs, key signing.Pair, foundedAt, at string) (*mediator.Mediator, []byte) {
 	list := med.Receipts()
 	var open []mediator.Open
 	for _, id := range med.Pending() {

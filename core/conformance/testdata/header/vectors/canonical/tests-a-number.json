@@ -1,6 +1,6 @@
 {
   "vector": "canonical/tests-a-number",
-  "spec": "0.1",
+  "spec": "0.2",
   "tests": 1,
   "operation": "canonical",
   "inputText": "{}",

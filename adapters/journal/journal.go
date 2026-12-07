@@ -293,10 +293,11 @@ func (j *Journal) readFile(rel string) ([]byte, error) {
 
 // The accord file's one line.
 type accordLine struct {
-	Accord    string `json:"accord"`
-	Card      string `json:"card"`
-	FoundedAt string `json:"foundedAt"`
-	Mediator  string `json:"mediator"`
+	Accord    string          `json:"accord"`
+	Card      string          `json:"card"`
+	FoundedAt string          `json:"foundedAt"`
+	Keys      json.RawMessage `json:"keys"`
+	Mediator  string          `json:"mediator"`
 }
 
 // A Record is what a journal holds, as Reload takes it, with where each value came from.
@@ -304,6 +305,9 @@ type Record struct {
 	// Empty is true for a journal no window has founded an Accord in; the rest is then zero.
 	Empty                             bool
 	Accord, Card, Mediator, FoundedAt string
+	// Keys is the mediator's key record, the founding set's mediator.keys, in canonical form, under
+	// which the receipts are verified (signing-5).
+	Keys []byte
 	// Receipts, in the order written: line i+1 of receipts.jsonl is Receipts[i].
 	Receipts [][]byte
 	// Open is the asks still open, and QuestionLines the line of questions.jsonl each came from.
@@ -334,8 +338,22 @@ func (j *Journal) RemoveStrays(r *Record) error {
 }
 
 // Found writes the accord file of a journal no window has founded an Accord in, and an empty
-// receipts.jsonl beside it, so that a founded journal always has one for its readers.
-func (j *Journal) Found(accord, card, mediatorRef, foundedAt string) error {
+// receipts.jsonl beside it, so that a founded journal always has one for its readers. keys is the
+// mediator's key record, in canonical form. A line ParseAccord would not read back, such as one
+// whose keys are no JSON object, is CodeJournal for the accord file, and writes nothing.
+func (j *Journal) Found(accord, card, mediatorRef string, keys []byte, foundedAt string) error {
+	line, err := json.Marshal(accordLine{Accord: accord, Card: card, FoundedAt: foundedAt, Keys: keys, Mediator: mediatorRef})
+	if err != nil {
+		return &Error{Code: CodeJournal, File: FileAccord}
+	}
+	c, err := canonical.Form(line)
+	if err != nil {
+		return &Error{Code: CodeJournal, File: FileAccord}
+	}
+	c = append(c, '\n')
+	if _, _, _, _, _, ok := ParseAccord(c); !ok {
+		return &Error{Code: CodeJournal, File: FileAccord}
+	}
 	f, err := lines.OpenOwn(j.path(FileReceipts), os.O_WRONLY|os.O_CREATE, 0o600)
 	if err != nil {
 		return fileErr(FileReceipts, err)
@@ -344,9 +362,7 @@ func (j *Journal) Found(accord, card, mediatorRef, foundedAt string) error {
 	if err := errors.Join(serr, f.Close()); err != nil {
 		return &Error{Code: CodeJournal, File: FileReceipts}
 	}
-	line, _ := json.Marshal(accordLine{Accord: accord, Card: card, FoundedAt: foundedAt, Mediator: mediatorRef})
-	c, _ := canonical.Form(line)
-	if _, err := j.lock.WriteAt(append(c, '\n'), 0); err != nil || j.lock.Sync() != nil {
+	if _, err := j.lock.WriteAt(c, 0); err != nil || j.lock.Sync() != nil {
 		return &Error{Code: CodeJournal, File: FileAccord}
 	}
 	if err := syncDir(j.dir); err != nil {
@@ -355,22 +371,24 @@ func (j *Journal) Found(accord, card, mediatorRef, foundedAt string) error {
 	return nil
 }
 
-// ParseAccord reads the accord file's bytes: one line, in canonical form, with exactly its four
-// members, each a string.
-func ParseAccord(b []byte) (accord, card, mediatorRef, foundedAt string, ok bool) {
+// ParseAccord reads the accord file's bytes: one line, in canonical form, with exactly its five
+// members: four strings, and keys, the mediator's key record, an object. It returns the key record
+// in canonical form.
+func ParseAccord(b []byte) (accord, card, mediatorRef string, keys []byte, foundedAt string, ok bool) {
 	if len(b) < 2 || b[len(b)-1] != '\n' {
-		return "", "", "", "", false
+		return "", "", "", nil, "", false
 	}
 	line := b[:len(b)-1]
 	c, err := canonical.Form(line)
 	if err != nil || !bytes.Equal(c, line) {
-		return "", "", "", "", false
+		return "", "", "", nil, "", false
 	}
 	var a accordLine
-	if !strict.Decode(line, &a) || a.Accord == "" || a.Card == "" || a.Mediator == "" || a.FoundedAt == "" {
-		return "", "", "", "", false
+	if !strict.Decode(line, &a) || a.Accord == "" || a.Card == "" || a.Mediator == "" || a.FoundedAt == "" ||
+		len(a.Keys) == 0 || a.Keys[0] != '{' {
+		return "", "", "", nil, "", false
 	}
-	return a.Accord, a.Card, a.Mediator, a.FoundedAt, true
+	return a.Accord, a.Card, a.Mediator, []byte(a.Keys), a.FoundedAt, true
 }
 
 // A questions.jsonl line.
@@ -500,7 +518,7 @@ func (j *Journal) Read() (*Record, error) {
 	}
 	r := &Record{}
 	var ok bool
-	if r.Accord, r.Card, r.Mediator, r.FoundedAt, ok = ParseAccord(b); !ok {
+	if r.Accord, r.Card, r.Mediator, r.Keys, r.FoundedAt, ok = ParseAccord(b); !ok {
 		return nil, &Error{Code: CodeJournal, File: FileAccord, Line: 1}
 	}
 	if r.Receipts, err = j.repairedLines(FileReceipts); err != nil {
@@ -518,12 +536,12 @@ func (j *Journal) Read() (*Record, error) {
 	}
 
 	// Which questions the receipts name, and which they leave open, by the one reader of questions,
-	// read only from receipts that verify under the mediator's reference (verified-by-type). A list
+	// read only from receipts that verify under the mediator's key record (verified-by-type). A list
 	// that does not verify leaves both unknown, and every entry as it is: Reload refuses the list
 	// before it reads an open entry.
 	ids := map[string]bool{}
 	open := map[string]bool{}
-	verified, err := receipts.Verify(r.Mediator, r.Receipts)
+	verified, err := receipts.Verify(r.Keys, r.Receipts)
 	var places []receipts.Place
 	if err == nil {
 		places, err = receipts.Releases(verified)

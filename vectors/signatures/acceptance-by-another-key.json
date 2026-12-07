@@ -3,15 +3,15 @@
     "valid": false
   },
   "input": {
-    "accord": "sha256:924dff5065970a8e9173b639f9256915dc1df529fe352b4a485c8021fc4653d3",
+    "accord": "sha256:c959157b19d7013708fc5d29a909bc4a299162a53623a697d6e667a17bd92468",
     "from": "ed25519:a80586279ba17c5360b029018bf025be0169fdb02087e77301774c99eed92117",
-    "sig": "517a23f979ae64fe847adbf09a5b1ab58dd550443a84fce69a2ceff661b57bfccf4f3a8db7e5d524c7891990d41103865d44a37b8cb92fbf4fa68f6bce561904",
-    "view": "sha256:e4ca9b8b665eafb57458bfb8c0d59f3ea5e971b0e51efbc1d1cabb7897209398"
+    "sig": "7691141aaa9faa310540e005c4f898d567fae8ea5cf86864ad3cbc27d6c639691c5b1c8a7553043a369f89f5ce8272469d185431453f835998548d414711950c",
+    "view": "sha256:d6030909c484b3902f00a1b244273e2fba069feb459168c1b45d0e9a7d7ff9f0"
   },
   "operation": "verify-signature",
   "reference": "ed25519:7cf35b36b9d57c62b9f3d5be2eb4d39147afa1b7625cd0032443523254df3bea",
-  "spec": "0.1",
+  "spec": "0.2",
   "tests": "setup-contract-15, signing-2: an acceptance fails under a key other than the one that signed it",
-  "typeUri": "https://placket.tech/acceptance/0.1",
+  "typeUri": "https://placket.tech/acceptance/0.2",
   "vector": "signatures/acceptance-by-another-key"
 }

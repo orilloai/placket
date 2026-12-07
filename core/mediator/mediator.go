@@ -38,7 +38,7 @@ import (
 
 // Extension is the crossing extension's URI (crossing-1). It ends in the protocol number, the
 // card's spec (setup-contract-4), as each placket URI does.
-const Extension = "https://placket.tech/crossing/0.1"
+const Extension = "https://placket.tech/crossing/0.2"
 
 // The roles of a crossing message, with A2A 1.0's meaning (crossing-1): a member gives as an A2A
 // client, ROLE_USER, and a part the mediator forms from an answer is the agent's, ROLE_AGENT. The
@@ -120,6 +120,9 @@ const (
 	// CodeClose: a Reload of a record cut inside a close, its closed closings with no close after
 	// them, which only Close completes (close-1).
 	CodeClose ErrorCode = "close"
+	// CodeSigner: the ML-DSA-87 signer of the mediator's pair failed, so no receipt was written and
+	// the mediator's state is as it was before the operation (signing-5, record 0020).
+	CodeSigner ErrorCode = "signer"
 )
 
 // Error is a misuse of the mediator by its caller's program, a record a reload refuses, or an
@@ -146,7 +149,18 @@ func (e *Error) Unwrap() error { return e.Err }
 // failure is an Error with no index.
 func failure(code ErrorCode) *Error { return &Error{Code: code, Index: -1} }
 
-// ErrOtherMediator is returned by Found for a set whose mediator.actor is not the key's reference:
+// unwritten is the Error of a receipt Build or BuildClose did not write: signer when the pair's
+// ML-DSA-87 signer failed, and internal otherwise.
+func unwritten(err error) *Error {
+	var re *receipts.Error
+	if errors.As(err, &re) && re.Code == receipts.CodeSigner {
+		return failure(CodeSigner)
+	}
+	return failure(CodeInternal)
+}
+
+// ErrOtherMediator is returned by Found for a set whose mediator.keys is not the key record of the
+// pair's two keys:
 // no set is wrong for that, so it is not a founding code (setup-contract-7).
 var ErrOtherMediator = errors.New("mediator: the set names another mediator")
 
@@ -188,7 +202,7 @@ type queued struct {
 // it holds reaches a log by accident (secrets-never-print).
 type Mediator struct {
 	accord     *setup.Accord
-	key        signing.Key
+	key        signing.Pair
 	receipts   [][]byte
 	statements []receipts.Verified
 	chains     map[[2]string]link
@@ -202,18 +216,18 @@ type Mediator struct {
 func (m *Mediator) founded() bool { return m != nil && m.accord != nil }
 
 // Found founds the Accord from its sealed set, the openings and the acceptances at the founding time
-// at, as the mediator whose key is key, by every row of founding's table (founding.Found,
+// at, as the mediator whose pair of keys is key, by every row of founding's table (founding.Found,
 // setup-contract-15). The mediator decides crossings, so it needs every member's opening: inputs
 // with none, which founding founds with the terms not checked, are setup's *Error opening-missing.
-// Inputs founding refuses return setup's *Error; a set that names another mediator returns
-// ErrOtherMediator (setup-contract-7).
-func Found(in founding.Inputs, key signing.Key, at string) (*Mediator, error) {
+// Inputs founding refuses return setup's *Error; a set whose key record does not name both keys of
+// the pair returns ErrOtherMediator (setup-contract-7).
+func Found(in founding.Inputs, key signing.Pair, at string) (*Mediator, error) {
 	return found(in, key, at, true)
 }
 
 // found is Found; with terms false it founds an Accord whose terms were not checked, as only a
 // close, which decides nothing, may.
-func found(in founding.Inputs, key signing.Key, at string, terms bool) (*Mediator, error) {
+func found(in founding.Inputs, key signing.Pair, at string, terms bool) (*Mediator, error) {
 	a, err := founding.Found(in, at)
 	if err != nil {
 		return nil, err
@@ -221,7 +235,7 @@ func found(in founding.Inputs, key signing.Key, at string, terms bool) (*Mediato
 	if terms && !a.TermsChecked() {
 		return nil, &setup.Error{Code: setup.OpeningMissing}
 	}
-	if a.Mediator() != key.Reference() {
+	if !ownKeys(a.Keys(), key) {
 		return nil, ErrOtherMediator
 	}
 	return &Mediator{
@@ -357,7 +371,7 @@ func (m *Mediator) Give(caller string, message, envelope []byte, judge *composit
 	subject := receipts.Subject{Name: g.kind, Digest: g.digest}
 	receipt, verified, err := receipts.Build(subject, pred, m.key)
 	if err != nil {
-		return Outcome{}, failure(CodeInternal)
+		return Outcome{}, unwritten(err)
 	}
 	id := verified.Statement().ID
 	next.id = id
@@ -533,4 +547,11 @@ func (m *Mediator) admit(caller string, message, envelope []byte) (give, Rejecti
 		g.delivery["mediaType"] = mediaType
 	}
 	return g, ""
+}
+
+// ownKeys reports whether record, the founding set's key record, names both keys of the pair: its
+// actor the pair's Ed25519 reference, and its ML-DSA-87 key the pair's (setup-contract-7).
+func ownKeys(record []byte, key signing.Pair) bool {
+	k, ok := signing.ReadKeys(record)
+	return ok && k.Reference() == key.Reference() && k.KeyID() == key.KeyID()
 }

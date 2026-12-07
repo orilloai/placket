@@ -61,7 +61,7 @@ func founded(t *testing.T) string {
 		t.Fatal(err)
 	}
 	defer j.Close()
-	if err := j.Found(accord, card, med, "2026-11-12T09:00:00Z"); err != nil {
+	if err := j.Found(accord, card, med, keys, "2026-11-12T09:00:00Z"); err != nil {
 		t.Fatal(err)
 	}
 	return dir
@@ -164,11 +164,11 @@ func TestAnEmptyJournalRefusesALinkedReceiptsFile(t *testing.T) {
 		t.Fatalf("read %+v", r)
 	}
 	refusedLink(t, "read", err, journal.FileReceipts)
-	refusedLink(t, "found", j.Found(accord, card, med, "2026-11-12T09:00:00Z"), journal.FileReceipts)
+	refusedLink(t, "found", j.Found(accord, card, med, keys, "2026-11-12T09:00:00Z"), journal.FileReceipts)
 	same("found")
 	missing := filepath.Join(t.TempDir(), "none")
 	link(t, dir, journal.FileReceipts, missing)
-	refusedLink(t, "found through a dangling link", j.Found(accord, card, med, "2026-11-12T09:00:00Z"), journal.FileReceipts)
+	refusedLink(t, "found through a dangling link", j.Found(accord, card, med, keys, "2026-11-12T09:00:00Z"), journal.FileReceipts)
 	if _, err := os.Lstat(missing); !os.IsNotExist(err) {
 		t.Fatalf("found made the file a dangling link names: %v", err)
 	}

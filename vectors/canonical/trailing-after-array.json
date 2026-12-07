@@ -5,7 +5,7 @@
   },
   "inputText": "[1],",
   "operation": "canonical",
-  "spec": "0.1",
+  "spec": "0.2",
   "tests": "canonical-7: data after an array is refused at its first byte",
   "vector": "canonical/trailing-after-array"
 }

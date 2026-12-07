@@ -22,7 +22,7 @@ func runConform(v Vector) []Part {
 	if !ok {
 		return bad("receipts", "a receipt does not decode")
 	}
-	e := conform.Evidence{Accord: m.str("accord"), Mediator: m.str("reference"), Receipts: list, Kernel: m.str("kernel")}
+	e := conform.Evidence{Accord: m.str("accord"), Mediator: mediatorKeys(m), Receipts: list, Kernel: m.str("kernel")}
 	if m.has("founding") {
 		set, err := canonical.Form(m["founding"])
 		if err != nil {

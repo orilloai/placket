@@ -63,7 +63,7 @@ found() {
 			--until 2099-01-01T00:00:00Z --policy "$n/policy.json" >"$n/$a.binding"
 		set_args="$set_args --seal $n/$a.seal --binding $n/$a.binding"
 	done
-	echo "{\"actor\":\"$(ref mediator)\",\"operator\":\"$(ref operator)\",\"runs\":\"process\"}" >"$n/mediator.json"
+	echo "{\"actor\":\"$(ref mediator)\",\"keys\":$(placket key record --key mediator.key),\"operator\":\"$(ref operator)\",\"runs\":\"process\"}" >"$n/mediator.json"
 	placket card --default >"$n/card.json" 2>/dev/null
 	# shellcheck disable=SC2086 # the seal and binding flags, split on purpose
 	placket founding --json --policy "$n/policy.json" --mediator "$n/mediator.json" --card "$n/card.json" \
@@ -357,7 +357,7 @@ kept pr14.json | jq -c --slurpfile c other.comment '{state: "success", context: 
 jq -c --slurpfile g pr7.json.give --slurpfile b pr7.json '.message | @base64d | fromjson | select(.parts[0].data == $b[0])' \
 	"agent.key.state/$(cut -c8- asked/accord)/kept.jsonl" >asked.message
 jq -c --slurpfile g pr7.json.give '{receiptId: $g[0].question, kind: "merge", messageId, data: .parts[0].data,
-	salt: .parts[0].metadata["https://placket.tech/crossing/0.1"].salt, receipt: $g[0].outcome.receipt} | {body: ("    " + tojson)}' \
+	salt: .parts[0].metadata["https://placket.tech/crossing/0.2"].salt, receipt: $g[0].outcome.receipt} | {body: ("    " + tojson)}' \
 	asked.message | gh api -X POST "repos/$repo/issues/7/comments" --input - >asked.comment
 jq -c --slurpfile g pr7.json.give '{state: "success", context: "placket", description: $g[0].question, target_url: .html_url}' asked.comment |
 	gh api -X POST "repos/$repo/statuses/$c7" --input - >/dev/null
@@ -460,7 +460,7 @@ placket decline $(as decider) --json --question "$(cat asked.list)" --comment "m
 : >asked.list
 say decider "declines it"
 jq -c --slurpfile o declined.out --slurpfile k pr7.kept '.message | @base64d | fromjson | {receiptId: $o[0].outcome.receiptId,
-	kind: "merge", messageId, data: .parts[0].data, salt: .parts[0].metadata["https://placket.tech/crossing/0.1"].salt,
+	kind: "merge", messageId, data: .parts[0].data, salt: .parts[0].metadata["https://placket.tech/crossing/0.2"].salt,
 	receipt: $o[0].outcome.receipt, answer: $k[0].delivery.answer}' declined.kept >declined.delivery
 forge declined.delivery
 cp pr7.json note.json

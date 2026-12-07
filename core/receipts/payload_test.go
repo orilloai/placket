@@ -13,16 +13,12 @@ import (
 )
 
 // signedOver is the receipt med signs over payload, the bytes as given, whatever their form.
-func signedOver(t testing.TB, med signing.Key, payload []byte) []byte {
+func signedOver(t testing.TB, med signing.Pair, payload []byte) []byte {
 	t.Helper()
-	sig, err := signing.SignPayload(receipts.PayloadType, payload, med)
-	if err != nil {
-		t.Fatal(err)
-	}
 	return canonicalJSON(t, map[string]any{
 		"payloadType": receipts.PayloadType,
 		"payload":     base64.StdEncoding.EncodeToString(payload),
-		"signatures":  []any{map[string]any{"keyid": med.Reference(), "sig": base64.StdEncoding.EncodeToString(sig)}},
+		"signatures":  signaturesOver(t, med, payload),
 	})
 }
 
@@ -74,17 +70,17 @@ func rewritings(t testing.TB, canonicalStatement []byte) map[string][]byte {
 // it. The same statement in canonical form verifies.
 func TestAPayloadNotInItsCanonicalForm(t *testing.T) {
 	t.Parallel()
-	med := ptesting.Key(t, "mediator")
+	med := ptesting.Pair(t, "mediator")
 	list, _ := chain(t, med, 2)
-	if _, err := receipts.Verify(med.Reference(), list); err != nil {
+	if _, err := receipts.Verify(ptesting.RecordOf(t, med), list); err != nil {
 		t.Fatalf("the list does not verify: %v", err)
 	}
 	for name, payload := range rewritings(t, mustPayload(t, list[1])) {
 		r := signedOver(t, med, payload)
-		if _, err := receipts.Verify(med.Reference(), [][]byte{list[0], r}); !isCode(err, receipts.CodeNotCanonical, 1) {
+		if _, err := receipts.Verify(ptesting.RecordOf(t, med), [][]byte{list[0], r}); !isCode(err, receipts.CodeNotCanonical, 1) {
 			t.Fatalf("%s: Verify: %v, want not-canonical at index 1", name, err)
 		}
-		if _, err := receipts.VerifySubset(med.Reference(), [][]byte{r}); !isCode(err, receipts.CodeNotCanonical, 0) {
+		if _, err := receipts.VerifySubset(ptesting.RecordOf(t, med), [][]byte{r}); !isCode(err, receipts.CodeNotCanonical, 0) {
 			t.Fatalf("%s: VerifySubset: %v, want not-canonical at index 0", name, err)
 		}
 		if st, err := receipts.Decode(r); !isCode(err, receipts.CodeNotCanonical, 0) {
@@ -101,14 +97,14 @@ func TestAPayloadNotInItsCanonicalForm(t *testing.T) {
 // list, and DecodeClose refuses it.
 func TestACloseWhosePayloadIsNotCanonical(t *testing.T) {
 	t.Parallel()
-	med := ptesting.Key(t, "mediator")
+	med := ptesting.Pair(t, "mediator")
 	list, ids := closedLog(t, med)
 	c := buildClose(t, closeOfLog(t, ids), med)
-	if _, err := receipts.Verify(med.Reference(), append(append([][]byte{}, list...), c)); err != nil {
+	if _, err := receipts.Verify(ptesting.RecordOf(t, med), append(append([][]byte{}, list...), c)); err != nil {
 		t.Fatalf("the closed list does not verify: %v", err)
 	}
 	r := signedOver(t, med, spaced(t, mustPayload(t, c)))
-	if _, err := receipts.Verify(med.Reference(), append(append([][]byte{}, list...), r)); !isCode(err, receipts.CodeNotCanonical, len(list)) {
+	if _, err := receipts.Verify(ptesting.RecordOf(t, med), append(append([][]byte{}, list...), r)); !isCode(err, receipts.CodeNotCanonical, len(list)) {
 		t.Fatalf("Verify: %v, want not-canonical at index %d", err, len(list))
 	}
 	if cl, err := receipts.DecodeClose(r); !isCode(err, receipts.CodeNotCanonical, 0) {
@@ -122,7 +118,7 @@ func TestACloseWhosePayloadIsNotCanonical(t *testing.T) {
 // still names it.
 func TestAReEncodedEnvelopeVerifies(t *testing.T) {
 	t.Parallel()
-	med := ptesting.Key(t, "mediator")
+	med := ptesting.Pair(t, "mediator")
 	list, ids := chain(t, med, 2)
 	var env struct {
 		Payload    string          `json:"payload"`
@@ -139,7 +135,7 @@ func TestAReEncodedEnvelopeVerifies(t *testing.T) {
 	if c, err := canonical.Form(reencoded); err != nil || !bytes.Equal(c, list[0]) || bytes.Equal(reencoded, list[0]) {
 		t.Fatalf("the envelope is not a re-encoding of the receipt: %v", err)
 	}
-	v, err := receipts.Verify(med.Reference(), [][]byte{reencoded, list[1]})
+	v, err := receipts.Verify(ptesting.RecordOf(t, med), [][]byte{reencoded, list[1]})
 	if err != nil || len(v) != 2 || v[0].Statement().ID != ids[0] || v[1].Statement().ID != ids[1] {
 		t.Fatalf("Verify: %d statements, %v", len(v), err)
 	}

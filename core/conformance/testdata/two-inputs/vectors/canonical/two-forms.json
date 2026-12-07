@@ -1,6 +1,6 @@
 {
   "vector": "canonical/two-forms",
-  "spec": "0.1",
+  "spec": "0.2",
   "tests": "an empty object is its own canonical form",
   "operation": "canonical",
   "inputText": "{}",

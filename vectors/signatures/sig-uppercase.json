@@ -4,7 +4,7 @@
   },
   "input": {
     "actor": "ed25519:7cf35b36b9d57c62b9f3d5be2eb4d39147afa1b7625cd0032443523254df3bea",
-    "sig": "AC80A0CD16FDACA74701B9FC98727AC9E2F6A40A9531EBA409D783DF87FF44FAEC3D336BCE31213C8EB82F3A01DAB91DF6D93BFD57A8F7E10D257BF4E8F9F603",
+    "sig": "90FE5A915CDB7206C0E8919257F5F6C32341E183F2D4C879EACFE66A55917F4845468E68A89052FA7098762965018521D968276FED8CFC2D681B72DB19018C0E",
     "terms": [
       {
         "dir": "give",
@@ -22,8 +22,8 @@
   },
   "operation": "verify-signature",
   "reference": "ed25519:7cf35b36b9d57c62b9f3d5be2eb4d39147afa1b7625cd0032443523254df3bea",
-  "spec": "0.1",
+  "spec": "0.2",
   "tests": "signing-2: a sig in uppercase hex is not of the signature's form and fails",
-  "typeUri": "https://placket.tech/declaration/0.1",
+  "typeUri": "https://placket.tech/declaration/0.2",
   "vector": "signatures/sig-uppercase"
 }

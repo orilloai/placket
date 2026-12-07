@@ -65,7 +65,7 @@ func (b *batch) write(subject receipts.Subject, p receipts.Predicate) ([]byte, s
 	p.Seq, p.Prev = last.seq+1, last.id
 	r, verified, err := receipts.Build(subject, p, b.m.key)
 	if err != nil {
-		return nil, "", failure(CodeInternal)
+		return nil, "", unwritten(err)
 	}
 	id := verified.Statement().ID
 	b.chains[pair] = link{seq: p.Seq, id: id}

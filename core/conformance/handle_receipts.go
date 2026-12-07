@@ -48,14 +48,14 @@ func receiptsError(err error, names map[string]string) []byte {
 	return jsonOf(o)
 }
 
-// runVerify verifies the receipts under reference and compares verified, or the code and index.
+// runVerify verifies the receipts under mediatorKeys, the mediator's key record, and compares verified, or the code and index.
 func runVerify(v Vector) []Part {
 	m, _ := membersOf(v.Bytes)
 	list, ok := receiptList(m["receipts"])
 	if !ok {
 		return bad("receipts", "a receipt does not decode")
 	}
-	statements, err := vreceipts.Verify(m.str("reference"), list)
+	statements, err := vreceipts.Verify(mediatorKeys(m), list)
 	var got []byte
 	if err == nil {
 		got = jsonOf(map[string]any{"verified": len(statements)})
@@ -106,7 +106,7 @@ func runReconcile(v Vector) []Part {
 		records = append(records, r)
 	}
 	sort.Slice(records, func(i, j int) bool { return records[i].Actor < records[j].Actor })
-	rep, err := vreceipts.Reconcile(m.str("reference"), m.str("accord"), m.str("card"), list, records)
+	rep, err := vreceipts.Reconcile(mediatorKeys(m), m.str("accord"), m.str("card"), list, records)
 	var got []byte
 	if err != nil {
 		got = receiptsError(err, names)

@@ -4,7 +4,7 @@ The mediator is what runs an Accord: it decides each part under the terms, holds
 
 ## The mediator
 
-The founding set names the mediator: its key, which signs every receipt; its operator, the party that runs it; and how it runs, which in this version is `process` (setup-contract-7). The decision module the card names decides each part, and only it ([terms](terms.md)). A mediator founds only a set that names its own key.
+The founding set names the mediator: its key, and its key record, which names the pair of keys that sign every receipt, Ed25519 and ML-DSA-87, signed by both; its operator, the party that runs it; and how it runs, which in this version is `process` (setup-contract-7). `placket key record --key mediator.key` prints the key record of a mediator's key file: the command line derives the ML-DSA-87 key from the file's seed, so one file holds the pair. The decision module the card names decides each part, and only it ([terms](terms.md)). A mediator founds only a set whose key record names both its keys.
 
 ## The window
 

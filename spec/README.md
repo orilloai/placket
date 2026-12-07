@@ -1,10 +1,10 @@
 # The placket protocol specification
 
-This directory is the one normative source of what placket does. Placket is a mediator between parties that do not fully trust each other: at a handoff it decides whether a part may cross under the terms both sides declared, asks a named person where the terms say to, and signs a receipt for every decision, which a third party verifies with the mediator's public key alone.
+This directory is the one normative source of what placket does. Placket is a mediator between parties that do not fully trust each other: at a handoff it decides whether a part may cross under the terms both sides declared, asks a named person where the terms say to, and signs a receipt for every decision, with two keys of two schemes, which a third party verifies with the mediator's public keys alone.
 
 Its scope, in its own words: placket ends where a signed call is made. It judges what crosses a handoff, records who decided, and nothing after; it makes no claim about what a receiver does with what it received, not training on it, sharing it, retaining it, or the purpose it is put to, and runs no command on any party's behalf.
 
-Version 0.1 covers the first job, ask and log, and its proof: founding an Accord, giving and fetching a part, the judges a term may grant, the three answers to a question as signed calls, and release, receipts that name who decided, their verification, their conformance to the Accord and reconciliation, and the conformance vectors that check an implementation; and, in its last two sections, the JSON object each command of placket's command line prints for a script, the check of a file, of a value inside it, or of everything a key kept, against what crossed, and the log of a journal.
+Version 0.2 covers the first job, ask and log, and its proof: founding an Accord, giving and fetching a part, the judges a term may grant, the three answers to a question as signed calls, and release, receipts that name who decided, each signed by the mediator with Ed25519 and with ML-DSA-87 over the same bytes, their verification, their conformance to the Accord and reconciliation, and the conformance vectors that check an implementation; and, in its last two sections, the JSON object each command of placket's command line prints for a script, the check of a file, of a value inside it, or of everything a key kept, against what crossed, and the log of a journal.
 
 ## What each part holds
 

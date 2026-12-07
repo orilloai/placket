@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://placket.tech/api/0.1/wire/common.json",
+  "$id": "https://placket.tech/api/0.2/wire/common.json",
   "title": "The pieces of the door's calls and replies",
   "description": "Definitions the call and reply schemas name by $ref. This document validates nothing on its own.",
   "$defs": {
@@ -67,13 +67,13 @@
       "additionalProperties": false,
       "properties": {
         "reason": {
-          "$ref": "https://placket.tech/api/0.1/wire/common.json#/$defs/code"
+          "$ref": "https://placket.tech/api/0.2/wire/common.json#/$defs/code"
         },
         "receipt": {
-          "$ref": "https://placket.tech/api/0.1/wire/common.json#/$defs/receipt"
+          "$ref": "https://placket.tech/api/0.2/wire/common.json#/$defs/receipt"
         },
         "receiptId": {
-          "$ref": "https://placket.tech/api/0.1/wire/common.json#/$defs/hash"
+          "$ref": "https://placket.tech/api/0.2/wire/common.json#/$defs/hash"
         },
         "verdict": {
           "enum": [
@@ -99,7 +99,7 @@
               "const": false
             },
             "rejection": {
-              "$ref": "https://placket.tech/api/0.1/wire/common.json#/$defs/code"
+              "$ref": "https://placket.tech/api/0.2/wire/common.json#/$defs/code"
             }
           }
         },
@@ -115,7 +115,7 @@
               "const": false
             },
             "error": {
-              "$ref": "https://placket.tech/api/0.1/wire/common.json#/$defs/code"
+              "$ref": "https://placket.tech/api/0.2/wire/common.json#/$defs/code"
             }
           }
         },
@@ -131,7 +131,7 @@
               "const": false
             },
             "door": {
-              "$ref": "https://placket.tech/api/0.1/wire/common.json#/$defs/code"
+              "$ref": "https://placket.tech/api/0.2/wire/common.json#/$defs/code"
             }
           }
         }
@@ -163,10 +163,10 @@
           "const": true
         },
         "outcome": {
-          "$ref": "https://placket.tech/api/0.1/wire/common.json#/$defs/outcome"
+          "$ref": "https://placket.tech/api/0.2/wire/common.json#/$defs/outcome"
         },
         "release": {
-          "$ref": "https://placket.tech/api/0.1/wire/common.json#/$defs/outcome"
+          "$ref": "https://placket.tech/api/0.2/wire/common.json#/$defs/outcome"
         }
       }
     }

@@ -26,7 +26,8 @@ func TestAnswerSignedFitsTheClosing(t *testing.T) {
 		}
 		return k
 	}
-	med, asker, receiver, answerer, stranger := key(1), key(2), key(3), key(4), key(5)
+	med := pairOf(t, key(1), bytes.Repeat([]byte{1}, 32))
+	asker, receiver, answerer, stranger := key(2), key(3), key(4), key(5)
 	accord, card := "sha256:"+hex64("a"), "sha256:"+hex64("c")
 	env := receipts.Envelope{Sender: asker.Reference(), Seq: 1, Hash: "sha256:" + hex64("e")}
 	part := receipts.Subject{Name: "proposal", Digest: hex64("d")}
@@ -78,7 +79,7 @@ func TestAnswerSignedFitsTheClosing(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		lg, err := Build(med.Reference(), [][]byte{ask, closing}, nil, [][]byte{signed}, func(string) {})
+		lg, err := Build(recordOf(t, med), [][]byte{ask, closing}, nil, [][]byte{signed}, func(string) {})
 		if err != nil {
 			t.Fatalf("%s: %v", c.name, err)
 		}

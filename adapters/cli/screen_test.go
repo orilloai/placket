@@ -104,7 +104,7 @@ func TestAnotherPartysTextIsPrintedSafely(t *testing.T) {
 	if r.code != 0 || last(r.stdout) != strings.Split(shown, "\n")[1] || !strings.HasSuffix(r.stdout, "\n"+shown+"\n") {
 		t.Fatalf("result to a terminal: %v", r)
 	}
-	logArgs := []string{"log", "--mediator", a.refs["mediator"], "--receipts", a.journal(), "--format", "csv", "--words", "--kept", a.state("proposer")}
+	logArgs := []string{"log", "--mediator", a.keys(t, "mediator"), "--receipts", a.journal(), "--format", "csv", "--words", "--kept", a.state("proposer")}
 	plain, screen := must(t, logArgs...), run(t, terminal(), logArgs...)
 	if !strings.Contains(plain.stdout, "\x1b]52") || strings.Contains(screen.stdout, "\x1b") || !strings.Contains(screen.stdout, `a\x1b]52;c;aGk=\x07b`) ||
 		strings.Replace(plain.stdout, text, shown, -1) != screen.stdout {

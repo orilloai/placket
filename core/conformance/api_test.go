@@ -15,7 +15,7 @@ import (
 // vectors/ are.
 const repoAPI = "../../api"
 
-const apiBase = "https://placket.tech/api/0.1/"
+const apiBase = "https://placket.tech/api/0.2/"
 
 // apiSchemas files every schema under api/wire/, api/request/ and api/config/ in one set, and
 // returns it with the $id of each.

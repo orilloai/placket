@@ -58,7 +58,7 @@ for a in proposer applier decider; do
 	placket bind --key principal.key --actor "$(cat "$a.ref")" --role "$a" --mediator "$(cat mediator.ref)" --until 2099-01-01T00:00:00Z \
 		--policy policy.json >"$a.binding" || fail "bind $a"
 done
-echo "{\"actor\":\"$(cat mediator.ref)\",\"operator\":\"$(cat operator.ref)\",\"runs\":\"process\"}" >mediator.json
+echo "{\"actor\":\"$(cat mediator.ref)\",\"keys\":$(placket key record --key mediator.key),\"operator\":\"$(cat operator.ref)\",\"runs\":\"process\"}" >mediator.json
 placket card --default >card.json 2>/dev/null
 placket founding --policy policy.json --mediator mediator.json --card card.json \
 	--seal proposer.seal --seal applier.seal --seal decider.seal \
@@ -111,7 +111,7 @@ fi
 accord=$id
 close=$(sed -n 's/^close //p' close.out)
 last=$(tail -n 1 journal/receipts.jsonl | jq -r .payload | base64 -d | jq -r .predicateType)
-[ "$last" = "https://placket.tech/close/0.1" ] || fail "the old journal does not end in its close"
+[ "$last" = "https://placket.tech/close/0.2" ] || fail "the old journal does not end in its close"
 grep -q "^closed block closed sha256:[0-9a-f]*$" close.out || fail "the open question was not closed as closed"
 [ -f successor/acceptances.json ] || fail "the successor's window wrote no acceptances.json in the successor's directory"
 [ "$(cksum <acceptances.json)" = "$old" ] || fail "the old Accord's acceptances.json changed"

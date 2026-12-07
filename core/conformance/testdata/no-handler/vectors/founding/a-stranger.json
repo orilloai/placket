@@ -1,6 +1,6 @@
 {
   "vector": "founding/a-stranger",
-  "spec": "0.1",
+  "spec": "0.2",
   "tests": "an empty set is refused",
   "operation": "found",
   "input": {},

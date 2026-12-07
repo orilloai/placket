@@ -5,7 +5,7 @@
   },
   "inputText": "[1.0,1e2,-0,0e999999999]",
   "operation": "canonical",
-  "spec": "0.1",
+  "spec": "0.2",
   "tests": "canonical-5: 1.0, 1e2, -0 and 0e999999999 are 1, 100, 0 and 0",
   "vector": "canonical/spellings-of-one-value"
 }

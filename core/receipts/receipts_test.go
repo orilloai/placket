@@ -24,7 +24,7 @@ const (
 )
 
 // chain builds n crossing receipts of one pair, each chained to the one before.
-func chain(t testing.TB, med signing.Key, n int) ([][]byte, []string) {
+func chain(t testing.TB, med signing.Pair, n int) ([][]byte, []string) {
 	t.Helper()
 	from, to := ptesting.Key(t, "proposer").Reference(), ptesting.Key(t, "applier").Reference()
 	var out [][]byte
@@ -52,7 +52,7 @@ func chain(t testing.TB, med signing.Key, n int) ([][]byte, []string) {
 // verified; verifying tells them apart.
 func TestAForgedReceiptShowsAsARealOne(t *testing.T) {
 	t.Parallel()
-	med := ptesting.Key(t, "mediator")
+	med := ptesting.Pair(t, "mediator")
 	real, _ := chain(t, med, 1)
 	var r map[string]any
 	if err := json.Unmarshal(real[0], &r); err != nil {
@@ -72,10 +72,10 @@ func TestAForgedReceiptShowsAsARealOne(t *testing.T) {
 	if shownForged[0] != receipts.NotVerified {
 		t.Fatalf("the first line is %q", shownForged[0])
 	}
-	if _, err := receipts.Verify(med.Reference(), [][]byte{forged}); !isCode(err, receipts.CodeSignature, 0) {
+	if _, err := receipts.Verify(ptesting.RecordOf(t, med), [][]byte{forged}); !isCode(err, receipts.CodeSignature, 0) {
 		t.Fatalf("the forged receipt verifies: %v", err)
 	}
-	if _, err := receipts.Verify(med.Reference(), real); err != nil {
+	if _, err := receipts.Verify(ptesting.RecordOf(t, med), real); err != nil {
 		t.Fatalf("the real receipt does not verify: %v", err)
 	}
 }
@@ -89,7 +89,7 @@ func isCode(err error, c receipts.Code, index int) bool {
 // again, and verifies: signature, at that receipt's index (receipt-6).
 func TestOneByteOfTheSignatureFails(t *testing.T) {
 	t.Parallel()
-	med := ptesting.Key(t, "mediator")
+	med := ptesting.Pair(t, "mediator")
 	list, _ := chain(t, med, 3)
 	for i := range list {
 		for _, at := range []int{0, 31, 32, 63} {
@@ -104,7 +104,7 @@ func TestOneByteOfTheSignatureFails(t *testing.T) {
 			changed, _ := json.Marshal(r)
 			l := append([][]byte(nil), list...)
 			l[i] = changed
-			if _, err := receipts.Verify(med.Reference(), l); !isCode(err, receipts.CodeSignature, i) {
+			if _, err := receipts.Verify(ptesting.RecordOf(t, med), l); !isCode(err, receipts.CodeSignature, i) {
 				t.Fatalf("receipt %d, byte %d: %v", i, at, err)
 			}
 		}
@@ -116,7 +116,7 @@ func TestOneByteOfTheSignatureFails(t *testing.T) {
 // receipt-10).
 func TestBuildDependsOnEachInput(t *testing.T) {
 	t.Parallel()
-	med := ptesting.Key(t, "mediator")
+	med := ptesting.Pair(t, "mediator")
 	from := ptesting.Key(t, "proposer").Reference()
 	sub := receipts.Subject{Name: "note", Digest: strings.Repeat("ab", 32)}
 	pred := receipts.Predicate{
@@ -140,7 +140,7 @@ func TestBuildDependsOnEachInput(t *testing.T) {
 		"time":    func() ([]byte, receipts.Verified, error) { return receipts.Build(sub, at, med) },
 		"subject": func() ([]byte, receipts.Verified, error) { return receipts.Build(salted, pred, med) },
 		"key": func() ([]byte, receipts.Verified, error) {
-			return receipts.Build(sub, pred, ptesting.Key(t, "other-mediator"))
+			return receipts.Build(sub, pred, ptesting.Pair(t, "other-mediator"))
 		},
 	} {
 		r, i, err := c()
@@ -154,7 +154,7 @@ func TestBuildDependsOnEachInput(t *testing.T) {
 // link, and gets no receipt.
 func TestBuildRefusesWhatAVerifierRefuses(t *testing.T) {
 	t.Parallel()
-	med := ptesting.Key(t, "mediator")
+	med := ptesting.Pair(t, "mediator")
 	from := ptesting.Key(t, "proposer").Reference()
 	good := receipts.Predicate{
 		Accord: accord, Card: card, Kind: receipts.KindCrossing, From: from, To: from, Seq: 1,
@@ -185,7 +185,7 @@ func TestBuildRefusesWhatAVerifierRefuses(t *testing.T) {
 // the index and, for kept, the party's reference (error-text-no-content).
 func TestErrorTextQuotesNoInput(t *testing.T) {
 	t.Parallel()
-	med := ptesting.Key(t, "mediator")
+	med := ptesting.Pair(t, "mediator")
 	const secret = "s3cr3t-body-salt-seed-key-payload"
 	list, _ := chain(t, med, 2)
 	withSecret := func(r []byte) []byte {
@@ -196,18 +196,18 @@ func TestErrorTextQuotesNoInput(t *testing.T) {
 		err  error
 		text string
 	}{
-		{verifyErr(receipts.Verify(secret, list)), "receipts: reference"},
-		{verifyErr(receipts.Verify(med.Reference(), [][]byte{[]byte(`{"` + secret + `":0.5}`)})), "receipts: not-canonical at index 0"},
-		{verifyErr(receipts.Verify(med.Reference(), [][]byte{[]byte(`{"payloadType":"` + secret + `"}`)})), "receipts: payload-type at index 0"},
-		{verifyErr(receipts.Verify(med.Reference(), [][]byte{list[0], withSecret(list[1])})), "receipts: signature at index 1"},
-		{verifyErr(receipts.Verify(med.Reference(), [][]byte{list[1]})), "receipts: chain at index 0"},
-		{verifyErr(receipts.Verify(ptesting.Key(t, "proposer").Reference(), list)), "receipts: signature at index 0"},
-		{reconcileErr(receipts.Reconcile(med.Reference(), mhash, card, list, nil)), "receipts: presented at index 0"},
-		{reconcileErr(receipts.Reconcile(med.Reference(), accord, card, list[:1],
+		{verifyErr(receipts.Verify([]byte(secret), list)), "receipts: reference"},
+		{verifyErr(receipts.Verify(ptesting.RecordOf(t, med), [][]byte{[]byte(`{"` + secret + `":0.5}`)})), "receipts: not-canonical at index 0"},
+		{verifyErr(receipts.Verify(ptesting.RecordOf(t, med), [][]byte{[]byte(`{"payloadType":"` + secret + `"}`)})), "receipts: payload-type at index 0"},
+		{verifyErr(receipts.Verify(ptesting.RecordOf(t, med), [][]byte{list[0], withSecret(list[1])})), "receipts: signature at index 1"},
+		{verifyErr(receipts.Verify(ptesting.RecordOf(t, med), [][]byte{list[1]})), "receipts: chain at index 0"},
+		{verifyErr(receipts.Verify(ptesting.Record(t, "proposer"), list)), "receipts: signature at index 0"},
+		{reconcileErr(receipts.Reconcile(ptesting.RecordOf(t, med), mhash, card, list, nil)), "receipts: presented at index 0"},
+		{reconcileErr(receipts.Reconcile(ptesting.RecordOf(t, med), accord, card, list[:1],
 			[]receipts.Kept{{Actor: applier, Delivered: [][]byte{withSecret(list[1])}}})), "receipts: kept at index 0 of " + applier},
-		{reconcileErr(receipts.Reconcile(med.Reference(), accord, card, list,
+		{reconcileErr(receipts.Reconcile(ptesting.RecordOf(t, med), accord, card, list,
 			[]receipts.Kept{{Actor: applier}, {Actor: secret + "\nINJECT"}})), "receipts: kept at index 1"},
-		{reconcileErr(receipts.Reconcile(secret, accord, card, list,
+		{reconcileErr(receipts.Reconcile([]byte(secret), accord, card, list,
 			[]receipts.Kept{{Actor: secret}})), "receipts: kept at index 0"},
 	} {
 		if c.err == nil || c.err.Error() != c.text || strings.Contains(c.err.Error(), secret) {
@@ -223,9 +223,9 @@ func reconcileErr(_ receipts.Report, err error) error { return err }
 // TestVerifyYieldsTheStatements verifies a chain and reads back what was built.
 func TestVerifyYieldsTheStatements(t *testing.T) {
 	t.Parallel()
-	med := ptesting.Key(t, "mediator")
+	med := ptesting.Pair(t, "mediator")
 	list, ids := chain(t, med, 3)
-	verified, err := receipts.Verify(med.Reference(), list)
+	verified, err := receipts.Verify(ptesting.RecordOf(t, med), list)
 	if err != nil || len(verified) != 3 {
 		t.Fatalf("got %d statements, %v", len(verified), err)
 	}
@@ -247,15 +247,16 @@ func TestVerifyYieldsTheStatements(t *testing.T) {
 // FuzzVerify verifies any receipt after a valid one, under any mediator reference, and reads it
 // without verifying. It never panics.
 func FuzzVerify(f *testing.F) {
-	med := ptesting.Key(f, "mediator")
+	med := ptesting.Pair(f, "mediator")
 	list, _ := chain(f, med, 2)
-	f.Add(list[1], med.Reference())
-	f.Add([]byte(`{"payloadType":"application/vnd.in-toto+json","payload":"e30=","signatures":[]}`), med.Reference())
-	f.Add([]byte("\xff"), "mediator")
+	record := ptesting.RecordOf(f, med)
+	f.Add(list[1], record)
+	f.Add([]byte(`{"payloadType":"application/vnd.in-toto+json","payload":"e30=","signatures":[]}`), record)
+	f.Add([]byte("\xff"), []byte("mediator"))
 	for _, in := range seeds.Inputs(f, "receipts") {
-		f.Add(in, med.Reference())
+		f.Add(in, record)
 	}
-	f.Fuzz(func(t *testing.T, receipt []byte, mediator string) {
+	f.Fuzz(func(t *testing.T, receipt []byte, mediator []byte) {
 		st, err := receipts.Verify(mediator, [][]byte{list[0], receipt})
 		if err == nil && len(st) != 2 {
 			t.Fatalf("%d statements of 2 receipts", len(st))
@@ -263,13 +264,13 @@ func FuzzVerify(f *testing.F) {
 		_, _ = receipts.Decode(receipt)
 		_, _ = receipts.Show(receipt)
 		_, _ = receipts.Reconcile(mediator, accord, card, [][]byte{list[0], receipt},
-			[]receipts.Kept{{Actor: mediator, Delivered: [][]byte{receipt}, Envelopes: []receipts.Envelope{{Seq: 1, Hash: mhash}}}})
+			[]receipts.Kept{{Actor: med.Reference(), Delivered: [][]byte{receipt}, Envelopes: []receipts.Envelope{{Seq: 1, Hash: mhash}}}})
 	})
 }
 
 // FuzzBuild builds a receipt of any strings. It never panics, and what it builds verifies.
 func FuzzBuild(f *testing.F) {
-	med := ptesting.Key(f, "mediator")
+	med := ptesting.Pair(f, "mediator")
 	from := ptesting.Key(f, "proposer").Reference()
 	f.Add("note", strings.Repeat("ab", 32), from, "crossing", "pass", "ok", "2026-11-12T09:00:00Z")
 	f.Add("answer", "", "", "resolution", "escalate", "maybe", "")
@@ -285,7 +286,7 @@ func FuzzBuild(f *testing.F) {
 		if err != nil {
 			return
 		}
-		if _, err := receipts.Verify(med.Reference(), [][]byte{r}); err != nil && kind == receipts.KindCrossing {
+		if _, err := receipts.Verify(ptesting.RecordOf(t, med), [][]byte{r}); err != nil && kind == receipts.KindCrossing {
 			t.Fatalf("a built receipt does not verify: %v", err)
 		}
 	})
@@ -295,7 +296,7 @@ func FuzzBuild(f *testing.F) {
 // for one receipt, as Verified, and the statement a caller reads is a copy it cannot write back.
 func TestVerifiedIsWhatWasChecked(t *testing.T) {
 	t.Parallel()
-	med := ptesting.Key(t, "mediator")
+	med := ptesting.Pair(t, "mediator")
 	from := ptesting.Key(t, "proposer").Reference()
 	r, built, err := receipts.Build(receipts.Subject{Name: "note", Digest: strings.Repeat("ab", 32)}, receipts.Predicate{
 		Accord: accord, Card: card, Kind: receipts.KindCrossing, From: from, To: from, Seq: 1,
@@ -304,7 +305,7 @@ func TestVerifiedIsWhatWasChecked(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	verified, err := receipts.Verify(med.Reference(), [][]byte{r})
+	verified, err := receipts.Verify(ptesting.RecordOf(t, med), [][]byte{r})
 	if err != nil || len(verified) != 1 {
 		t.Fatalf("got %d statements, %v", len(verified), err)
 	}
@@ -340,11 +341,11 @@ func mustPayload(t *testing.T, receipt []byte) []byte {
 // read (section 9, receipt-7, check-order).
 func TestReconcileRefusesAPartyGivenTwice(t *testing.T) {
 	t.Parallel()
-	med := ptesting.Key(t, "mediator")
+	med := ptesting.Pair(t, "mediator")
 	list, _ := chain(t, med, 2)
 	applier := ptesting.Key(t, "applier").Reference()
 	for name, presented := range map[string][][]byte{"a list that verifies": list, "a list that fails chain": list[1:]} {
-		_, err := receipts.Reconcile(med.Reference(), accord, card, presented, []receipts.Kept{{Actor: applier}, {Actor: applier}})
+		_, err := receipts.Reconcile(ptesting.RecordOf(t, med), accord, card, presented, []receipts.Kept{{Actor: applier}, {Actor: applier}})
 		var re *receipts.Error
 		if !errors.As(err, &re) || *re != (receipts.Error{Code: receipts.CodeKept, Index: 1}) {
 			t.Errorf("%s: got %v, want kept at index 1 with no party", name, err)

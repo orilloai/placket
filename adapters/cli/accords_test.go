@@ -19,7 +19,7 @@ import (
 func (a *accord) another(t testing.TB) (id, founding, socket, journal string) {
 	t.Helper()
 	med := filepath.Join(a.dir, "mediator2.json")
-	if err := os.WriteFile(med, []byte(`{"actor":"`+a.refs["mediator"]+`","operator":"`+a.refs["stranger"]+`","runs":"process"}`), 0o600); err != nil {
+	if err := os.WriteFile(med, []byte(a.mediatorObject(t, "stranger")), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	args := []string{"founding", "--policy", filepath.Join(a.dir, "policy.json"), "--mediator", med, "--card", filepath.Join(a.dir, "card.json")}
@@ -84,7 +84,7 @@ func TestVerifyHoldsOneAccord(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, dir := range []string{a.journal(), journal} {
-		must(t, "verify", "--mediator", a.refs["mediator"], "--receipts", dir)
+		must(t, "verify", "--mediator", a.keys(t, "mediator"), "--receipts", dir)
 	}
 	first := a.receipts(t)
 	both := t.TempDir()
@@ -93,14 +93,14 @@ func TestVerifyHoldsOneAccord(t *testing.T) {
 	}
 	want := fmt.Sprintf("error verify accord receipts.jsonl line %d\n", bytes.Count(first, []byte{'\n'})+1)
 	for code, args := range map[int][]string{
-		cli.ExitBlock: {"verify", "--mediator", a.refs["mediator"], "--receipts", both},
-		cli.ExitTool:  {"log", "--mediator", a.refs["mediator"], "--receipts", both, "--format", "csv"},
+		cli.ExitBlock: {"verify", "--mediator", a.keys(t, "mediator"), "--receipts", both},
+		cli.ExitTool:  {"log", "--mediator", a.keys(t, "mediator"), "--receipts", both, "--format", "csv"},
 	} {
 		if r := run(t, env(), args...); r.code != code || r.stdout != "" || r.stderr != want {
 			t.Fatalf("%s of two Accords: %v", args[0], r)
 		}
 	}
-	r := run(t, env(), "verify", "--mediator", a.refs["mediator"], "--receipts", a.journal(), "--founding", founding)
+	r := run(t, env(), "verify", "--mediator", a.keys(t, "mediator"), "--receipts", a.journal(), "--founding", founding)
 	if r.code != 3 || r.stdout != "" || r.stderr != "error founding\n" {
 		t.Fatalf("verify --founding with another Accord's set: %v", r)
 	}
@@ -119,7 +119,7 @@ func TestReconcilePrintsAnActorSafely(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "actor"), []byte("ed25519:\x1b]52;c;aGk=\x07\u009b2J\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	r := run(t, terminal(), "reconcile", "--mediator", a.refs["mediator"], "--accord", a.id, "--card", a.card, "--receipts", a.journal(),
+	r := run(t, terminal(), "reconcile", "--mediator", a.keys(t, "mediator"), "--accord", a.id, "--card", a.card, "--receipts", a.journal(),
 		"--kept", copyDir(t, a.state("p1")), "--kept", dir)
 	if r.code != 3 || r.stderr != "error verify kept --kept 2 actor\n" || r.stdout != "" {
 		t.Fatalf("reconcile: %v", r)

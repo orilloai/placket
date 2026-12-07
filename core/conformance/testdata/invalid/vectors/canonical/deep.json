@@ -1,6 +1,6 @@
 {
   "vector": "canonical/deep",
-  "spec": "0.1",
+  "spec": "0.2",
   "tests": "an expected output in uppercase hex",
   "operation": "canonical",
   "inputText": "{}",
