@@ -83,9 +83,20 @@ func TestAClientReadsNoReplyPastMaxReply(t *testing.T) {
 			return
 		}
 		_ = c.SetReadDeadline(time.Now().Add(20 * time.Second))
-		// Closed or reset, the connection ends at once; only a read that waits out its deadline fails.
-		if _, err := c.Read(make([]byte, 1)); err == nil || errors.Is(err, os.ErrDeadlineExceeded) {
+		// Closed or reset, the connection ends at once: a byte from the client, or a read that waits out
+		// its deadline, fails.
+		_, err := c.Read(make([]byte, 1))
+		switch {
+		case err == nil:
+			open = errors.New("the client sent more after its call")
+		case errors.Is(err, os.ErrDeadlineExceeded):
 			open = fmt.Errorf("the client still held the connection 20s after MaxReply+1 bytes: %v", err)
+		default:
+			// A client that shut only its writing side could still be reading; only a closed
+			// connection refuses a write.
+			if _, err := c.Write([]byte("a")); err == nil {
+				open = errors.New("the client shut only its writing side and kept the connection open")
+			}
 		}
 	})
 	if open != nil {
