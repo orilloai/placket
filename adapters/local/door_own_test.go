@@ -21,12 +21,32 @@ import (
 // read from it.
 func replyFromSocket(t *testing.T, reply []byte) (local.Reply, error) {
 	t.Helper()
-	return streamFromSocket(t, func(c net.Conn) { _, _ = c.Write(append(reply, '\n')) })
+	rep, _, err := streamFromSocket(t, func(c net.Conn, _ <-chan struct{}) { _, _ = c.Write(append(reply, '\n')) })
+	return rep, err
 }
 
-// streamFromSocket runs a socket that answers one call by running write on its connection, and
-// returns what a client read from it.
-func streamFromSocket(t *testing.T, write func(net.Conn)) (local.Reply, error) {
+// watched is a client's connection that counts the bytes the client reads from it. A read asked for
+// once MaxReply bytes and one have been read is refused at once, and past records it.
+type watched struct {
+	net.Conn
+	read int
+	past bool
+}
+
+func (w *watched) Read(p []byte) (int, error) {
+	if w.read > local.MaxReply {
+		w.past = true
+		return 0, errors.New("watched: a read past MaxReply bytes and one")
+	}
+	n, err := w.Conn.Read(p)
+	w.read += n
+	return n, err
+}
+
+// streamFromSocket runs a socket that answers one call by running write on its connection, which it
+// closes when write returns; returned is closed once the client's call has returned. It returns what
+// the client read, and the client's connection as it watched it.
+func streamFromSocket(t *testing.T, write func(c net.Conn, returned <-chan struct{})) (local.Reply, *watched, error) {
 	t.Helper()
 	sock := filepath.Join(shortDir(t), "s")
 	l, err := net.Listen("unix", sock)
@@ -34,7 +54,7 @@ func streamFromSocket(t *testing.T, write func(net.Conn)) (local.Reply, error) {
 		t.Fatal(err)
 	}
 	defer l.Close()
-	served := make(chan struct{})
+	served, returned := make(chan struct{}), make(chan struct{})
 	go func() {
 		defer close(served)
 		c, err := l.Accept()
@@ -43,22 +63,32 @@ func streamFromSocket(t *testing.T, write func(net.Conn)) (local.Reply, error) {
 		}
 		defer c.Close()
 		_, _ = bufio.NewReader(c).ReadBytes('\n')
-		write(c)
+		write(c, returned)
 	}()
 	w := newWorld(t)
 	c := w.client(t, "proposer")
 	c.Socket = sock
 	c.Timeout = time.Minute
+	var conn *watched
+	local.WithDial(c, func(network, address string, timeout time.Duration) (net.Conn, error) {
+		d, err := net.DialTimeout(network, address, timeout)
+		if err != nil {
+			return nil, err
+		}
+		conn = &watched{Conn: d}
+		return conn, nil
+	})
 	rep, err := c.Send([]byte(`{}`))
+	close(returned)
 	<-served
-	return rep, err
+	return rep, conn, err
 }
 
 // TestAClientReadsNoReplyPastMaxReply refuses with code reply a well-formed questions reply longer
 // than MaxReply, four times MaxCall, and a reply of MaxReply bytes and one with no line feed, sent
-// on a connection kept open: the client refuses it and closes the connection before the socket
-// sends anything more, so it reads no byte past the first over MaxReply. It reads one of MaxReply
-// bytes as far as its form.
+// on a connection held open: the client refuses it while the socket sends nothing more, having read
+// those bytes and asked its connection for no byte past them. It reads one of MaxReply bytes as far
+// as its form.
 func TestAClientReadsNoReplyPastMaxReply(t *testing.T) {
 	t.Parallel()
 	if local.MaxReply != 4*local.MaxCall {
@@ -74,35 +104,29 @@ func TestAClientReadsNoReplyPastMaxReply(t *testing.T) {
 	if _, err := replyFromSocket(t, wellFormed(local.MaxReply+1)); err == nil || err.Error() != "local: reply" {
 		t.Fatalf("a questions reply of MaxReply+1 bytes: got %v, want local: reply", err)
 	}
-	// The socket sends the first byte past MaxReply and no line feed, then sends nothing more and
-	// waits for the client to close. A client that reads further waits for a byte that never comes.
-	var open error
-	_, err := streamFromSocket(t, func(c net.Conn) {
-		if _, err := c.Write(bytes.Repeat([]byte("a"), local.MaxReply+1)); err != nil {
-			open = fmt.Errorf("sending MaxReply+1 bytes: %v", err)
-			return
-		}
-		_ = c.SetReadDeadline(time.Now().Add(20 * time.Second))
-		// Closed or reset, the connection ends at once: a byte from the client, or a read that waits out
-		// its deadline, fails.
-		_, err := c.Read(make([]byte, 1))
-		switch {
-		case err == nil:
-			open = errors.New("the client sent more after its call")
-		case errors.Is(err, os.ErrDeadlineExceeded):
-			open = fmt.Errorf("the client still held the connection 20s after MaxReply+1 bytes: %v", err)
-		default:
-			// A client that shut only its writing side could still be reading; only a closed
-			// connection refuses a write.
-			if _, err := c.Write([]byte("a")); err == nil {
-				open = errors.New("the client shut only its writing side and kept the connection open")
-			}
+	// The socket sends the first byte past MaxReply and no line feed, then holds the connection open
+	// and sends nothing more until the client's call has returned, or for 20s. The client must refuse
+	// the reply in that time, having read exactly those bytes and asked its connection for no more.
+	held := true
+	_, conn, err := streamFromSocket(t, func(c net.Conn, returned <-chan struct{}) {
+		_ = c.SetWriteDeadline(time.Now().Add(20 * time.Second))
+		_, _ = c.Write(bytes.Repeat([]byte("a"), local.MaxReply+1))
+		select {
+		case <-returned:
+		case <-time.After(20 * time.Second):
+			held = false
 		}
 	})
-	if open != nil {
-		t.Fatalf("a reply of MaxReply+1 bytes with no line feed: %v", open)
-	}
-	if err == nil || err.Error() != "local: reply" {
+	switch {
+	case conn == nil:
+		t.Fatal("a reply of MaxReply+1 bytes with no line feed: the client did not connect")
+	case conn.past:
+		t.Fatalf("a reply of MaxReply+1 bytes with no line feed: the client asked for more after %d bytes", conn.read)
+	case !held:
+		t.Fatal("a reply of MaxReply+1 bytes with no line feed: the client had not returned 20s after it")
+	case conn.read != local.MaxReply+1:
+		t.Fatalf("a reply of MaxReply+1 bytes with no line feed: the client read %d bytes, want %d", conn.read, local.MaxReply+1)
+	case err == nil || err.Error() != "local: reply":
 		t.Fatalf("a reply of MaxReply+1 bytes with no line feed: got %v, want local: reply", err)
 	}
 	ok := []byte(`{"ok":true}`)
