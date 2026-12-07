@@ -112,15 +112,19 @@ func (s *session) fetchOwn(question, closing string) int {
 	}
 	if err != nil {
 		// The delivery the window handed over before a record failed is no longer queued: it is
-		// printed, and then the error. Its body not written, it is kept.
+		// printed, and then the error. Its body not written, it is kept, from Unkept, unless only its
+		// salt failed: FetchOwn kept it before that record, and Unkept is nil. Either way the error
+		// is error file kept.
 		if own.Delivery != nil {
 			written = writeLine(s.r.stdout, s.r.screen(own.Delivery.Bytes()))
 			s.r.put(memberFetched, true)
 			s.r.put(memberAnswer, deliveryObject(own.Delivery, true))
 		}
-		if own.Unkept != nil && !written {
-			if kerr := s.c.Dir().Keep(own.Unkept); kerr != nil {
-				return s.r.failed(kerr)
+		if handed := own.Unkept != nil || saltUnrecorded(err); handed && !written {
+			if own.Unkept != nil {
+				if kerr := s.c.Dir().Keep(own.Unkept); kerr != nil {
+					return s.r.failed(kerr)
+				}
 			}
 			return s.r.tool(codeFile, detailKept)
 		}

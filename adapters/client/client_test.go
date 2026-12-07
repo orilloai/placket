@@ -225,6 +225,158 @@ func TestAGetThatCannotRecordStillHandsOver(t *testing.T) {
 	}
 }
 
+// TestAGetThatCannotRecordItsSaltKeepsTheBody fetches a note with client.Get, with keep, when the
+// state directory cannot take salts.jsonl, made read-only with delivered.jsonl and kept.jsonl
+// already there: Get returns the delivery and the
+// state directory's error naming salts.jsonl, delivered.jsonl holds its receipt, kept.jsonl holds
+// the delivery, and salts.jsonl holds nothing.
+func TestAGetThatCannotRecordItsSaltKeepsTheBody(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	if _, err := w.open(t, "proposer").Give(context.Background(), client.Message{To: w.refs["applier"], Kind: "note", Body: note("One.")}, false); err != nil {
+		t.Fatal(err)
+	}
+	a := w.open(t, "applier")
+	if err := a.Lock(); err != nil {
+		t.Fatal(err)
+	}
+	a.Unlock()
+	dir := a.Dir().Path()
+	for _, f := range []string{state.FileDelivered, state.FileKept} {
+		if err := os.WriteFile(filepath.Join(dir, f), nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.Chmod(dir, 0o500); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(dir, 0o700) })
+	g, err := a.Get(context.Background(), 0, true)
+	var se *state.Error
+	if !errors.As(err, &se) || se.Code != state.CodeState || se.File != state.FileSalts {
+		t.Fatalf("client.Get: %v, want the state error of %s", err, state.FileSalts)
+	}
+	if g.Delivery == nil || g.Delivery.Text == nil || *g.Delivery.Text != "One." {
+		t.Fatalf("client.Get handed over %+v", g.Delivery)
+	}
+	if d, err := a.Dir().Delivered(); err != nil || len(d) != 1 || !bytes.Equal(d[0], g.Delivery.Receipt) {
+		t.Fatalf("delivered.jsonl: %d lines, %v", len(d), err)
+	}
+	if kept, err := a.Dir().Kept(); err != nil || len(kept) != 1 || !bytes.Equal(kept[0], g.Kept) {
+		t.Fatalf("kept.jsonl: %q, %v", kept, err)
+	}
+	if s, err := a.Dir().Salts(); err != nil || len(s) != 0 {
+		t.Fatalf("salts.jsonl: %+v, %v", s, err)
+	}
+}
+
+// TestAFetchOwnThatCannotRecordASaltLeavesNothingUnkept runs client.FetchOwn for a question with no
+// answer queued when a note is, and the state directory cannot take salts.jsonl, made read-only with
+// delivered.jsonl and kept.jsonl already there: FetchOwn returns the note among the others with the
+// state directory's error naming salts.jsonl, kept.jsonl holds the note once, and Unkept is nil, so a
+// caller that keeps Unkept does not keep it a second time.
+func TestAFetchOwnThatCannotRecordASaltLeavesNothingUnkept(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	if _, err := w.open(t, "proposer").Give(context.Background(), client.Message{To: w.refs["applier"], Kind: "note", Body: note("One.")}, false); err != nil {
+		t.Fatal(err)
+	}
+	a := w.open(t, "applier")
+	if err := a.Lock(); err != nil {
+		t.Fatal(err)
+	}
+	a.Unlock()
+	dir := a.Dir().Path()
+	for _, f := range []string{state.FileDelivered, state.FileKept} {
+		if err := os.WriteFile(filepath.Join(dir, f), nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.Chmod(dir, 0o500); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(dir, 0o700) })
+	own, err := a.FetchOwn(context.Background(), "q-none", "r-none")
+	var se *state.Error
+	if !errors.As(err, &se) || se.Code != state.CodeState || se.File != state.FileSalts {
+		t.Fatalf("client.FetchOwn: %v, want the state error of %s", err, state.FileSalts)
+	}
+	if own.Delivery != nil || len(own.Others) != 1 || own.Others[0].Text == nil || *own.Others[0].Text != "One." {
+		t.Fatalf("client.FetchOwn handed over %+v and %+v", own.Delivery, own.Others)
+	}
+	if own.Unkept != nil {
+		t.Fatalf("client.FetchOwn left Unkept %q, for a delivery it kept", own.Unkept)
+	}
+	if kept, err := a.Dir().Kept(); err != nil || len(kept) != 1 {
+		t.Fatalf("kept.jsonl: %q, %v", kept, err)
+	}
+}
+
+// TestADeliveryThatCannotBeKeptGetsNoSalt fetches a note with client.Get, with keep, and with
+// client.FetchOwn, when the state directory cannot take kept.jsonl, made read-only with
+// delivered.jsonl and salts.jsonl already there: each returns the note and the state directory's
+// error naming kept.jsonl, salts.jsonl holds no salt, and FetchOwn's Unkept is the note's line, for
+// the caller to keep.
+func TestADeliveryThatCannotBeKeptGetsNoSalt(t *testing.T) {
+	t.Parallel()
+	for _, own := range []bool{false, true} {
+		name := "client.Get"
+		if own {
+			name = "client.FetchOwn"
+		}
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			w := newWorld(t)
+			if _, err := w.open(t, "proposer").Give(context.Background(), client.Message{To: w.refs["applier"], Kind: "note", Body: note("One.")}, false); err != nil {
+				t.Fatal(err)
+			}
+			a := w.open(t, "applier")
+			if err := a.Lock(); err != nil {
+				t.Fatal(err)
+			}
+			a.Unlock()
+			dir := a.Dir().Path()
+			for _, f := range []string{state.FileDelivered, state.FileSalts} {
+				if err := os.WriteFile(filepath.Join(dir, f), nil, 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if err := os.Chmod(dir, 0o500); err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = os.Chmod(dir, 0o700) })
+			var d *client.Delivery
+			var unkept []byte
+			var err error
+			if own {
+				var o client.Own
+				o, err = a.FetchOwn(context.Background(), "q-none", "r-none")
+				if len(o.Others) == 1 {
+					d = o.Others[0]
+				}
+				unkept = o.Unkept
+			} else {
+				var g client.Got
+				g, err = a.Get(context.Background(), 0, true)
+				d = g.Delivery
+			}
+			var se *state.Error
+			if !errors.As(err, &se) || se.Code != state.CodeState || se.File != state.FileKept {
+				t.Fatalf("%s: %v, want the state error of %s", name, err, state.FileKept)
+			}
+			if d == nil || d.Text == nil || *d.Text != "One." {
+				t.Fatalf("%s handed over %+v", name, d)
+			}
+			if own && len(unkept) == 0 {
+				t.Fatalf("%s left Unkept empty, for a delivery it did not keep", name)
+			}
+			if s, err := a.Dir().Salts(); err != nil || len(s) != 0 {
+				t.Fatalf("salts.jsonl: %+v, %v", s, err)
+			}
+		})
+	}
+}
+
 // TestKilledAfterPersisting is the process TestADeliveryIsPersistedBeforeItIsReturned kills: it
 // fetches, with keep, and kills itself once the delivery is persisted. Run on its own it does nothing.
 func TestKilledAfterPersisting(t *testing.T) {

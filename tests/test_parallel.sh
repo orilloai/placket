@@ -1,6 +1,8 @@
 #!/bin/sh
 # The side-by-side test of two steps of make ci: scripts runs the repository's shell tests at once,
-# and tests runs each Go module's tests at once, and each still reports every result in its old order.
+# and tests runs each Go module's tests at once, and each still reports every result in its old order,
+# tests with each package's time. Then the one step that waits for another it does not read: in
+# make ci, mutants starts once tests has ended, and run alone it waits for nothing.
 #
 # Each case makes a minimal copy: the Makefile and the fixture tests/testdata/parallel/<case>/. A
 # fixture's file is kept as <name>.in and named at setup, so that no run of this repository takes the
@@ -65,7 +67,37 @@ rc=$?
 if [ "$rc" -ne 0 ]; then bad "make failed; the modules' tests should meet"
 elif ! shown 'tests: ./core: passed' 'tests: ./other: passed' 'tests: ok' 'race: ok'; then bad "the modules' lines are not in order"
 elif ! grep -q '^time: tests: [0-9][0-9]*s$' "$out"; then bad "no time line for tests"
-else echo "ok   $name: both modules passed, in order"; fi
+elif ! grep -q '^tests: \./core: github\.com/orilloai/placket/core/m: passed in [0-9][0-9.]*s$' "$out" ||
+	! grep -q '^tests: \./other: example\.com/other/m: passed in [0-9][0-9.]*s$' "$out"; then
+	bad "no line with each package's time"
+else echo "ok   $name: both modules passed, in order, each package with its time"; fi
+
+# mutants after tests: make's own database of the rules, printed by a dry run, which runs no step.
+# In make ci, mutants names tests among its prerequisites, so it starts once the modules' test runs
+# have ended; run alone, it names no test step. This test runs inside make ci, where the marker stops
+# any make ci, so the copy's Makefile is the repository's without that stop; the marker stays set.
+name="mutants waits for tests in make ci only"
+cases=$((cases + 1))
+rm -rf "$tmp/repo"
+mkdir "$tmp/repo"
+awk '/^ifneq \(\$\(PLACKET_IN_CI\),\)$/ { skip = 1; next } skip && /^endif$/ { skip = 0; next } !skip' \
+	"$root/Makefile" >"$tmp/repo/Makefile"
+# prerequisites <goal>: the prerequisites of mutants that a dry run of <goal> reads, one per line. Its
+# rule's lines go to $out, or the whole output when the dry run fails.
+prerequisites() {
+	(cd "$tmp/repo" && MAKEFLAGS= MAKELEVEL= make -pn --no-print-directory "$1") >"$tmp/db" 2>&1 || {
+		cp "$tmp/db" "$out"
+		return 1
+	}
+	grep '^mutants:' "$tmp/db" >"$out"
+	awk '/^mutants:/ && !/=/ { for (i = 2; i <= NF; i++) print $i }' "$out"
+}
+if ! ci=$(prerequisites ci); then bad "the dry run of ci failed"
+elif ! printf '%s\n' "$ci" | grep -qx tests; then bad "in make ci, mutants does not wait for tests"
+elif ! alone=$(prerequisites mutants); then bad "the dry run of mutants failed"
+elif printf '%s\n' "$alone" | grep -qx tests; then bad "make mutants alone waits for tests"
+elif ! printf '%s\n' "$alone" | grep -qx build; then bad "make mutants alone does not name build"
+else echo "ok   $name: after tests in make ci, and alone with no test step"; fi
 
 echo "$cases cases, $failed failed"
 [ "$failed" -eq 0 ]

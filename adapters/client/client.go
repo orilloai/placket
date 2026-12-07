@@ -493,12 +493,13 @@ type Got struct {
 	Close    []byte
 }
 
-// Get fetches the next delivery and records it, under the state lock, before it returns it: its
-// receipt in delivered.jsonl, its salt in salts.jsonl, and, with keep, the delivery, the answer call
-// inside it, in kept.jsonl. A delivery that is not what its receipt says is CodeReply, and nothing
-// of it is recorded. Once the window has handed a delivery over it is no longer queued, so a record
-// that cannot be written returns the delivery with the state directory's error, and the caller
-// still has the body; the records after the one that failed are not written.
+// Get fetches the next delivery and records it, under the state lock, before it returns it, in this
+// order: its receipt in delivered.jsonl; with keep, the delivery, the answer call inside it, in
+// kept.jsonl; and its salt in salts.jsonl. A delivery that is not what its receipt says is
+// CodeReply, and nothing of it is recorded. Once the window has handed a delivery over it is no
+// longer queued, so a record that cannot be written returns the delivery with the state directory's
+// error, and the caller still has the body; the records after the one that failed are not written.
+// So with keep, an error that names salts.jsonl leaves the delivery kept.
 //
 // With wait, in whole seconds, it first asks the window, without the lock, to hold the call until a
 // delivery is queued for the key or the wait ends; such a call takes nothing, so a client that hangs
@@ -521,42 +522,47 @@ func (c *Client) Get(ctx context.Context, wait int, keep bool) (Got, error) {
 		return Got{}, err
 	}
 	defer c.Unlock()
-	return c.fetch(ctx, keep)
+	g, _, err := c.fetch(ctx, keep)
+	return g, err
 }
 
-// fetch is Get without wait, under the lock the caller holds.
-func (c *Client) fetch(ctx context.Context, keep bool) (Got, error) {
+// fetch is Get without wait, under the lock the caller holds. It also reports whether it kept the
+// delivery in kept.jsonl, which with keep is so once that record is written, even when the salt's
+// record after it fails.
+func (c *Client) fetch(ctx context.Context, keep bool) (Got, bool, error) {
 	rep, err := c.door.CallContext(ctx, local.OpGet, nil)
 	if err != nil {
-		return Got{}, err
+		return Got{}, false, err
 	}
 	if _, _, refused := Refused(rep); refused {
-		return Got{Reply: rep}, nil
+		return Got{Reply: rep}, false, nil
 	}
 	if rep.Delivery == nil {
-		return Got{Reply: rep, Close: rep.Close}, nil
+		return Got{Reply: rep, Close: rep.Close}, false, nil
 	}
 	var d Delivery
 	if !strict.Decode(rep.Delivery, &d) || !c.about(d) {
-		return Got{}, fail(CodeReply)
+		return Got{}, false, fail(CodeReply)
 	}
 	kl := keptLine(rep.Delivery)
 	g := Got{Reply: rep, Delivery: &d, Kept: kl}
 	if err := c.dir.AddDelivered(d.Receipt); err != nil {
-		return g, err
+		return g, false, err
 	}
-	if err := c.dir.AddSalt(d.ReceiptID, d.Salt); err != nil {
-		return g, err
-	}
+	// The delivery is kept before its salt is recorded, so a failed salt record leaves the body
+	// kept, never a salt with no body.
 	if keep {
 		if err := c.dir.Keep(kl); err != nil {
-			return g, err
+			return g, false, err
 		}
+	}
+	if err := c.dir.AddSalt(d.ReceiptID, d.Salt); err != nil {
+		return g, keep, err
 	}
 	if persisted != nil {
 		persisted()
 	}
-	return g, nil
+	return g, keep, nil
 }
 
 // keptLine is a fetched delivery's line of kept.jsonl: the delivery as it came, the answer call
@@ -653,7 +659,9 @@ func (c *Client) Result(ctx context.Context, question string, wait int) (local.R
 // the order fetched, each recorded and kept; and the reply of a fetch that was refused. With an
 // error, Unkept is the kept.jsonl line of the delivery the window handed over whose record could not
 // be written, the answer or the last of the others, which is not kept, for a caller that cannot hand
-// its body over to keep; nil when there is none.
+// its body over to keep; nil when there is none, or when only its salt could not be recorded: the
+// delivery is kept before its salt is recorded (Get), so an error that names salts.jsonl leaves it
+// kept, with no line to keep a second time.
 type Own struct {
 	Delivery *Delivery
 	Kept     bool
@@ -689,12 +697,15 @@ func (c *Client) FetchOwn(ctx context.Context, question, closing string) (Own, e
 	}
 	var own Own
 	for {
-		g, err := c.fetch(ctx, true)
+		g, kept, err := c.fetch(ctx, true)
 		if err != nil {
 			// A delivery the window handed over is no longer queued: it is returned with the error,
-			// as the answer or among the others, so the caller still has its body.
+			// as the answer or among the others, so the caller still has its body, and its line in
+			// Unkept unless it was kept before the record that failed.
 			if g.Delivery != nil {
-				own.Unkept = g.Kept
+				if !kept {
+					own.Unkept = g.Kept
+				}
 				if IsOwn(g.Delivery, question, closing) {
 					own.Delivery = g.Delivery
 				} else {
