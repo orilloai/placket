@@ -163,10 +163,7 @@ secrets: build
 # every fuzz test on its seed corpus (the f.Add seeds and testdata/fuzz/), as go test does without
 # -fuzz. The modules' runs go side by side, half of CI_JOBS at a time and at least two, since each run
 # uses every processor itself, and their lines are printed in the modules' order once
-# every run has ended. -timeout 25m replaces go test's own 10 minutes, which the checker's tests ran
-# past beside the step mutants on a push to main: the workflow's 30 minutes is the limit, and the run
-# stops under it, so a test that hangs still prints where. -count=1 keeps a cached result from
-# standing in for a run. Its output, coverage
+# every run has ended. -count=1 keeps a cached result from standing in for a run. Its output, coverage
 # profile and status go to $(WORK)/tests/, for race, fuzz-seeds and coverage-reported to read; each of them runs
 # it first, so run alone, each makes the run itself, and in ci it runs once. It prints one line per
 # module, then one per package of it that go test timed, "tests: <module>: <package>: passed in <time>"
@@ -182,7 +179,7 @@ tests: build
 		done; \
 		turns=$$((($(CI_JOBS) + 1) / 2)); [ "$(CI_JOBS)" -lt 2 ] || [ "$$turns" -ge 2 ] || turns=2; $(call TURNS,$(TESTS)); \
 		while read -r m k; do $(TAKE); \
-			{ rc=0; (cd "$$m" && go test -race -count=1 -timeout 25m -v -coverprofile="$(TESTS)/$$k.cover" ./...) >"$(TESTS)/$$k.out" 2>&1 9<&- || rc=$$?; \
+			{ rc=0; (cd "$$m" && go test -race -count=1 -v -coverprofile="$(TESTS)/$$k.cover" ./...) >"$(TESTS)/$$k.out" 2>&1 9<&- || rc=$$?; \
 				echo "$$rc" >"$(TESTS)/$$k.rc"; $(GIVE); } & \
 		done <"$(TESTS)/run"; wait; exec 9<&-; \
 		while read -r m k; do \
