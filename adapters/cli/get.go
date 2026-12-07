@@ -2,6 +2,7 @@ package cli
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -9,6 +10,7 @@ import (
 
 	"github.com/orilloai/placket/adapters/client"
 	"github.com/orilloai/placket/adapters/local"
+	"github.com/orilloai/placket/adapters/state"
 	"github.com/orilloai/placket/core/canonical"
 	"github.com/orilloai/placket/core/receipts"
 )
@@ -28,8 +30,8 @@ type keptDelivery struct {
 }
 
 // fetch gets the next delivery, recorded by the client before it returns (client.Get): its receipt
-// in delivered.jsonl, its salt in salts.jsonl, and the delivery, the answer call inside it, in
-// kept.jsonl when keep is set. It returns the delivery and its kept.jsonl line, or nil when nothing
+// in delivered.jsonl, the delivery, the answer call inside it, in kept.jsonl when keep is set, and
+// its salt in salts.jsonl. It returns the delivery and its kept.jsonl line, or nil when nothing
 // is queued, leaving in s.handed the close receipt the reply carried in its place, if any, for get
 // to keep; a delivery that is not what its receipt says is tool error reply, and nothing of it is
 // recorded. With wait it waits on the door, without the lock, for a delivery queued. A delivery the
@@ -51,6 +53,14 @@ func (s *session) fetch(wait int, keep bool) (d *delivery, kept []byte, code int
 		return nil, nil, 0, nil
 	}
 	return g.Delivery, g.Kept, 0, nil
+}
+
+// saltUnrecorded reports whether a fetch's error is its failure to record the delivery's salt in
+// salts.jsonl, the last record: the window handed a delivery over, and with keep the client kept it
+// before that record (client.Get).
+func saltUnrecorded(err error) bool {
+	var se *state.Error
+	return errors.As(err, &se) && se.File == state.FileSalts
 }
 
 // keepClose keeps the close receipt a fetch was handed on a closed Accord, whose queue is empty
@@ -224,7 +234,7 @@ func (g *getting) run(wait int) int {
 					g.locked = true
 				}
 			}
-			if code := g.write(d, kept, false); code != ExitOK {
+			if code := g.write(d, kept, g.keep && saltUnrecorded(err)); code != ExitOK {
 				return code
 			}
 			return r.failed(err)

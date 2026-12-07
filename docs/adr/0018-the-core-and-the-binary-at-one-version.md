@@ -1,4 +1,4 @@
-# 0017. The core and the binary at one version
+# 0018. The core and the binary at one version
 
 Status: accepted. Date: 2026-12-06. Changes record 0014.
 
