@@ -1,6 +1,6 @@
 # 0013. What a verifier checks and says
 
-Status: accepted. Date: 2026-11-23. Changed by record 0017.
+Status: accepted. Date: 2026-11-23. Changed by record 0020.
 
 ## Context
 

@@ -121,7 +121,7 @@ const (
 	// them, which only Close completes (close-1).
 	CodeClose ErrorCode = "close"
 	// CodeSigner: the ML-DSA-87 signer of the mediator's pair failed, so no receipt was written and
-	// the mediator's state is as it was before the operation (signing-5, record 0017).
+	// the mediator's state is as it was before the operation (signing-5, record 0020).
 	CodeSigner ErrorCode = "signer"
 )
 

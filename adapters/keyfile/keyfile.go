@@ -79,7 +79,7 @@ func parseSeed(b []byte) ([]byte, error) {
 }
 
 // mlInfo is HKDF's info for the ML-DSA-87 seed of a mediator's pair, derived from its key file's
-// seed (docs/adr/0017-two-signatures-on-every-receipt.md).
+// seed (docs/adr/0020-two-signatures-on-every-receipt.md).
 const mlInfo = "placket ml-dsa-87 seed"
 
 // ParsePair reads a key file's bytes as a mediator's pair (signing-5): the Ed25519 key of its seed,

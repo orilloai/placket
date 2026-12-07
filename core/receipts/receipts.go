@@ -99,7 +99,7 @@ const (
 	// accept.
 	CodeStatement Code = "statement"
 	// CodeSigner is not a code of the protocol: the mediator's ML-DSA-87 signer failed, so Build or
-	// BuildClose wrote no receipt (signing-5, record 0017).
+	// BuildClose wrote no receipt (signing-5, record 0020).
 	CodeSigner Code = "signer"
 )
 

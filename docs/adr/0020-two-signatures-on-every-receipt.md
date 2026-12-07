@@ -1,4 +1,4 @@
-# 0017. Two signatures on every receipt: protocol 0.2
+# 0020. Two signatures on every receipt: protocol 0.2
 
 Status: accepted. Date: 2026-12-06. Changes records 0002, 0005, 0010, 0012 and 0013.
 

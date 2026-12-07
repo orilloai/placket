@@ -1,6 +1,6 @@
 # 0012. The mediator API, placket mcp and the command line
 
-Status: accepted. Date: 2026-11-23. Changed by record 0017.
+Status: accepted. Date: 2026-11-23. Changed by record 0020.
 
 ## Context
 

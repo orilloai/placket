@@ -1,6 +1,6 @@
 # 0005. Names and numbers: placket.tech, one protocol number, salts and roles
 
-Status: accepted. Date: 2026-11-23. Changed by records 0015 and 0017.
+Status: accepted. Date: 2026-11-23. Changed by records 0015 and 0020.
 
 ## Context
 

@@ -6,7 +6,7 @@
 // and cofactorless verification), signing-4 (the six type URIs, and payload signatures that can
 // never stand for a placket object's: no payload type under https://placket.tech/ signs or
 // verifies, record 0015) and signing-5 (the mediator's pair, its key record, and both signatures
-// over the same bytes, the ML-DSA half asked of a signer of the external mu, record 0017). It has
+// over the same bytes, the ML-DSA half asked of a signer of the external mu, record 0020). It has
 // no codes of the protocol: an operation that checks a signature returns its own code when Verify
 // fails.
 package signing
@@ -26,7 +26,7 @@ import (
 // (setup-contract-4); core/mediator's tests hold them to setup.Spec. TypeAnswer is the answer call's
 // (maybe-11, docs/adr/0009-who-decided.md), TypeAcceptance a member's acceptance of its view
 // (setup-contract-15, docs/adr/0006-founding.md), and TypeKeys the mediator's key record, signed by
-// both keys of its pair (signing-5, docs/adr/0017-two-signatures-on-every-receipt.md).
+// both keys of its pair (signing-5, docs/adr/0020-two-signatures-on-every-receipt.md).
 const (
 	TypeDeclaration = "https://placket.tech/declaration/0.2"
 	TypeBinding     = "https://placket.tech/binding/0.2"
@@ -53,7 +53,7 @@ const (
 	// CodeObject: the bytes to sign are not accepted by the canonical form, or are not an object.
 	CodeObject Code = "object"
 	// CodeSigner: the ML-DSA-87 signer failed, returned a signature that does not verify, or holds no
-	// ML-DSA-87 public key (signing-5, record 0017).
+	// ML-DSA-87 public key (signing-5, record 0020).
 	CodeSigner Code = "signer"
 )
 

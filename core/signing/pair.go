@@ -14,7 +14,7 @@ import (
 
 // MLDSAContext is placket's ML-DSA context string for this protocol version: every ML-DSA-87
 // signature of the mediator's is made and verified under it, and under no other (signing-5, record
-// 0017).
+// 0020).
 const MLDSAContext = "placket/0.2"
 
 // The sizes of an ML-DSA-87 public key and signature, in bytes (FIPS 204, table 2).
@@ -24,7 +24,7 @@ const (
 )
 
 // MLDSAKeyIDPrefix starts the key id of an ML-DSA-87 key, the lowercase hex SHA-256 of its public
-// key's bytes after it (receipt-1, record 0017).
+// key's bytes after it (receipt-1, record 0020).
 const MLDSAKeyIDPrefix = "ml-dsa-87:"
 
 // muBytes is the length of ML-DSA's message representative, mu (FIPS 204, algorithm 7).
@@ -37,7 +37,7 @@ const (
 	AlgorithmMLDSA87 = "ml-dsa-87"
 )
 
-// A MuSigner signs for the ML-DSA-87 half of the mediator's pair (signing-5, record 0017): the core
+// A MuSigner signs for the ML-DSA-87 half of the mediator's pair (signing-5, record 0020): the core
 // computes ML-DSA's 64-byte message representative, mu, with placket's context string, and asks the
 // signer to sign it, so the private key need never be in the core's memory. PublicKey returns the
 // ML-DSA-87 public key, 2,592 bytes; SignMu returns the 4,627-byte signature of mu by that key, as
@@ -49,7 +49,7 @@ type MuSigner interface {
 }
 
 // An MLDSAKey is an ML-DSA-87 private key held in memory: the signer of a self-hoster, the tests and
-// the vectors. It signs deterministically, so the core reads no randomness (record 0017). It prints
+// the vectors. It signs deterministically, so the core reads no randomness (record 0020). It prints
 // as a fixed text under every format verb, and holds the key behind a function, as Key does.
 type MLDSAKey struct {
 	private func() *mldsa.PrivateKey
@@ -94,7 +94,7 @@ func (k MLDSAKey) GoString() string { return "signing.MLDSAKey" }
 // String prints the MLDSAKey as a fixed text (secrets-never-print).
 func (k MLDSAKey) String() string { return "signing.MLDSAKey" }
 
-// A Pair is the mediator's key pair (signing-5, record 0017): an Ed25519 key, whose reference names
+// A Pair is the mediator's key pair (signing-5, record 0020): an Ed25519 key, whose reference names
 // the mediator, and an ML-DSA-87 signer. It signs every receipt with both, over the same bytes. It
 // prints as a fixed text under every format verb.
 type Pair struct {
