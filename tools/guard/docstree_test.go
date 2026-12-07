@@ -1,6 +1,9 @@
 package main
 
 import (
+	"maps"
+	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
@@ -106,6 +109,30 @@ func initMergeLines(t *testing.T) []string {
 func TestDocsTreeHolds(t *testing.T) {
 	t.Parallel()
 	runCases(t, docsTreeCases(t))
+}
+
+// A page's anchors are its headings outside fenced blocks, a twin's with -1, and a line is a heading
+// only where it starts with "#" and a space follows the marks. They are worked out once for each
+// tree: the docs tree's pages link one page's headings many times, and the checker's tests run
+// every rule on a copy of the repository for each case, so working them out again for each link
+// made those tests slow.
+func TestHeadingAnchorsReadOnce(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	page := "# One\n## One\n```\n# Fenced\n```\n #Indented\n#NoSpace\n### Two `x` ##\ntext # not\n"
+	if err := os.WriteFile(filepath.Join(dir, "p.md"), []byte(page), 0o644); err != nil {
+		t.Fatalf("writing the page: %v", err)
+	}
+	tr := newTree(dir)
+	got := headingAnchors(tr, "p.md")
+	if want := map[string]bool{"one": true, "one-1": true, "two-x": true}; !maps.Equal(got, want) {
+		t.Fatalf("anchors: got %v, want %v", got, want)
+	}
+	// A second link to the page reads the anchors the first worked out, not the page again.
+	got["planted"] = true
+	if again := headingAnchors(tr, "p.md"); !again["planted"] {
+		t.Fatalf("the page's anchors were worked out again: %v", again)
+	}
 }
 
 // A shell's words, up to the first operator, quotes read and substitutions kept as written.

@@ -1,6 +1,6 @@
 # 0016. Mutants in signing, receipts and the mediator
 
-Status: accepted. Date: 2026-12-05. Changes record 0004.
+Status: accepted. Date: 2026-12-05. Changes record 0004. Changed by record 0017.
 
 ## Context
 

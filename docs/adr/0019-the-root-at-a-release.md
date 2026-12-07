@@ -1,4 +1,4 @@
-# 0018. The root builds against the core in the tree, and a release against its tag
+# 0019. The root builds against the core in the tree, and a release against its tag
 
 Status: accepted. Date: 2026-12-06. Changes record 0014.
 
