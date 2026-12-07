@@ -424,6 +424,8 @@ type Client struct {
 	// Timeout bounds one call, connect to reply; zero is the larger of a minute and the call's wait
 	// plus WaitMargin.
 	Timeout time.Duration
+	// dial connects to Socket; nil is net.DialTimeout. A test sets it to watch what a client reads.
+	dial func(network, address string, timeout time.Duration) (net.Conn, error)
 }
 
 // WaitMargin is how much longer than its wait a client's call may take, when its Timeout is zero:
@@ -503,7 +505,11 @@ func (c *Client) send(ctx context.Context, line []byte, wait int) (Reply, error)
 	if st, ok := fi.Sys().(*syscall.Stat_t); !ok || int64(st.Uid) != int64(os.Geteuid()) {
 		return Reply{}, &Error{Code: CodeSocket}
 	}
-	conn, err := net.DialTimeout("unix", c.Socket, timeout)
+	dial := c.dial
+	if dial == nil {
+		dial = net.DialTimeout
+	}
+	conn, err := dial("unix", c.Socket, timeout)
 	if err != nil {
 		return Reply{}, &Error{Code: CodeSocket}
 	}

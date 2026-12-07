@@ -1,5 +1,10 @@
 package local
 
+import (
+	"net"
+	"time"
+)
+
 // The door's deadlines, for the tests of package local_test.
 const (
 	ReadDeadline = readDeadline
@@ -15,3 +20,9 @@ func WithReplyLimit(w Window, n int) Window {
 
 // CloseReply is the largest reply that carries the close receipt c.
 func CloseReply(c []byte) []byte { return closeReply(c) }
+
+// WithDial makes c connect to its socket with dial, for the tests that watch what a client reads from
+// its connection.
+func WithDial(c *Client, dial func(network, address string, timeout time.Duration) (net.Conn, error)) {
+	c.dial = dial
+}
