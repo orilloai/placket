@@ -100,6 +100,13 @@ func (t *tree) tracked() (map[string]bool, bool) {
 	return set, true
 }
 
+// git runs git at the tree's root and returns its standard output. A caller runs it only where the
+// root is the top of a git work tree (tracked), so the git it reads is the tree's own.
+func (t *tree) git(args ...string) (string, error) {
+	out, err := exec.Command("git", append([]string{"-C", t.root}, args...)...).Output()
+	return string(out), err
+}
+
 // isDir and isFile follow a symbolic link, as the shell's -d and -f do.
 func (t *tree) isDir(rel string) bool {
 	st, err := os.Stat(t.abs(rel))
