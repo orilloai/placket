@@ -1,6 +1,6 @@
 # 0014. Releases and versions
 
-Status: accepted. Date: 2026-11-23. Changed by record 0018.
+Status: accepted. Date: 2026-11-23. Changed by records 0018 and 0019.
 
 ## Context
 
