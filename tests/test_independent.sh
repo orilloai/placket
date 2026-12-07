@@ -60,7 +60,7 @@ die() { say "$*"; exit 1; }
 bad() { say "FAIL: $*"; failed=1; }
 counted() { echo "$1" >>"$tmp/counts"; }
 
-for tool in openssl jq basenc od base64 sed grep awk tr wc; do
+for tool in openssl jq basenc od base64 cmp sed grep awk tr wc; do
 	command -v "$tool" >/dev/null 2>&1 || die "$tool: not found; this check needs it (vectors/README.md)"
 done
 version=$(openssl version 2>/dev/null)
@@ -157,14 +157,15 @@ sigcheck() {
 
 # receiptcheck <what> <group> <receipt JSON file> <mediator reference> [<expected id>]: the receipt's
 # id is the SHA-256 of its payload's bytes, and its signature verifies over the pre-authentication
-# encoding of its payload type and payload. Leaves the statement in $tmp/statement.
+# encoding of its payload type and payload, both in base64 as b64 reads it. Leaves the statement in
+# $tmp/statement.
 receiptcheck() {
-	jq -r '.payload' "$3" | base64 -d >"$tmp/statement" 2>/dev/null || { bad "$1: the payload does not decode"; return 1; }
+	b64 "$3" .payload "$tmp/statement" || { bad "$1: the payload is not in base64 as b64 reads it"; return 1; }
 	if [ -n "${5:-}" ]; then
 		if [ "sha256:$(sha "$tmp/statement")" = "$5" ]; then counted "$2"; else bad "$1: the receipt id is not the SHA-256 of the statement"; fi
 	fi
 	[ "$(jq -r '.signatures[0].keyid' "$3")" = "$4" ] || { bad "$1: the keyid is not the mediator's"; return 1; }
-	jq -r '.signatures[0].sig' "$3" | base64 -d >"$tmp/rsig" 2>/dev/null
+	b64 "$3" '.signatures[0].sig' "$tmp/rsig" || { bad "$1: the Ed25519 signature is not in base64 as b64 reads it"; return 1; }
 	pae "$(jq -r '.payloadType' "$3")" "$tmp/statement" "$tmp/rpae"
 	if everify "$tmp/rpae" "$tmp/rsig" "$4"; then counted "$2"; else bad "$1: the receipt's signature does not verify under openssl"; return 1; fi
 }
@@ -210,12 +211,15 @@ closecheck() {
 	done
 }
 
-# b64 <text> <out>: write to out the bytes the text encodes in padded standard base64. Fails for text
-# the decoder refuses, and for text that is not the one encoding of those bytes, as the verifier
-# refuses both: a decoder may write bytes before it refuses, so their count alone proves nothing.
+# b64 <JSON file> <jq path to a string> <out>: write to out the bytes the string encodes in padded
+# standard base64. Fails for a string the decoder refuses, and for one that is not the one encoding of
+# those bytes, as the verifier refuses both: a decoder may write bytes before it refuses, so their
+# count alone proves nothing. The string's bytes go to a file whole, since a command substitution
+# would drop a line feed at its end and pass a string the verifier refuses.
 b64() {
-	printf '%s' "$1" | basenc --base64 -d >"$2" 2>/dev/null || return 1
-	[ "$(basenc --base64 -w0 "$2")" = "$1" ]
+	jq -j "$2" "$1" >"$3.text" 2>/dev/null || return 1
+	basenc --base64 -d <"$3.text" >"$3" 2>/dev/null || return 1
+	basenc --base64 -w0 "$3" | cmp -s - "$3.text"
 }
 
 # sound <receipt JSON file> <reference>: the receipt's form leaves only its signed bytes or its signer
@@ -225,8 +229,8 @@ sound() {
 	jq -e --arg r "$2" '(keys == ["payload","payloadType","signatures"]) and (.payloadType == "application/vnd.in-toto+json")
 		and (.signatures | length == 2) and (.signatures[0] | keys == ["keyid","sig"]) and .signatures[0].keyid == $r
 		and (.payload | type == "string") and (.signatures[0].sig | type == "string")' "$1" >/dev/null 2>&1 || return 1
-	b64 "$(jq -r '.payload' "$1")" "$tmp/sound-payload" || return 1
-	b64 "$(jq -r '.signatures[0].sig' "$1")" "$tmp/sound-sig" || return 1
+	b64 "$1" .payload "$tmp/sound-payload" || return 1
+	b64 "$1" '.signatures[0].sig' "$tmp/sound-sig" || return 1
 	[ "$(wc -c <"$tmp/sound-sig" | tr -d ' ')" = 64 ]
 }
 
@@ -249,7 +253,7 @@ mlsound() {
 	printf '%s' "$_ml" | hex2bin >"$tmp/mlpub"
 	jq -e --arg k "ml-dsa-87:$(sha "$tmp/mlpub")" '(.signatures[1] | keys == ["keyid","sig"]) and .signatures[1].keyid == $k
 		and (.signatures[1].sig | type == "string")' "$1" >/dev/null 2>&1 || return 1
-	b64 "$(jq -r '.signatures[1].sig' "$1")" "$tmp/mlsig" || return 1
+	b64 "$1" '.signatures[1].sig' "$tmp/mlsig" || return 1
 	[ "$(wc -c <"$tmp/mlsig" | tr -d ' ')" = 4627 ] || return 1
 	jq -e '.predicate.algorithms == ["ed25519","ml-dsa-87"]' "$tmp/statement" >/dev/null 2>&1
 }
@@ -658,8 +662,8 @@ for f in "$V"/*/*.json; do
 					;;
 				signature)
 					if sound "$tmp/r" "$ref"; then
-						jq -r '.payload' "$tmp/r" | base64 -d >"$tmp/statement"
-						jq -r '.signatures[0].sig' "$tmp/r" | base64 -d >"$tmp/rsig"
+						cp "$tmp/sound-payload" "$tmp/statement"
+						cp "$tmp/sound-sig" "$tmp/rsig"
 						pae "$intoto" "$tmp/statement" "$tmp/rpae"
 						# A receipt refused for its ML-DSA-87 half alone has a good Ed25519 half: OpenSSL 3.0
 						# cannot judge the other half, so it is neither counted nor failed, but only for a

@@ -119,3 +119,47 @@ func TestADeliveredBodyIsComparedWhole(t *testing.T) {
 		}
 	}
 }
+
+// TestASignatureTheVerifierWouldNotReadFailsItsPart compares an outcome and a delivery whose
+// receipt, as written, holds either signature or its payload in a base64 text that decodes to the
+// same bytes but is not their one encoding, with a line feed, a carriage return or both inside or at
+// its end, against the receipt as the vector holds it: each part fails, as the receipt verifier
+// refuses such a receipt, though the signatures' text is never compared.
+func TestASignatureTheVerifierWouldNotReadFailsItsPart(t *testing.T) {
+	t.Parallel()
+	r, keys := writtenReceipt(t)
+	shapes := map[string]func(receipt any) any{
+		"an outcome": func(receipt any) any {
+			return map[string]any{"verdict": "pass", "reason": "ok", "receiptId": "sha256:00", "receipt": receipt}
+		},
+		"a delivery": func(receipt any) any {
+			return map[string]any{"delivery": map[string]any{"kind": "note", "text": "x", "receiptId": "sha256:00", "receipt": receipt}}
+		},
+	}
+	texts := map[string]func(string) string{
+		"a line feed at its end":            func(s string) string { return s + "\n" },
+		"a carriage return at its end":      func(s string) string { return s + "\r" },
+		"both at its end":                   func(s string) string { return s + "\r\n" },
+		"a line feed after 64 characters":   func(s string) string { return s[:64] + "\n" + s[64:] },
+		"a carriage return after 4 of them": func(s string) string { return s[:4] + "\r" + s[4:] },
+	}
+	for name, shape := range shapes {
+		want := bytesOfJSON(t, shape(r))
+		for how, text := range texts {
+			for i := range 2 {
+				bad := copyOf(t, r).(map[string]any)
+				e := bad["signatures"].([]any)[i].(map[string]any)
+				e["sig"] = text(e["sig"].(string))
+				p := compareSigned(name, bytesOfJSON(t, shape(bad)), want, keys)
+				if !strings.Contains(p.Failure, "does not verify under the mediator's key record") {
+					t.Errorf("%s with signature %d holding %s: %+v", name, i, how, p)
+				}
+			}
+			bad := copyOf(t, r).(map[string]any)
+			bad["payload"] = text(bad["payload"].(string))
+			if p := compareSigned(name, bytesOfJSON(t, shape(bad)), want, keys); p.Failure == "" {
+				t.Errorf("%s with its payload holding %s passes", name, how)
+			}
+		}
+	}
+}

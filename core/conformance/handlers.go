@@ -2,7 +2,6 @@ package conformance
 
 import (
 	"bytes"
-	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"sort"
@@ -10,6 +9,7 @@ import (
 
 	"github.com/orilloai/placket/core/canonical"
 	"github.com/orilloai/placket/core/founding"
+	"github.com/orilloai/placket/core/internal/shape"
 	"github.com/orilloai/placket/core/setup"
 	"github.com/orilloai/placket/core/signing"
 )
@@ -214,8 +214,9 @@ func sortedKeys(o map[string]any) []string {
 
 // envelopeVerifies reports whether r is a receipt the mediator of keys signed (receipt-1,
 // signing-5): exactly payloadType, payload and signatures; the signatures exactly the Ed25519 entry
-// and the ML-DSA-87 entry, in that order, each of exactly keyid, the key record's, and sig, standard
-// base64; and both signatures verify over the payload under its payload type. A mediator writes no
+// and the ML-DSA-87 entry, in that order, each of exactly keyid, the key record's, and sig; the
+// payload and both sigs in the one standard base64 encoding of their bytes, as the verifier reads
+// them; and both signatures verify over the payload under its payload type. A mediator writes no
 // third entry.
 func envelopeVerifies(r map[string]any, keys signing.Keys) bool {
 	if len(r) != 3 {
@@ -223,9 +224,9 @@ func envelopeVerifies(r map[string]any, keys signing.Keys) bool {
 	}
 	pt, _ := r["payloadType"].(string)
 	ps, _ := r["payload"].(string)
-	payload, err := base64.StdEncoding.Strict().DecodeString(ps)
+	payload, ok := shape.Base64(ps)
 	sigs, _ := r["signatures"].([]any)
-	if err != nil || len(sigs) != 2 {
+	if !ok || len(sigs) != 2 {
 		return false
 	}
 	ed, ok1 := entrySig(sigs[0], keys.Reference())
@@ -233,8 +234,9 @@ func envelopeVerifies(r map[string]any, keys signing.Keys) bool {
 	return ok1 && ok2 && keys.VerifyPayload(pt, payload, ed, ml)
 }
 
-// entrySig reads one signature entry: exactly keyid, which must be keyid, and sig, in standard
-// base64.
+// entrySig reads one signature entry: exactly keyid, which must be keyid, and sig, in the one
+// standard base64 encoding of its bytes. A text the decoder would also read, with a line break in it
+// for one, is refused, since the verifier refuses it and the comparison leaves the text out.
 func entrySig(v any, keyid string) ([]byte, bool) {
 	e, ok := v.(map[string]any)
 	if !ok || len(e) != 2 || keyid == "" || e["keyid"] != keyid {
@@ -244,6 +246,5 @@ func entrySig(v any, keyid string) ([]byte, bool) {
 	if !ok {
 		return nil, false
 	}
-	sig, err := base64.StdEncoding.Strict().DecodeString(s)
-	return sig, err == nil
+	return shape.Base64(s)
 }
