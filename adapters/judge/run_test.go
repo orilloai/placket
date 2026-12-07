@@ -79,8 +79,9 @@ func TestRunStopsAtThePassOrBlock(t *testing.T) {
 	}
 }
 
-// TestRunThreshold is the threshold: a pass whose score is below it abstains, at it passes, and with
-// no score the label stands.
+// TestRunThreshold is the threshold, 80 here: a pass or a block whose score is below it abstains, at
+// it the verdict stands, and with no score the verdict stands whatever the threshold, so Run settles
+// on it. A missing score is not a score of zero.
 func TestRunThreshold(t *testing.T) {
 	t.Parallel()
 	for _, c := range []struct {
@@ -93,10 +94,19 @@ func TestRunThreshold(t *testing.T) {
 		{"80", says("pass", score(80)), "pass", false},
 		{"no score", says("pass", nil), "pass", false},
 		{"a block at 10", says("block", score(10)), "none", true},
+		{"a block at 80", says("block", score(80)), "block", false},
+		{"a block with no score", says("block", nil), "block", false},
 	} {
-		_, recs := judge.Run(context.Background(), judge.Stack{configured("a", setup.Decide, 80, c.answer)}, request, time.Second)
+		j, recs := judge.Run(context.Background(), judge.Stack{configured("a", setup.Decide, 80, c.answer)}, request, time.Second)
 		if len(recs) != 1 || recs[0].Outcome != c.outcome || recs[0].Abstained != c.abstained || recs[0].Error != "" {
 			t.Fatalf("%s: %s", c.name, lines(recs))
+		}
+		var want *composition.Judgment
+		if c.outcome != "none" {
+			want = &composition.Judgment{Name: "a", Verdict: composition.Verdict(c.outcome)}
+		}
+		if !reflect.DeepEqual(j, want) {
+			t.Fatalf("%s: Run settles on %+v, want %+v", c.name, j, want)
 		}
 	}
 }
