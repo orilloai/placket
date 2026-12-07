@@ -23,8 +23,9 @@
 #    then takes the next version; so is one that is not annotated "placket core vX.Y.Z". A
 #    core/vX.Y.Z tag in this clone that is not on origin is refused.
 # 2. It tags origin/main core/vX.Y.Z, annotated "placket core vX.Y.Z", and pushes that tag alone.
-# 3. In a worktree of its own, detached at origin/main, it requires the core
-#    at vX.Y.Z in the root module (go get, then go mod tidy), moves CHANGELOG.md's Unreleased entries
+# 3. In a worktree of its own, detached at origin/main, it drops any replace of the core and requires
+#    the core at vX.Y.Z in the root module (go get, then go mod tidy), and fails unless go.mod then
+#    requires the core at vX.Y.Z with no replace of it; it moves CHANGELOG.md's Unreleased entries
 #    under "## [X.Y.Z] - DATE", DATE from --date or else today, and sets the README's go get line to
 #    core@vX.Y.Z, and commits that. It makes the same commit on GitHub through gh api, with no author
 #    and no signature, so GitHub signs it as the App; it checks the tree GitHub made is the commit's,
@@ -263,12 +264,27 @@ fail() {
 # 3. The release commit, in a worktree of its own, detached: the branch is made on origin alone.
 git worktree add -q --detach "$wt" "$sha" >"$log" 2>&1 || fail "git worktree add"
 cd "$wt" || fail "git worktree add"
+# Between releases the root may require the core at v0.0.0 replaced with ./core (docs/rules/modules.md);
+# a release requires the tagged core with no replace, which release-detect checks. So every replace
+# of the core, of any version of it, is dropped, and in the same edit the core is required at its
+# tag, since no module proxy holds the core at v0.0.0 for go get to start from.
+# go.mod as Go reads it: a require or replace line alone or in a block, its path and version bare or quoted.
+go mod edit -json >"$tmp/go.json" 2>"$log" || fail "go.mod"
+olds=$(jq -r --arg c "$core" '.Replace[]? | select(.Old.Path == $c) | .Old.Path + (if .Old.Version then "@" + .Old.Version else "" end)' \
+	"$tmp/go.json" 2>"$log") || fail "go.mod"
+set -- -require="$core@v$v"
+# A module path and version hold no space, so the list splits on its lines alone.
+for old in $olds; do
+	set -- "$@" -dropreplace="$old"
+done
+go mod edit "$@" >"$log" 2>&1 || fail "go.mod"
 go get "$core@v$v" >"$log" 2>&1 || fail "go get"
 go mod tidy >"$log" 2>&1 || fail "go mod tidy"
-# go.mod as Go reads it: a require line alone or in a block, its path and version bare or quoted.
 go mod edit -json >"$tmp/go.json" 2>"$log" || fail "go.mod"
 required=$(jq -r --arg c "$core" '.Require[]? | select(.Path == $c) | .Version' "$tmp/go.json" 2>"$log") || fail "go.mod"
 [ "$required" = "v$v" ] || { echo "go.mod requires core $required" >"$log"; fail "go.mod"; }
+replaced=$(jq -r --arg c "$core" '[.Replace[]? | select(.Old.Path == $c) | .New.Path] | join(", ")' "$tmp/go.json" 2>"$log") || fail "go.mod"
+[ -z "$replaced" ] || { echo "go.mod replaces core with $replaced" >"$log"; fail "go.mod"; }
 awk -v h="## [$v] - $date" '{ print } $0 == "## Unreleased" && !done { print ""; print h; done = 1 }' CHANGELOG.md >"$tmp/changelog" &&
 	cat "$tmp/changelog" >CHANGELOG.md || fail "CHANGELOG.md"
 sed "s|go get $core@v[0-9][0-9]*\.[0-9][0-9]*\.[0-9][0-9]*|go get $core@v$v|" README.md >"$tmp/readme" &&
