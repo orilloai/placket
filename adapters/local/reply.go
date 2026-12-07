@@ -2,7 +2,6 @@ package local
 
 import (
 	"bufio"
-	"bytes"
 	"context"
 	"encoding/hex"
 	"encoding/json"
@@ -469,6 +468,21 @@ func (c *Client) Send(line []byte) (Reply, error) {
 	return c.send(context.Background(), line, 0)
 }
 
+// readReply reads one reply from r and returns it without its line feed. It reads at most MaxReply
+// bytes and one more from r, enough to tell a reply of MaxReply bytes and its line feed from a
+// longer one: a longer reply is too long, and nothing more of it is read. Any other failure to read
+// a reply, such as r ending before a line feed, is err.
+func readReply(r io.Reader) (line []byte, tooLong bool, err error) {
+	b, err := bufio.NewReaderSize(io.LimitReader(r, MaxReply+1), 64<<10).ReadBytes('\n')
+	switch {
+	case err == nil:
+		return b[:len(b)-1], false, nil
+	case len(b) > MaxReply:
+		return nil, true, nil
+	}
+	return nil, false, err
+}
+
 // send is Send, with ctx, which closes the connection when it ends, and the call's wait, which
 // lengthens a zero Timeout.
 func (c *Client) send(ctx context.Context, line []byte, wait int) (Reply, error) {
@@ -500,14 +514,14 @@ func (c *Client) send(ctx context.Context, line []byte, wait int) (Reply, error)
 	if _, err := conn.Write(append(append([]byte(nil), line...), '\n')); err != nil {
 		return Reply{}, &Error{Code: CodeSocket}
 	}
-	b, err := bufio.NewReaderSize(io.LimitReader(conn, MaxReply+1), 64<<10).ReadBytes('\n')
+	b, tooLong, err := readReply(conn)
 	switch {
-	case len(b) > MaxReply && err != nil:
+	case tooLong:
 		return Reply{}, &Error{Code: CodeReply}
 	case err != nil:
 		return Reply{}, &Error{Code: CodeSocket}
 	}
-	r, ok := ParseReply(bytes.TrimSuffix(b, []byte{'\n'}))
+	r, ok := ParseReply(b)
 	if !ok {
 		return Reply{}, &Error{Code: CodeReply}
 	}

@@ -11,7 +11,7 @@ import (
 
 // TestEveryURIUnderTheCardsSpec holds every placket URI to the one protocol number: each is
 // https://placket.tech/, its kind, a slash and the card's spec (setup-contract-4, signing-4,
-// receipt-1, crossing-1). A later version changes them all together.
+// receipt-1, crossing-1, close-2). A later version changes them all together.
 func TestEveryURIUnderTheCardsSpec(t *testing.T) {
 	t.Parallel()
 	for kind, uri := range map[string]string{

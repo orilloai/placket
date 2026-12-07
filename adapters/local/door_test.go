@@ -1,9 +1,11 @@
 package local_test
 
 import (
+	"bufio"
 	"bytes"
 	"encoding/base64"
 	"encoding/json"
+	"net"
 	"reflect"
 	"strings"
 	"testing"
@@ -93,6 +95,71 @@ func TestTheDoorChecksInOrder(t *testing.T) {
 	}
 	if rep, _ := c.Send(sign(local.OpGet, w.accord, later, nil)); rep.Door != local.Replayed {
 		t.Fatalf("a nonce seen half a minute ago: got %q", rep.Door)
+	}
+}
+
+// TestACallIsAtMostOneMiB holds the door's cap on a call at 1 MiB, its line feed aside: a call of
+// exactly 1 MiB passes the size check and is read for its form, and one byte more is too-large.
+func TestACallIsAtMostOneMiB(t *testing.T) {
+	t.Parallel()
+	const mib = 1 << 20
+	if local.MaxCall != mib {
+		t.Fatalf("MaxCall is %d, want %d", local.MaxCall, mib)
+	}
+	line := bytes.Repeat([]byte{' '}, mib)
+	if _, code := local.ParseCall(line); code != local.BadCall {
+		t.Fatalf("a call of 1 MiB: got %q, want %q", code, local.BadCall)
+	}
+	if _, code := local.ParseCall(append(line, ' ')); code != local.TooLarge {
+		t.Fatalf("a call of 1 MiB and a byte: got %q, want %q", code, local.TooLarge)
+	}
+}
+
+// TestTheSocketReadsNoCallPastOneMiB sends calls through the window's socket, so the reader that
+// receives them is held to the cap, not only the parser. A member's get, padded before its first
+// brace to exactly 1 MiB, is read whole and served: its reply is the whole empty get's, {"ok":true},
+// where a reader that cut it short would leave it without its last brace, bad-call. The same call one
+// byte longer is too-large. And with only 1 MiB and 64 KiB sent, no line feed and the connection left
+// open, the reply is too-large, so the reader stops within 64 KiB past the cap, without waiting for
+// more bytes or for the call's end.
+func TestTheSocketReadsNoCallPastOneMiB(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	start(t, w.window(t))
+	send := func(b []byte) []byte {
+		t.Helper()
+		c, err := net.Dial("unix", w.socket)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer c.Close()
+		_ = c.SetDeadline(time.Now().Add(10 * time.Second))
+		// The write runs beside the read, so a window that stops reading cannot block the test.
+		go func() { _, _ = c.Write(b) }()
+		line, err := bufio.NewReader(c).ReadBytes('\n')
+		if err != nil {
+			t.Fatalf("a call of %d bytes: no reply: %v", len(b), err)
+		}
+		return line
+	}
+	tooLarge := []byte(`{"door":"too-large","ok":false}` + "\n")
+	padded := func(nonce byte, n int) []byte {
+		t.Helper()
+		call, err := local.SignCall(key(t, "proposer"), local.OpGet, w.accord, w.clock.Now(), bytes.Repeat([]byte{nonce}, 16), nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return append(append(bytes.Repeat([]byte{' '}, n-len(call)), call...), '\n')
+	}
+	if got, want := send(padded(1, local.MaxCall)), []byte(`{"ok":true}`+"\n"); !bytes.Equal(got, want) {
+		t.Fatalf("a member's get of 1 MiB: got %q, want %q", got, want)
+	}
+	if got := send(padded(2, local.MaxCall+1)); !bytes.Equal(got, tooLarge) {
+		t.Fatalf("a member's get of 1 MiB and a byte: got %q, want %q", got, tooLarge)
+	}
+	const readAhead = 64 << 10
+	if got := send(bytes.Repeat([]byte{' '}, local.MaxCall+readAhead)); !bytes.Equal(got, tooLarge) {
+		t.Fatalf("1 MiB and 64 KiB of a call, unended: got %q, want %q", got, tooLarge)
 	}
 }
 

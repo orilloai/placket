@@ -492,6 +492,64 @@ func TestTheJudgedFileIsDroppable(t *testing.T) {
 	}
 }
 
+// TestTheJournalKeepsNoBodyOfABlockOrAFetch gives a report the judge a blocks and a note that
+// passes, and the applier fetches the note. Before the fetch the note's body is in held/, which shows
+// the search finds a body as the journal keeps it; once the window stops, no file of the journal
+// outside judged/ holds either body (crossing-3).
+func TestTheJournalKeepsNoBodyOfABlockOrAFetch(t *testing.T) {
+	t.Parallel()
+	const blocked, fetched = "A planted body the judge blocks.", "A planted body the applier fetches."
+	j := newJudged(t, []string{"a"}, uses("a", "decide"), false)
+	j.fakes["a"].verdict = "block"
+	r := start(t, j.window(t))
+	if rep := wait(t, j.giveAsync(t, "proposer", "applier", "r-1", "report", "text", blocked)); rep.Outcome == nil || rep.Outcome.Verdict != "block" {
+		t.Fatalf("the report: %+v", rep.Outcome)
+	}
+	if rep := j.give(t, "proposer", "applier", "n-1", "note", fetched); rep.Outcome == nil || rep.Outcome.Verdict != "pass" {
+		t.Fatalf("the note: %+v", rep.Outcome)
+	}
+	holding := func(body string) []string {
+		t.Helper()
+		var files []string
+		err := filepath.WalkDir(j.journal, func(path string, d os.DirEntry, err error) error {
+			if err != nil {
+				return err
+			}
+			if d.IsDir() && d.Name() == journal.DirJudged {
+				return filepath.SkipDir
+			}
+			if !d.Type().IsRegular() {
+				return nil
+			}
+			b, err := os.ReadFile(path)
+			if err != nil {
+				return err
+			}
+			if bytes.Contains(b, []byte(body)) {
+				rel, _ := filepath.Rel(j.journal, path)
+				files = append(files, rel)
+			}
+			return nil
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return files
+	}
+	if got := holding(fetched); len(got) != 1 || filepath.Dir(got[0]) != journal.DirHeld {
+		t.Fatalf("before the fetch, the note's body is in %v, want one held file", got)
+	}
+	if rep := j.call(t, "applier", local.OpGet, map[string]any{}); !bytes.Contains(rep.Delivery, []byte(fetched)) {
+		t.Fatal("the applier did not fetch the note")
+	}
+	r.stop(t)
+	for _, body := range []string{blocked, fetched} {
+		if got := holding(body); len(got) != 0 {
+			t.Fatalf("the journal keeps the body %q in %v", body, got)
+		}
+	}
+}
+
 // TestNothingPrintsTheOutput gives judged reports whose judge's output is planted: neither the
 // window's error writer nor any event holds it (secrets-never-print, error-text-no-content).
 func TestNothingPrintsTheOutput(t *testing.T) {
