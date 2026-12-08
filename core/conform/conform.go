@@ -573,7 +573,7 @@ func contains(l []string, s string) bool {
 // (crossing-3). It reads only the delivery and the receipt the report verified. A delivery that does
 // not have exactly a delivery's members fails body at index -1, and so does one whose receipt is not
 // in the report, an empty receiptId included, since a close is no receipt a delivery names; one
-// whose receipt is a judgment receipt, which let nothing cross (receipt-13), or whose body or salt
+// whose receipt is a judgment receipt, the receipt of no delivery (receipt-13), or whose body or salt
 // does not make the digest fails at its receipt's index. A pass says the bytes are the part the
 // receipt names, not their form, nor that the receipt let the part cross.
 func Body(r Report, delivery []byte) error {
@@ -600,8 +600,8 @@ func Body(r Report, delivery []byte) error {
 	}
 	fail := &Error{Code: CodeBody, Index: index}
 	st := r.Subset.Verified[index].Statement()
-	// A judgment receipt let nothing cross: a delivery is under a crossing or resolution receipt
-	// (receipt-13).
+	// A judgment receipt is the receipt of no delivery: a delivery is under a crossing or resolution
+	// receipt (receipt-13).
 	if k := st.Predicate.Kind; k != receipts.KindCrossing && k != receipts.KindResolution {
 		return fail
 	}
