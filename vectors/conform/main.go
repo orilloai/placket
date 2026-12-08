@@ -238,7 +238,7 @@ func main() {
 		named := kit.Copy(e.delivery).(kit.Obj)
 		named["receiptId"], named["receipt"] = kit.Hash(kit.StatementOf(judgment)), judgment
 		e.delivery = named
-		add(e.vector("a-body-under-a-judgment-receipt", "verify-1 row 5, receipt-13: the same delivery naming jev's judgment receipt, whose subject is the same part, is body at that receipt's index, since a judgment receipt let nothing cross", fails("body", 0)))
+		add(e.vector("a-body-under-a-judgment-receipt", "verify-1 row 5, receipt-13: the same delivery naming jev's judgment receipt, whose subject is the same part, is body at that receipt's index, since a judgment receipt is the receipt of no delivery", fails("body", 0)))
 	}
 	{
 		// The witness row (row 4), each on an accept with release of the worked question.

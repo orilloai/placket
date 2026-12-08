@@ -377,6 +377,6 @@
     }
   ],
   "spec": "0.2",
-  "tests": "verify-1 row 5, receipt-13: the same delivery naming jev's judgment receipt, whose subject is the same part, is body at that receipt's index, since a judgment receipt let nothing cross",
+  "tests": "verify-1 row 5, receipt-13: the same delivery naming jev's judgment receipt, whose subject is the same part, is body at that receipt's index, since a judgment receipt is the receipt of no delivery",
   "vector": "conform/a-body-under-a-judgment-receipt"
 }
