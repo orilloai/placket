@@ -228,6 +228,17 @@ func main() {
 		q = s.Give(at(0), kit.Proposer, 1, message(askAndLog, "proposal-1", "proposal", kit.Applier), kit.Applier, "escalate", "maybe")
 		s.Advise(q, []kit.Call{{Name: "jev", Verdict: "none", Use: "advise"}})
 		add(of(askAndLog, s).vector("a-judgment-receipt-under-terms-with-no-judge", "verify-2 row 3, receipt-13: a judgment receipt by jev in the ask-and-log Accord, whose card and terms list no judge, is decision", fails("decision", 1)))
+		s = scene(judged)
+		s.GiveJudged(at(0), kit.Proposer, 1, message(judged, "report-1", "report", kit.Applier), kit.Applier, []kit.Call{{Name: "jev", Verdict: "pass", Use: "decide"}}, "pass", "ok", kit.ByJudge("jev"))
+		e := of(judged, s)
+		e.delivery = s.Delivered(kit.Applier)[0]
+		add(e.vector("a-body-under-a-judged-pass", "verify-1 row 5: the report jev passed, its delivery's body under its salt, is the part its crossing receipt names", kit.Obj{
+			"conforms": true, "witnessed": 0, "unwitnessed": 0, "unmatched": 0, "module": true, "body": true}))
+		judgment := e.receipts[0]
+		named := kit.Copy(e.delivery).(kit.Obj)
+		named["receiptId"], named["receipt"] = kit.Hash(kit.StatementOf(judgment)), judgment
+		e.delivery = named
+		add(e.vector("a-body-under-a-judgment-receipt", "verify-1 row 5, receipt-13: the same delivery naming jev's judgment receipt, whose subject is the same part, is body at that receipt's index, since a judgment receipt let nothing cross", fails("body", 0)))
 	}
 	{
 		// The witness row (row 4), each on an accept with release of the worked question.
