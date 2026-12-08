@@ -1,6 +1,7 @@
 package conform
 
 import (
+	"encoding/json"
 	"reflect"
 	"strings"
 	"testing"
@@ -16,8 +17,9 @@ import (
 // stacked is a journal of the stacked judges' set: a report jev calls none and kev passes, so it is
 // kev's pass after jev's and kev's judgment receipts; a memo asked after jev's none; and kev's advice
 // on the memo, pass (receipt-13). Its receipts are, in order: jev's on the report, kev's on the
-// report, the report's pass, jev's on the memo, the memo's ask, and kev's advice.
-func stacked(t testing.TB) (founding.Inputs, Evidence) {
+// report, the report's pass, jev's on the memo, the memo's ask, and kev's advice. The mediator it
+// returns still holds the report's delivery to the applier.
+func stacked(t testing.TB) (founding.Inputs, Evidence, *mediator.Mediator) {
 	t.Helper()
 	set, at := ptesting.Founding(t, "stacked")
 	m, err := mediator.Found(set, ptesting.Pair(t, "mediator"), at)
@@ -39,7 +41,7 @@ func stacked(t testing.TB) (founding.Inputs, Evidence) {
 		t.Fatal(err)
 	}
 	return set, Evidence{Accord: m.Accord(), Founding: set.Set, Openings: set.Openings, Acceptances: set.Acceptances,
-		Receipts: m.Receipts(), Kernel: kernelOf(set.Set)}
+		Receipts: m.Receipts(), Kernel: kernelOf(set.Set)}, m
 }
 
 // TestJudgmentReceiptsConform holds verify-1 rows 3 and 4a and verify-2 for receipt-13: a journal
@@ -49,7 +51,7 @@ func stacked(t testing.TB) (founding.Inputs, Evidence) {
 // judges.
 func TestJudgmentReceiptsConform(t *testing.T) {
 	t.Parallel()
-	set, e := stacked(t)
+	set, e, _ := stacked(t)
 	if len(e.Receipts) != 6 {
 		t.Fatalf("the journal holds %d receipts, want 6", len(e.Receipts))
 	}
@@ -100,7 +102,7 @@ func TestJudgmentReceiptsConform(t *testing.T) {
 // 3 cannot read, it fails view-conformance there.
 func TestAJudgmentReceiptTheRuleDoesNotGrant(t *testing.T) {
 	t.Parallel()
-	set, e := stacked(t)
+	set, e, _ := stacked(t)
 	first, err := receipts.Decode(e.Receipts[0])
 	if err != nil {
 		t.Fatal(err)
@@ -133,6 +135,48 @@ func TestAJudgmentReceiptTheRuleDoesNotGrant(t *testing.T) {
 		bad.Openings, bad.View = setup.Openings{}, v
 		if _, err := Check(bad); !isCode(err, CodeViewConformance, 0) {
 			t.Errorf("%s with the applier's view: got %v, want view-conformance at 0", name, err)
+		}
+	}
+}
+
+// TestABodyUnderAJudgmentReceipt is verify-1 row 5 for receipt-13: the report's delivery to the
+// applier is its pass's part, at index 2; the same delivery naming either judgment receipt of the
+// report, whose subject is the same part, fails body at that receipt's index, since a judgment
+// receipt let nothing cross and no delivery is under one.
+func TestABodyUnderAJudgmentReceipt(t *testing.T) {
+	t.Parallel()
+	_, e, m := stacked(t)
+	r, err := Check(e)
+	if err != nil {
+		t.Fatalf("Check: %v", err)
+	}
+	d, _ := m.Get(ptesting.Key(t, "applier").Reference())
+	if d == nil {
+		t.Fatal("the applier has no delivery")
+	}
+	if err := Body(r, d); err != nil {
+		t.Fatalf("the report's delivery: %v", err)
+	}
+	var o map[string]json.RawMessage
+	if err := json.Unmarshal(d, &o); err != nil {
+		t.Fatal(err)
+	}
+	for _, i := range []int{0, 1} {
+		s, err := receipts.Decode(e.Receipts[i])
+		if err != nil || s.Predicate.Kind != receipts.KindJudgment {
+			t.Fatalf("receipt %d: %+v, %v", i, s.Predicate, err)
+		}
+		c := map[string]json.RawMessage{}
+		for k, v := range o {
+			c[k] = v
+		}
+		c["receiptId"], c["receipt"] = json.RawMessage(`"`+s.ID+`"`), json.RawMessage(e.Receipts[i])
+		b, err := json.Marshal(c)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := Body(r, b); !isCode(err, CodeBody, i) {
+			t.Errorf("under judgment receipt %d: got %v, want body at %d", i, err, i)
 		}
 	}
 }
