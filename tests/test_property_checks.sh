@@ -211,6 +211,11 @@ P29	adapters/internal/lines/lines.go	fi.Mode().Perm()&0o077 == 0	fi.Mode().Perm(
 P29	adapters/internal/lines/lines.go	int64(st.Uid) == int64(uid)	int64(st.Uid) >= 0	adapters/keyfile:TestReadRefusesAKeyAnotherUserOwns
 P29	adapters/keyfile/keyfile.go	tmp := f.Name()	tmp := f.Name(); _ = os.Chmod(tmp, 0o644)	adapters/keyfile:TestNewWritesASeedFile
 P29	adapters/keyfile/keyfile.go	if err := private(opened); err != nil {	if err := private(opened); err != nil && func() bool { fi, e := os.Lstat(path); return e != nil || fi.Mode()&fs.ModeSymlink == 0 }() {	adapters/keyfile:TestReadFollowsALinkAndChecksItsTarget
+P38	core/setup/setup.go	if b.custody, ok = reference(o["custody"]); !ok {	if b.custody, _ = reference(o["custody"]); false {	core/setup:TestABindingThatDoesNotSayWhoHoldsItsKey
+P38	adapters/cli/table.go	Flag{Name: "custody", Value: "<actor>", Required: true,	Flag{Name: "custody", Value: "<actor>", Required: false,	adapters/cli:TestBindNamesWhoTheActorIs
+P39	core/setup/setup.go	if !ok || !shape.Only(o, "commitment", "checker") {	if !ok || !shape.Only(o, "commitment", "checker", "", "issuer", "subject") {	core/setup:TestAnIdentityIsOnlyACommitment
+P39	adapters/cli/bind.go	fmt.Fprintln(r.stderr, "identity "+path)	fmt.Fprintln(r.stderr, "identity "+path+" "+*subject)	adapters/cli:TestBindNamesWhoTheActorIs
+P40	core/conform/conform.go	if p.Accord != c.e.Accord || p.Card != c.a.Card() {	if p.Card != c.a.Card() {	core/conform:TestAReceiptUnderAnotherPrincipalsAccord
 A1	tools/guard/core.go	if !ok || upwardRE.MatchString(p) {	if !ok || upwardRE.MatchString(p) && false {	tools/guard:TestCoreChecks/imports-adapters
 A1	tools/guard/modules.go	if !ok || recipeUpwardRE.MatchString(p) {	if !ok || recipeUpwardRE.MatchString(p) && false {	tools/guard:TestChecks/recipes-adapters
 A1	tools/guard/modules.go	n == "go.work" || n == "go.work.sum"	n == "go.work.sum"	tools/guard:TestChecks/root-workspace
