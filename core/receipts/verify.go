@@ -217,7 +217,8 @@ func closeRows(entries []entry, subset bool) *Error {
 			run, runAt = true, p.At
 		}
 		last[[2]string{p.From, p.To}] = Final{From: p.From, To: p.To, Seq: p.Seq, Receipt: e.s.ID}
-		if p.Verdict == pass {
+		// A judgment receipt queues nothing (receipt-13).
+		if p.Verdict == pass && p.Kind != KindJudgment {
 			queued = append(queued, Unfetched{To: p.To, Receipt: e.s.ID})
 		}
 	}
@@ -309,10 +310,13 @@ const (
 	RoleOutside
 	// RoleClose is a close receipt (close-2): it belongs to no question, and no receipt follows it.
 	RoleClose
+	// RoleJudgment is a judgment receipt (receipt-13): it belongs to no question and opens none,
+	// whatever envelope it carries.
+	RoleJudgment
 )
 
 // A Place is a receipt's place among the questions of its list: its role and, for every role but
-// RoleGive, RoleOutside and RoleClose, the index of its question's receipt (receipt-6, record 0002).
+// RoleGive, RoleOutside, RoleClose and RoleJudgment, the index of its question's receipt (receipt-6, record 0002).
 type Place struct {
 	Role     Role
 	Question int
@@ -354,6 +358,10 @@ func releases(entries []entry, subset bool) ([]Place, error) {
 		}
 		s := e.s
 		p := s.Predicate
+		if p.Kind == KindJudgment {
+			places[i] = Place{Role: RoleJudgment, Question: -1}
+			continue
+		}
 		if p.Kind == KindCrossing && p.Verdict == escalate {
 			latest[p.Envelope] = i
 			questions[i] = &question{closing: -1}
@@ -512,6 +520,11 @@ func Reconcile(mediator []byte, accord, card string, presented [][]byte, kept []
 	echoed := map[echo]bool{}
 	for i, s := range statements {
 		ids[s.ID] = true
+		// A judgment receipt carries its give's envelope and is the echo of none (crossing-5,
+		// receipt-13).
+		if places[i].Role == RoleJudgment {
+			continue
+		}
 		// A receipt counts as an echo for the envelope's signer only: a give's sender, or the asker
 		// of the question it belongs to (crossing-5).
 		actor := s.Predicate.From
@@ -534,7 +547,8 @@ func Reconcile(mediator []byte, accord, card string, presented [][]byte, kept []
 			have[id] = true
 		}
 		for _, s := range statements {
-			if s.Predicate.Verdict == pass && s.Predicate.To == k.Actor && !have[s.ID] {
+			// A judgment receipt queued nothing, so it is never unrecorded (receipt-7, receipt-13).
+			if s.Predicate.Verdict == pass && s.Predicate.Kind != KindJudgment && s.Predicate.To == k.Actor && !have[s.ID] {
 				rep.Unrecorded = append(rep.Unrecorded, Item{Actor: k.Actor, ReceiptID: s.ID})
 			}
 		}

@@ -23,6 +23,7 @@ import (
 	"github.com/orilloai/placket/core/canonical"
 	"github.com/orilloai/placket/core/composition"
 	"github.com/orilloai/placket/core/internal/shape"
+	"github.com/orilloai/placket/core/setup"
 	"github.com/orilloai/placket/core/signing"
 )
 
@@ -49,11 +50,17 @@ func Algorithms() []string { return append([]string(nil), algorithmList[:]...) }
 // signature over chain heads, read for shape only (receipt-1).
 const reservedKeyID = "slh-dsa-"
 
-// The kinds of receipt (receipt-3).
+// The kinds of receipt (receipt-3). A judgment receipt records a judge's call about a give
+// (receipt-13).
 const (
 	KindCrossing   = "crossing"
 	KindResolution = "resolution"
+	KindJudgment   = "judgment"
 )
+
+// VerdictNone is a judgment receipt's verdict when its judge said neither pass nor block, said one
+// the mediator did not take, or failed; it is on no other receipt (receipt-4, receipt-13).
+const VerdictNone = "none"
 
 // The reasons a receipt may carry besides composition's, all on resolution receipts only (receipt-4).
 const (
@@ -570,7 +577,7 @@ func readStatement(payload []byte) (reading, bool) {
 		return out, false
 	}
 	pr.Envelope = Envelope{Sender: sender, Seq: eseq, Hash: ehash}
-	if pr.Kind == KindCrossing && sender != pr.From {
+	if (pr.Kind == KindCrossing || pr.Kind == KindJudgment) && sender != pr.From {
 		return out, false
 	}
 	out.mediator, out.seq, out.prev = p["mediator"], p["seq"], p["prev"]
@@ -588,8 +595,14 @@ func isReference(s string) bool {
 	return ok
 }
 
-// pairs reports whether a kind, a verdict and a reason pair as receipt-4 says.
+// pairs reports whether a kind, a verdict and a reason pair as receipt-4 says. A judgment receipt's
+// verdict is pass, block or none and its reason the use its judge was asked under, decide or advise,
+// which no other receipt carries (receipt-13).
 func pairs(kind, verdict, reason string) bool {
+	if kind == KindJudgment {
+		return (verdict == pass || verdict == block || verdict == VerdictNone) &&
+			(reason == string(setup.Decide) || reason == string(setup.Advise))
+	}
 	if kind != KindCrossing && kind != KindResolution {
 		return false
 	}
@@ -626,6 +639,9 @@ func judgeReason(r string) (string, bool) {
 // that the verifier's row 4 reads. A judge's block names the judge its reason names. Whether an
 // answer's receipt is a release, and whose answer, is row 7's to read across the list.
 func fits(kind, verdict, reason string, by By) bool {
+	if kind == KindJudgment {
+		return by.Decider == ByJudge
+	}
 	if name, judged := judgeReason(reason); judged {
 		return kind == KindCrossing && by.Decider == ByJudge && by.Judge == name
 	}
