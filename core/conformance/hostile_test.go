@@ -1,0 +1,109 @@
+package conformance
+
+import (
+	"os"
+	"reflect"
+	"testing"
+	"testing/fstest"
+)
+
+// TestTheHostileSet runs the repository's vectors and reads its hostile list (conformance-vectors-12):
+// the list is there, every class names a vector, and every vector it names is refused, by the
+// verifier, with the code and at the index the vector expects.
+func TestTheHostileSet(t *testing.T) {
+	t.Parallel()
+	r := Run(os.DirFS(repoSpec), os.DirFS(repoVectors), Default())
+	if len(r.Hostile) != len(HostileClasses) {
+		t.Fatalf("the hostile set: %d classes, want %d: vectors/hostile.txt is missing or unread", len(r.Hostile), len(HostileClasses))
+	}
+	for i, c := range r.Hostile {
+		if c.Name != HostileClasses[i] || c.Vectors == 0 {
+			t.Errorf("class %d: %s with %d vectors, want %s with at least one", i, c.Name, c.Vectors, HostileClasses[i])
+		}
+	}
+	for _, v := range r.Results {
+		if !v.Passed() {
+			t.Errorf("%s: %s: %s", v.Path, v.Check, v.Reason)
+		}
+	}
+	for _, p := range r.Problems {
+		t.Errorf("the run: %s", p)
+	}
+}
+
+// TestTheHostileListIsExact feeds the list's check each defect it refuses, one list at a time, and
+// compares every problem (conformance-vectors-12).
+func TestTheHostileListIsExact(t *testing.T) {
+	t.Parallel()
+	refused := `{"operation":"verify","expect":{"code":"signature","index":0}}`
+	vectors := fstest.MapFS{
+		"g/stripped.json":    {Data: []byte(refused)},
+		"g/altered.json":     {Data: []byte(refused)},
+		"g/small.json":       {Data: []byte(`{"operation":"verify-signature","expect":{"valid":false}}`)},
+		"g/canonical.json":   {Data: []byte(refused)},
+		"g/malformed.json":   {Data: []byte(refused)},
+		"g/verifies.json":    {Data: []byte(`{"operation":"verify","expect":{"verified":1}}`)},
+		"g/valid.json":       {Data: []byte(`{"operation":"verify-signature","expect":{"valid":true}}`)},
+		"g/a-found.json":     {Data: []byte(`{"operation":"found","expect":{"code":"mediator-keys"}}`)},
+		"g/no-expect.json":   {Data: []byte(`{"operation":"verify"}`)},
+		"g/not-json.json":    {Data: []byte(`{`)},
+		"g/code-number.json": {Data: []byte(`{"operation":"verify","expect":{"code":1}}`)},
+	}
+	found := map[string]bool{}
+	for p := range vectors {
+		found[p[:len(p)-len(".json")]] = true
+	}
+	const whole = "stripped g/stripped\naltered g/altered\nsmall-order g/small\nnon-canonical g/canonical\nmalformed g/malformed\n"
+	all := []Class{{"stripped", 1}, {"altered", 1}, {"small-order", 1}, {"non-canonical", 1}, {"malformed", 1}}
+	for _, c := range []struct {
+		list    string
+		want    []string
+		classes []Class
+	}{
+		{whole, nil, all},
+		{"stripped g/stripped\naltered g/altered\nsmall-order g/small\nnon-canonical g/canonical\nmalformed g/malformed", nil, all},
+		{whole + "altered g/verifies\n",
+			[]string{`vectors/hostile.txt: line 6: g/verifies is no verify vector that expects a code and no verify-signature vector that expects valid false`}, all},
+		{whole + "malformed g/valid\naltered g/a-found\nstripped g/no-expect\naltered g/not-json\nmalformed g/code-number\n",
+			[]string{
+				`vectors/hostile.txt: line 6: g/valid is no verify vector that expects a code and no verify-signature vector that expects valid false`,
+				`vectors/hostile.txt: line 7: g/a-found is no verify vector that expects a code and no verify-signature vector that expects valid false`,
+				`vectors/hostile.txt: line 8: g/no-expect is no verify vector that expects a code and no verify-signature vector that expects valid false`,
+				`vectors/hostile.txt: line 9: g/not-json is no verify vector that expects a code and no verify-signature vector that expects valid false`,
+				`vectors/hostile.txt: line 10: g/code-number is no verify vector that expects a code and no verify-signature vector that expects valid false`,
+			}, all},
+		{whole + "altered g/stripped\n",
+			[]string{`vectors/hostile.txt: line 6: g/stripped is named twice`}, all},
+		{whole + "altered g/absent\n",
+			[]string{`vectors/hostile.txt: line 6: names g/absent, and there is no vectors/g/absent.json`}, all},
+		{"stripped g/stripped\naltered g/altered\nnon-canonical g/canonical\nmalformed g/malformed\n",
+			[]string{`vectors/hostile.txt: no vector of the class small-order`},
+			[]Class{{"stripped", 1}, {"altered", 1}, {"small-order", 0}, {"non-canonical", 1}, {"malformed", 1}}},
+		{whole + "forged g/verifies\n\nstripped  g/stripped\nstripped G/x\nstripped\n",
+			[]string{
+				`vectors/hostile.txt: line 6: "forged g/verifies" is not a class of the hostile set, a space and a vector's name`,
+				`vectors/hostile.txt: line 7: "" is not a class of the hostile set, a space and a vector's name`,
+				`vectors/hostile.txt: line 8: "stripped  g/stripped" is not a class of the hostile set, a space and a vector's name`,
+				`vectors/hostile.txt: line 9: "stripped G/x" is not a class of the hostile set, a space and a vector's name`,
+				`vectors/hostile.txt: line 10: "stripped" is not a class of the hostile set, a space and a vector's name`,
+			}, all},
+	} {
+		v := fstest.MapFS{"hostile.txt": {Data: []byte(c.list)}}
+		for k, f := range vectors {
+			v[k] = f
+		}
+		problems, classes, present := checkHostile(v, found)
+		if !present {
+			t.Fatalf("%q: the list was not read", c.list)
+		}
+		if !reflect.DeepEqual(problems, c.want) {
+			t.Errorf("%q:\n  got  %q\n  want %q", c.list, problems, c.want)
+		}
+		if !reflect.DeepEqual(classes, c.classes) {
+			t.Errorf("%q: classes %v, want %v", c.list, classes, c.classes)
+		}
+	}
+	if problems, classes, present := checkHostile(vectors, found); present || problems != nil || classes != nil {
+		t.Errorf("no list: %v %v %v, want nothing read", problems, classes, present)
+	}
+}
