@@ -142,7 +142,7 @@ func TestAJudgmentReceiptTheRuleDoesNotGrant(t *testing.T) {
 // TestABodyUnderAJudgmentReceipt is verify-1 row 5 for receipt-13: the report's delivery to the
 // applier is its pass's part, at index 2; the same delivery naming either judgment receipt of the
 // report, whose subject is the same part, fails body at that receipt's index, since a judgment
-// receipt let nothing cross and no delivery is under one.
+// receipt is the receipt of no delivery.
 func TestABodyUnderAJudgmentReceipt(t *testing.T) {
 	t.Parallel()
 	_, e, m := stacked(t)
@@ -161,10 +161,14 @@ func TestABodyUnderAJudgmentReceipt(t *testing.T) {
 	if err := json.Unmarshal(d, &o); err != nil {
 		t.Fatal(err)
 	}
+	pass, err := receipts.Decode(e.Receipts[2])
+	if err != nil || string(o["receiptId"]) != `"`+pass.ID+`"` {
+		t.Fatalf("the delivery's receipt is not the pass at 2: %s, %v", o["receiptId"], err)
+	}
 	for _, i := range []int{0, 1} {
 		s, err := receipts.Decode(e.Receipts[i])
-		if err != nil || s.Predicate.Kind != receipts.KindJudgment {
-			t.Fatalf("receipt %d: %+v, %v", i, s.Predicate, err)
+		if err != nil || s.Predicate.Kind != receipts.KindJudgment || s.Subject != pass.Subject {
+			t.Fatalf("receipt %d: %+v of %+v, %v", i, s.Predicate, s.Subject, err)
 		}
 		c := map[string]json.RawMessage{}
 		for k, v := range o {
