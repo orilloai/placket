@@ -4,8 +4,10 @@ import (
 	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/orilloai/placket/core/canonical"
@@ -212,11 +214,11 @@ func TestCommitIdentityIsTheSaltedDigest(t *testing.T) {
 }
 
 // TestAnOpeningThatDoesNotOpenItsCommitment checks an identity's opening against its commitment, and
-// each opening changed: another salt, another issuer or subject, a salt of 31 bytes or in uppercase,
-// an empty issuer, a member besides the two, and bytes the canonical form refuses. Only the first
-// opens it; each other is refused with identity, its error naming the package and the code alone.
-// CommitIdentity refuses an empty issuer or subject, a salt not 32 bytes, and a string the canonical
-// form refuses, the same way (setup-contract-17).
+// each opening changed: another salt, another issuer or subject, a salt in uppercase, a salt of 31
+// bytes against the digest under those bytes, an empty issuer, a member besides the two, and bytes the
+// canonical form refuses. Only the first opens it; each other is refused with identity, its error
+// naming the package and the code alone. CommitIdentity refuses an empty issuer or subject, a salt not
+// 32 bytes, and a string the canonical form refuses, the same way (setup-contract-17).
 func TestAnOpeningThatDoesNotOpenItsCommitment(t *testing.T) {
 	t.Parallel()
 	salt := ptesting.SaltOf("identity")
@@ -242,8 +244,7 @@ func TestAnOpeningThatDoesNotOpenItsCommitment(t *testing.T) {
 		"another salt":               open(deciderIssuer, deciderSubject, hex.EncodeToString(ptesting.SaltOf("other")), ""),
 		"another subject":            open(deciderIssuer, "decider-4472", hexSalt, ""),
 		"another issuer":             open("https://accounts.example/", deciderSubject, hexSalt, ""),
-		"a salt of 31 bytes":         open(deciderIssuer, deciderSubject, hexSalt[:62], ""),
-		"a salt in uppercase":        open(deciderIssuer, deciderSubject, "AB"+hexSalt[2:], ""),
+		"a salt in uppercase":        open(deciderIssuer, deciderSubject, strings.ToUpper(hexSalt), ""),
 		"an empty issuer":            open("", deciderSubject, hexSalt, ""),
 		"an empty subject":           open(deciderIssuer, "", hexSalt, ""),
 		"a member besides the two":   open(deciderIssuer, deciderSubject, hexSalt, `,"checker":"x"`),
@@ -260,6 +261,19 @@ func TestAnOpeningThatDoesNotOpenItsCommitment(t *testing.T) {
 	}
 	if _, _, err := setup.OpenIdentity(opening, "sha256:"+hex.EncodeToString(make([]byte, 32))); !isIdentity(err) {
 		t.Errorf("another commitment: %v, want identity", err)
+	}
+	// An opening of a 31-byte salt, checked against the salted digest under those 31 bytes: only the
+	// salt's length refuses it. The same digest under all 32 bytes is the commitment, so the digest
+	// the test builds is the one OpenIdentity compares.
+	digest := func(salt []byte) [32]byte {
+		return sha256.Sum256(append(append([]byte(nil), salt...), fmt.Sprintf(`{"issuer":%q,"subject":%q}`, deciderIssuer, deciderSubject)...))
+	}
+	if full := digest(salt); canonical.HashPrefix+hex.EncodeToString(full[:]) != commitment {
+		t.Fatalf("the test's digest under the whole salt is not the commitment %s", commitment)
+	}
+	short := digest(salt[:31])
+	if _, _, err := setup.OpenIdentity(open(deciderIssuer, deciderSubject, hexSalt[:62], ""), canonical.HashPrefix+hex.EncodeToString(short[:])); !isIdentity(err) {
+		t.Errorf("a salt of 31 bytes: %v, want identity", err)
 	}
 	for what, c := range map[string]struct {
 		issuer, subject string
@@ -287,6 +301,7 @@ func FuzzOpenIdentity(f *testing.F) {
 		f.Fatal(err)
 	}
 	f.Add(opening, commitment)
+	f.Add(opening, canonical.HashPrefix+hex.EncodeToString(make([]byte, 32)))
 	f.Add([]byte(`{"identity":{"issuer":"","subject":"x"},"salt":"00"}`), commitment)
 	f.Add([]byte(`{"identity":{"issuer":"a","subject":"b","subject":"c"},"salt":"`+hex.EncodeToString(salt)+`"}`), commitment)
 	f.Add([]byte(`{`), "")
@@ -297,6 +312,15 @@ func FuzzOpenIdentity(f *testing.F) {
 		}
 		if issuer == "" || subject == "" {
 			t.Fatalf("opened an empty issuer or subject: %q %q", issuer, subject)
+		}
+		var op struct{ Salt string }
+		herr := json.Unmarshal(o, &op)
+		var salt []byte
+		if herr == nil {
+			salt, herr = hex.DecodeString(op.Salt)
+		}
+		if again, _, cerr := setup.CommitIdentity(issuer, subject, salt); herr != nil || cerr != nil || again != c {
+			t.Fatalf("opened %q %q, which CommitIdentity commits to as %q, not %q: %v %v", issuer, subject, again, c, herr, cerr)
 		}
 	})
 }
