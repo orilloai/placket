@@ -1,6 +1,7 @@
 package conformance
 
 import (
+	"errors"
 	"io/fs"
 	"strconv"
 	"strings"
@@ -20,12 +21,16 @@ type Class struct {
 // vector, its class, a space and its name. Every vector named is found, named once, and a verify
 // vector that expects a code or a verify-signature vector that expects valid false; every class has
 // a vector, and no other class is named. It returns the problems, the count of each class in the
-// order of HostileClasses, and whether the vectors hold the list at all.
+// order of HostileClasses, and whether the vectors hold the list at all; a list that is there and
+// does not read is a problem, with no class counted.
 func checkHostile(vectors fs.FS, found map[string]bool) ([]string, []Class, bool) {
 	const list = "vectors/hostile.txt: "
 	b, err := fs.ReadFile(vectors, "hostile.txt")
-	if err != nil {
+	if errors.Is(err, fs.ErrNotExist) {
 		return nil, nil, false
+	}
+	if err != nil {
+		return []string{list + "is there and does not read"}, nil, true
 	}
 	var problems []string
 	bad := func(s string) { problems = append(problems, s) }
