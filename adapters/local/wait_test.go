@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"net"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -166,38 +167,41 @@ func TestACursorFromBeforeARestart(t *testing.T) {
 	}
 }
 
-// TestWaitingGetsDoNotHoldTheLoop parks twenty gets with wait 60 behind a sentinel get with wait 5:
-// a probe, an ordinary get sent after them, replies before the sentinel's wait ends; another member's
-// give returns while every parked get still waits, and once the answer queues a delivery for the
-// waiting member, every parked get replies queued, before its wait could have ended, and none takes
-// it; an ordinary get then does. The order of the replies proves it, not how fast the give and the
-// answer sign: the probe and the gets ahead of it sign nothing, and the loop reads them in the order
-// they arrive, so a loop the waiting gets hold for more than about 5 s in all, as twenty holds of
-// 300 ms each do, replies to the probe only after the sentinel's wait has ended.
+// TestWaitingGetsDoNotHoldTheLoop parks a sentinel get with wait 1, then twenty gets with wait 60,
+// then sends a probe, an ordinary get: the door's loop replies to the probe before the sentinel's
+// wait ends. Another member's give returns while every parked get still waits, and once the answer
+// queues a delivery for the waiting member, every parked get replies queued, before its wait could
+// have ended, and none takes it; an ordinary get then does.
+//
+// The order of the loop's events proves it, not how fast the give and the answer sign: the probe and
+// the gets ahead of it write no receipt, and after each call it handles, the loop replies to every parked
+// call whose wait has ended before it reads the next call. So a loop the waiting gets hold for the
+// sentinel's one second in all, as twenty holds of 50 ms each do, emits the sentinel's event before
+// the probe's, whichever reply the test reads first. The sentinel's wait is the door's own timer; it
+// bounds only calls that write no receipt.
 func TestWaitingGetsDoNotHoldTheLoop(t *testing.T) {
 	t.Parallel()
 	w := newWorld(t)
-	start(t, w.window(t))
+	win := start(t, w.window(t))
 	const wait = 60 * time.Second
-	sentinel := w.callLater(t, "decider", local.OpGet, map[string]any{"wait": 5})
-	time.Sleep(100 * time.Millisecond)
+	// Every bound below only stops a hung test, well past any wait the door runs here.
+	const hung = wait + 30*time.Second
+	sentinel := w.callLater(t, "decider", local.OpGet, map[string]any{"wait": 1})
+	time.Sleep(50 * time.Millisecond)
 	parkedFrom := time.Now()
 	var parked []<-chan timed
 	for range 20 {
 		parked = append(parked, w.callLater(t, "applier", local.OpGet, map[string]any{"wait": int(wait / time.Second)}))
 	}
 	time.Sleep(200 * time.Millisecond)
-	// The bound only stops a hung test: the probe must reply before the sentinel does.
-	probe := w.callLater(t, "proposer", local.OpGet, nil)
-	select {
-	case r := <-probe:
-		if r.err != nil || refusedReply(r.rep) || r.rep.Queued || r.rep.Delivery != nil {
-			t.Fatalf("the probe: %+v, %v", r.rep, r.err)
-		}
-	case r := <-sentinel:
-		t.Fatalf("the sentinel replied before the probe: %+v, %v", r.rep, r.err)
-	case <-time.After(wait + 30*time.Second):
-		t.Fatal("neither the probe nor the sentinel replied")
+	if p := within(t, w.callLater(t, "proposer", local.OpGet, nil), hung).rep; refusedReply(p) || p.Queued || p.Delivery != nil {
+		t.Fatalf("the probe: %+v", p)
+	}
+	if s := within(t, sentinel, hung).rep; refusedReply(s) || s.Queued || s.Delivery != nil {
+		t.Fatalf("the sentinel: %+v", s)
+	}
+	if first := firstGet(win, key(t, "proposer").Reference(), key(t, "decider").Reference()); first != key(t, "proposer").Reference() {
+		t.Fatalf("the loop replied to the sentinel before the probe: it was held past the sentinel's wait, or the sentinel did not wait")
 	}
 	q := w.give(t, "proposer", "applier", "p-1", "proposal", "Rename total.")
 	for i, ch := range parked {
@@ -211,9 +215,8 @@ func TestWaitingGetsDoNotHoldTheLoop(t *testing.T) {
 	if rep.Release == nil {
 		t.Fatalf("the answer: %+v", rep)
 	}
-	// The bound only stops a hung test: each reply must come before its wait could have ended.
 	for i, ch := range parked {
-		r := within(t, ch, wait+30*time.Second)
+		r := within(t, ch, hung)
 		if !r.rep.Queued || r.rep.Delivery != nil || !r.at.Before(parkedFrom.Add(wait)) {
 			t.Fatalf("parked get %d, after %v: %+v", i, r.at.Sub(parkedFrom), r.rep)
 		}
@@ -224,9 +227,18 @@ func TestWaitingGetsDoNotHoldTheLoop(t *testing.T) {
 	if d := w.call(t, "applier", local.OpGet, map[string]any{"wait": 1}); d.Queued || d.Delivery != nil {
 		t.Fatalf("a get that waits, with nothing left: %+v", d)
 	}
-	if r := within(t, sentinel, wait+30*time.Second); refusedReply(r.rep) {
-		t.Fatalf("the sentinel: %+v", r.rep)
+}
+
+// firstGet is which of the callers the window's loop first emitted a get's event for, or "".
+func firstGet(r *running, callers ...string) string {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for _, e := range *r.events {
+		if e.Kind == local.EventCall && e.Op == local.OpGet && slices.Contains(callers, e.Caller) {
+			return e.Caller
+		}
 	}
+	return ""
 }
 
 // refusedReply reports whether the door, the core's rejection or the core's error refused the call.
