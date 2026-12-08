@@ -568,13 +568,14 @@ func contains(l []string, s string) bool {
 }
 
 // Body is row 5 of verify-1, and the only place it runs: the delivery is one by its format, then its
-// receipt is one of the report's, by its id, and the salted digest of the delivery's body bytes under
-// its salt is that receipt's subject digest, of its kind (crossing-3). It reads only the delivery and
-// the receipt the report verified. A delivery that does not have exactly a delivery's members fails
-// body at index -1, and so does one whose receipt is not in the report, an empty receiptId included,
-// since a close is no receipt a delivery names; one whose body or salt does not make the digest fails
-// at its receipt's index. A pass says the bytes are the part the receipt names, not their form, nor
-// that the receipt let the part cross.
+// receipt is one of the report's, by its id, a crossing or resolution receipt, and the salted digest
+// of the delivery's body bytes under its salt is that receipt's subject digest, of its kind
+// (crossing-3). It reads only the delivery and the receipt the report verified. A delivery that does
+// not have exactly a delivery's members fails body at index -1, and so does one whose receipt is not
+// in the report, an empty receiptId included, since a close is no receipt a delivery names; one
+// whose receipt is a judgment receipt, which let nothing cross (receipt-13), or whose body or salt
+// does not make the digest fails at its receipt's index. A pass says the bytes are the part the
+// receipt names, not their form, nor that the receipt let the part cross.
 func Body(r Report, delivery []byte) error {
 	v, _, err := shape.Decode(delivery)
 	o, ok := v.(shape.Object)
@@ -599,6 +600,11 @@ func Body(r Report, delivery []byte) error {
 	}
 	fail := &Error{Code: CodeBody, Index: index}
 	st := r.Subset.Verified[index].Statement()
+	// A judgment receipt let nothing cross: a delivery is under a crossing or resolution receipt
+	// (receipt-13).
+	if k := st.Predicate.Kind; k != receipts.KindCrossing && k != receipts.KindResolution {
+		return fail
+	}
 	if inner := shape.Encode(o["receipt"]); inner == nil {
 		return fail
 	} else if s, err := receipts.Decode(inner); err != nil || s.ID != id {
