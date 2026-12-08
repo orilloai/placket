@@ -181,7 +181,8 @@ refusedkey() {
 mlpub() {
 	case "$1" in *[!0-9a-f]* | "") return 1 ;; esac
 	[ ${#1} -eq 5184 ] || return 1
-	_p=$tmp/mlpub-$(printf '%s' "$1" | cut -c1-64).pem
+	printf '%s' "$1" >"$tmp/mlpub-hex"
+	_p=$tmp/mlpub-$(sha "$tmp/mlpub-hex").pem
 	if [ ! -f "$_p" ]; then
 		{ printf '30820a32300b060960864801650304031303820a2100' | hex2bin; printf '%s' "$1" | hex2bin; } >"$_p.der"
 		openssl pkey -pubin -inform DER -in "$_p.der" -out "$_p" 2>/dev/null || return 1
@@ -237,7 +238,7 @@ recordcheck() {
 # section 8's row 0. One not of the key record's form is the text's. Otherwise openssl reads its
 # Ed25519 signature first: one it refuses is openssl's; one it accepts under a key signing-1 refuses
 # by its bytes is the text's, signing-1's; any other must have its ML-DSA-87 signature refused by
-# openssl, or, when ml is not yes, is not checked.
+# openssl, or, when ml is not yes, be a vector mlonly names, not checked.
 refusedrecord() {
 	if ! jq -e '(keys == ["actor","ml-dsa-87","sig"]) and (.actor | type == "string")
 		and (.["ml-dsa-87"] | type == "string" and length == 5184 and test("^[0-9a-f]*$"))
@@ -262,7 +263,13 @@ refusedrecord() {
 		return 0
 	fi
 	if [ "$ml" = no ]; then
-		hostile "$1" not-checked
+		case " $mlonly " in
+		*" $1 "*)
+			echo "$1" >>"$tmp/mlonly-seen"
+			hostile "$1" not-checked
+			;;
+		*) bad "$1: openssl verifies the Ed25519 signature of a key record the vector refuses" ;;
+		esac
 		return 0
 	fi
 	jq -r '.sig["ml-dsa-87"]' "$3" | hex2bin >"$tmp/krsig"
@@ -411,15 +418,17 @@ sound() {
 	[ "$(wc -c <"$tmp/sound-sig" | tr -d ' ')" = 64 ]
 }
 
-# The verify vectors whose receipt is refused for its ML-DSA-87 signature alone, named by hand from the
-# text: each holds the mediator's good Ed25519 signature beside an ML-DSA-87 one made by another key,
-# over the payload alone, under 0.1's context or under none, by the pre-hash variant HashML-DSA, with
-# one bit flipped, or with its hint not in its one encoding. With an openssl that cannot verify ML-DSA-87, only these may hold a good
-# Ed25519 half under the code signature, and each must.
+# The verify vectors whose receipt or key record is refused for its ML-DSA-87 signature alone, named
+# by hand from the text: each holds the mediator's good Ed25519 signature beside an ML-DSA-87 one made
+# by another key, over the payload alone, under 0.1's context or under none, by the pre-hash variant
+# HashML-DSA, with one bit flipped, or with its hint not in its one encoding. With an openssl that
+# cannot verify ML-DSA-87, only these may hold a good Ed25519 half under the code signature or
+# reference, and each must.
 mlonly="signatures/receipt-ml-dsa-signature-by-another-key.json signatures/receipt-ml-dsa-signature-of-the-payload-alone.json"
 mlonly="$mlonly signatures/receipt-ml-dsa-signature-under-the-context-of-0-1.json signatures/receipt-ml-dsa-signature-with-no-context.json"
 mlonly="$mlonly signatures/receipt-ml-dsa-signature-with-one-bit-flipped.json signatures/receipt-ml-dsa-signature-with-a-hint-not-in-its-one-encoding.json"
 mlonly="$mlonly signatures/receipt-ml-dsa-signature-by-the-pre-hash-variant.json close/a-close-with-its-ml-dsa-signature-one-bit-flipped.json"
+mlonly="$mlonly signatures/receipt-under-a-key-record-of-another-ml-dsa-key.json"
 : >"$tmp/mlonly-seen"
 
 # mlsound <receipt JSON file> <vector file>: the receipt's second entry is the ML-DSA-87 one in form,
@@ -948,7 +957,7 @@ done
 
 if [ "$ml" = no ]; then
 	for v in $mlonly; do
-		grep -qxF "$v" "$tmp/mlonly-seen" || bad "$v: named as refused for its ML-DSA-87 half alone, but its receipt is not a good Ed25519 half beside a sound ML-DSA-87 entry"
+		grep -qxF "$v" "$tmp/mlonly-seen" || bad "$v: named as refused for its ML-DSA-87 half alone, but its receipt or key record is not a good Ed25519 half beside a sound ML-DSA-87 one"
 	done
 fi
 # Every vector of the hostile set was read above once, and refused by openssl or by the text.
