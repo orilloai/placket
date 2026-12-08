@@ -219,3 +219,49 @@ func TestALogOfAnotherKeysReceiptsHasNoRow(t *testing.T) {
 		t.Fatalf("got %+v, %v, want %+v", l, err, want)
 	}
 }
+
+// TestAJudgmentReceiptCoversNoKeptPart logs a give a judge said pass to, and its pass: the judgment
+// receipt carries the give's envelope and subject, yet a kept part that names it is left out, since
+// a judgment receipt let nothing cross, while the same part kept under the pass fills its row
+// (section 12, receipt-13).
+func TestAJudgmentReceiptCoversNoKeptPart(t *testing.T) {
+	t.Parallel()
+	med := joinPair(t, "mediator")
+	from, to := joinKey(t, "giver").Reference(), joinKey(t, "receiver").Reference()
+	given := givePart(t, "n-1", to, "note", "ops", "The note.")
+	h, _ := canonical.TypedHash(given.message)
+	judged, _, err := receipts.Build(receipts.Subject{Name: "note", Digest: receipts.Digest(given.salt, []byte(given.text))}, receipts.Predicate{
+		Accord: joinHash("accord"), Card: joinHash("card"), Kind: receipts.KindJudgment, From: from, To: to, Seq: 1,
+		At: "2026-11-12T09:00:00Z", Envelope: receipts.Envelope{Sender: from, Seq: 1, Hash: h},
+		Verdict: "pass", Reason: "decide", By: receipts.By{Decider: receipts.ByJudge, Judge: "jev"}}, med)
+	if err != nil {
+		t.Fatal(err)
+	}
+	jid := receiptID(t, judged)
+	pass := passReceipt(t, med, given, "note", from, to, 2, jid, "accord", "card")
+	pid := receiptID(t, pass)
+	for _, c := range []struct {
+		name        string
+		line        []byte
+		topic, text string
+		notes       []string
+	}{
+		{"given under the pass", keptGiven(t, given.message, pass), "ops", "The note.", nil},
+		{"given under the judgment", keptGiven(t, given.message, judged), "", "", []string{"a kept part of receipt " + jid + " is covered by no receipt; left out"}},
+		{"fetched under the judgment", keptFetched(t, judged, "note", given.salt, "The note."), "", "", []string{"a kept part of receipt " + jid + " is covered by no receipt; left out"}},
+	} {
+		var notes []string
+		l, err := BuildAll(recordOf(t, med), [][]byte{judged, pass}, [][]byte{c.line}, nil, func(s string) { notes = append(notes, s) })
+		if err != nil || len(l.Rows) != 1 {
+			t.Fatalf("%s: %d rows, %v", c.name, len(l.Rows), err)
+		}
+		want := Row{Kind: "note", Receipts: []string{pid}, At: "2026-11-12T09:00:00Z", From: from, To: to, Word: "pass",
+			Reason: "ok", Topic: c.topic, Text: c.text}
+		if !reflect.DeepEqual(l.Rows[0], want) {
+			t.Fatalf("%s: the row is %+v, want %+v", c.name, l.Rows[0], want)
+		}
+		if !reflect.DeepEqual(notes, c.notes) {
+			t.Fatalf("%s: notes %q, want %q", c.name, notes, c.notes)
+		}
+	}
+}

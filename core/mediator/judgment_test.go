@@ -308,3 +308,24 @@ func TestAHeldDeliveryOfAJudgmentReceipt(t *testing.T) {
 		t.Fatalf("got %v, want held", err)
 	}
 }
+
+// TestReloadTakesNoSequenceFromAJudgmentReceipt holds receipt-13 and crossing-4 through a torn
+// write: a journal that kept a give's judgment receipts but lost its crossing receipt reloads with
+// the give undecided, so the sender's retry of the same envelope is decided, not refused as a seq
+// already accepted.
+func TestReloadTakesNoSequenceFromAJudgmentReceipt(t *testing.T) {
+	t.Parallel()
+	m := stackedMediator(t)
+	calls := []composition.Judgment{call("jev", none), call("kev", composition.Pass)}
+	out := giveKind(t, m, 1, "report", calls)
+	kept := m.Receipts()[:len(out.Judgments)]
+	set, foundedAt := ptesting.Founding(t, "stacked")
+	r, _, err := mediator.Reload(set, kept, nil, nil, foundedAt, ptesting.Pair(t, "mediator"), "2026-11-12T09:10:00Z")
+	if err != nil {
+		t.Fatalf("Reload: %v", err)
+	}
+	again := giveKind(t, r, 1, "report", calls)
+	if again.Verdict != "pass" || again.Reason != "ok" || len(again.Judgments) != 2 {
+		t.Fatalf("the retried give is %s %s with %d judgments", again.Verdict, again.Reason, len(again.Judgments))
+	}
+}

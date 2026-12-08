@@ -2,6 +2,7 @@ package cli_test
 
 import (
 	"bytes"
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -11,6 +12,7 @@ import (
 
 	"github.com/orilloai/placket/adapters/cli"
 	"github.com/orilloai/placket/adapters/keyfile"
+	"github.com/orilloai/placket/adapters/state"
 	"github.com/orilloai/placket/core/receipts"
 )
 
@@ -74,4 +76,44 @@ func TestShowAndVerifyAJudgmentReceipt(t *testing.T) {
 		!slices.Contains(r.lines(), cli.LineConforms) || strings.Contains(r.stderr, id) {
 		t.Fatalf("verify: %v", r)
 	}
+	// The claim tells a judgment receipt from a decision, in both modes.
+	if l := r.lines(); l[len(l)-2] != cli.ClaimVerifiedJudged || l[len(l)-1] != cli.Scope {
+		t.Fatalf("verify's claim: %v", r)
+	}
+	var claim string
+	if o := object(t, verifyAccord(t, a.accord, dir, "--json")); json.Unmarshal(o["claim"], &claim) != nil || claim != cli.ClaimVerifiedJudged {
+		t.Fatalf("verify --json's claim: %s", o["claim"])
+	}
+}
+
+// TestReleasedNeverAJudgmentReceipt plants in the applier's state directory a judgment receipt that
+// says pass, to the applier, of the patch's digest, with the salt the patch was given under: the
+// patch's bytes match nothing, since a judgment receipt let nothing cross (commands-5, receipt-13).
+func TestReleasedNeverAJudgmentReceipt(t *testing.T) {
+	t.Parallel()
+	a := newJudgedAccord(t)
+	w := a.startJudged(t, nil, "review", "spare")
+	if r := run(t, env(), a.as("proposer", "give", "--to", a.refs["applier"], "--kind", "patch", "--text", "Drop the table.", "--keep")...); r.code != cli.ExitOpen {
+		t.Fatalf("the patch: %v", r)
+	}
+	must(t, a.as("applier", "get")...)
+	w.stop(t)
+	salt := saltOf(t, a.state("proposer"))
+	judged, err := receipts.Decode(bytes.SplitN(a.receipts(t), []byte("\n"), 2)[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	mk, err := keyfile.ReadPair(a.key("mediator"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := judged.Predicate
+	p.Verdict = "pass"
+	passed, v, err := receipts.Build(judged.Subject, p, mk)
+	if err != nil || p.Kind != receipts.KindJudgment || p.To != a.refs["applier"] {
+		t.Fatalf("the judgment receipt: %+v, %v", p, err)
+	}
+	appendTo(t, a.state("applier"), state.FileDelivered, string(passed))
+	appendTo(t, a.state("applier"), state.FileSalts, `{"receiptId":"`+v.Statement().ID+`","salt":"`+salt+`"}`)
+	unmatched(t, run(t, env(), "released", "--file", writeFile(t, a.dir, "patch", []byte("Drop the table.")), "--state", a.state("applier")))
 }

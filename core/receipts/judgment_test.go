@@ -1,6 +1,7 @@
 package receipts_test
 
 import (
+	"errors"
 	"reflect"
 	"testing"
 
@@ -188,5 +189,32 @@ func TestShowAJudgmentReceipt(t *testing.T) {
 	want := []string{"judgment from " + asker + " to " + receiver, "verdict none, reason advise", "by judge jev"}
 	if !reflect.DeepEqual(lines[2:5], want) {
 		t.Fatalf("lines %q, want %q", lines[2:5], want)
+	}
+}
+
+// TestAKeptDeliveryIsACrossingOrResolution holds section 9 row 3 and receipt-13: a kept delivered
+// receipt is a crossing or resolution receipt that passed to its party. A judgment receipt that says
+// pass, to that party, queued nothing, so kept as a delivery it fails kept, while the give's own
+// receipt beside it is a delivery.
+func TestAKeptDeliveryIsACrossingOrResolution(t *testing.T) {
+	t.Parallel()
+	med := ptesting.Pair(t, "mediator")
+	asker, receiver, _, _ := questionParties(t)
+	env := receipts.Envelope{Sender: asker, Seq: 1, Hash: mhash}
+	note := receipts.Subject{Name: "note", Digest: digestOf(1)}
+	list := journal(t, med, []entry{
+		{note, judgmentOf(asker, receiver, "pass", "decide", "jev", env)},
+		{note, predicateOf(receipts.KindCrossing, asker, receiver, "pass", "ok", env)},
+	})
+	parties := func(delivered ...[]byte) []receipts.Kept {
+		return []receipts.Kept{{Actor: asker, Envelopes: []receipts.Envelope{{Seq: 1, Hash: mhash}}}, {Actor: receiver, Delivered: delivered}}
+	}
+	if _, err := receipts.Reconcile(ptesting.RecordOf(t, med), accord, card, list, parties(list[1])); err != nil {
+		t.Fatalf("the give's receipt kept as a delivery: %v", err)
+	}
+	_, err := receipts.Reconcile(ptesting.RecordOf(t, med), accord, card, list, parties(list[1], list[0]))
+	var re *receipts.Error
+	if !errors.As(err, &re) || *re != (receipts.Error{Code: receipts.CodeKept, Index: 1, Actor: receiver}) {
+		t.Fatalf("a judgment receipt kept as a delivery: %v", err)
 	}
 }
