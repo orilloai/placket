@@ -64,9 +64,9 @@ const (
 	Contradicted Witness = "contradicted"
 )
 
-// A Decision is one receipt's decider, by its index in the list (receipt-11, verify-2): its by, the
-// witness of an answer's receipt, and whether its rows were checked, false for a receipt outside the
-// subset's questions.
+// A Decision is one crossing or resolution receipt's decider, by its index in the list (receipt-11,
+// verify-2): its by, the witness of an answer's receipt, and whether its rows were checked, false for
+// a receipt outside the subset's questions. A judgment receipt is no decision (receipt-13).
 type Decision struct {
 	Index   int
 	By      receipts.By
@@ -75,7 +75,7 @@ type Decision struct {
 }
 
 // A Report is what Check found (verify-2): the mediator the receipts were verified under, the
-// verified subset, each receipt's decision, whether the card's module is the trusted one, and with a
+// verified subset, each crossing and resolution receipt's decision, whether the card's module is the trusted one, and with a
 // founding set its operator, how many members that operator is principal of, the number of members,
 // and the number of answer calls given that match no receipt.
 type Report struct {
@@ -184,6 +184,9 @@ func Check(e Evidence) (Report, error) {
 		for i, v := range sub.Verified {
 			if c, ok := v.Close(); ok {
 				r.Close = c.ID
+				continue
+			}
+			if v.Statement().Predicate.Kind == receipts.KindJudgment {
 				continue
 			}
 			r.Decisions = append(r.Decisions, Decision{Index: i, By: v.Statement().Predicate.By,
@@ -375,7 +378,11 @@ func (c *checker) receipt(i int) Code {
 			failed = CodeViewConformance
 		}
 	}
-	c.r.Decisions = append(c.r.Decisions, d)
+	// A judgment receipt states what a judge said, which the decision of its give's receipt reads:
+	// it is no decision of its own (receipt-13).
+	if p.Kind != receipts.KindJudgment {
+		c.r.Decisions = append(c.r.Decisions, d)
+	}
 	return failed
 }
 
@@ -403,6 +410,19 @@ func (c *checker) decided(i int, s receipts.Statement, place receipts.Place, q *
 		return false
 	}
 	switch place.Role {
+	case receipts.RoleJudgment:
+		// The judge is one the agreed rule of its give lists with the use its reason names, the rule
+		// composition finds for the give's crossing with no judgment (receipt-13).
+		d := composition.Decide(c.a, composition.Crossing{From: p.From, To: p.To, Kind: s.Subject.Name})
+		if d.Verdict != composition.Escalate {
+			return false
+		}
+		for _, j := range d.Rule.Judges {
+			if j.Name == p.By.Judge && string(j.Use) == p.Reason {
+				return true
+			}
+		}
+		return false
 	case receipts.RoleGive, receipts.RoleQuestion:
 		var j *composition.Judgment
 		if p.By.Decider == receipts.ByJudge {
