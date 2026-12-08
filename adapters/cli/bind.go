@@ -170,12 +170,11 @@ func readIdentity(path string) (issuer, subject string, ok bool) {
 	if !ok {
 		return "", "", false
 	}
-	var o map[string]json.RawMessage
+	var o map[string]any
 	if json.Unmarshal(c, &o) != nil || len(o) != 2 {
 		return "", "", false
 	}
-	if json.Unmarshal(o["issuer"], &issuer) != nil || json.Unmarshal(o["subject"], &subject) != nil {
-		return "", "", false
-	}
-	return issuer, subject, o["issuer"] != nil && o["subject"] != nil
+	issuer, isIssuer := o["issuer"].(string)
+	subject, isSubject := o["subject"].(string)
+	return issuer, subject, isIssuer && isSubject
 }
