@@ -159,11 +159,15 @@ smallorder="$smallorder 26e8958fc2b227b045c3f489f2ef98f0d5dfac05d3c63339b1380288
 smallorder="$smallorder c7176a703d4dd84fba3c0b760d10670f2a2053fa2c39ccc64ec7fd7792ac037a c7176a703d4dd84fba3c0b760d10670f2a2053fa2c39ccc64ec7fd7792ac03fa"
 
 # refusedkey <reference>: the reference's key is one signing-1 refuses by its 32 bytes alone: a point
-# of small order, or y, its low 255 bits read little-endian, at or above p = 2^255 - 19, which holds
-# only when its first byte is ed or above, its last is 7f or ff, and the thirty between are ff.
+# of small order; x = 0, which holds only for y = 1 and y = p - 1, with its sign bit set; or y, its
+# low 255 bits read little-endian, at or above p = 2^255 - 19, which holds only when its first byte is
+# ed or above, its last is 7f or ff, and the thirty between are ff.
 refusedkey() {
 	_h=${1#ed25519:}
 	case " $smallorder " in *" $_h "*) return 0 ;; esac
+	case "$_h" in
+	0100000000000000000000000000000000000000000000000000000000000080 | ecffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff) return 0 ;;
+	esac
 	case "$_h" in
 	e[d-f]ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f | e[d-f]ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff) return 0 ;;
 	f[0-9a-f]ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f | f[0-9a-f]ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff) return 0 ;;
@@ -230,9 +234,10 @@ recordcheck() {
 }
 
 # refusedrecord <what> <group> <record JSON file>: a key record the vector expects not to read, at
-# section 8's row 0. One not of the key record's form, or whose actor's key signing-1 refuses by its
-# bytes, is the text's; any other must have one of its two signatures refused by openssl, or, when ml
-# is not yes, a good Ed25519 half, its ML-DSA-87 half not checked.
+# section 8's row 0. One not of the key record's form is the text's. Otherwise openssl reads its
+# Ed25519 signature first: one it refuses is openssl's; one it accepts under a key signing-1 refuses
+# by its bytes is the text's, signing-1's; any other must have its ML-DSA-87 signature refused by
+# openssl, or, when ml is not yes, is not checked.
 refusedrecord() {
 	if ! jq -e '(keys == ["actor","ml-dsa-87","sig"]) and (.actor | type == "string")
 		and (.["ml-dsa-87"] | type == "string" and length == 5184 and test("^[0-9a-f]*$"))
@@ -243,10 +248,6 @@ refusedrecord() {
 		return 0
 	fi
 	_a=$(jq -r .actor "$3")
-	if refusedkey "$_a"; then
-		hostile "$1" signing-1
-		return 0
-	fi
 	pub "$_a" >/dev/null || { hostile "$1" form; return 0; }
 	rebuilt "$1: the key record" 'del(.sig)' "$3" "$tmp/kr" || return 0
 	pae "$tkeys" "$tmp/kr" "$tmp/krb"
@@ -254,6 +255,10 @@ refusedrecord() {
 	if ! everify "$tmp/krb" "$tmp/krsig" "$_a"; then
 		counted "$2"
 		hostile "$1" openssl
+		return 0
+	fi
+	if refusedkey "$_a"; then
+		hostile "$1" signing-1
 		return 0
 	fi
 	if [ "$ml" = no ]; then
@@ -389,12 +394,18 @@ b64() {
 }
 
 # sound <receipt JSON file> <reference>: the receipt's form leaves only its signed bytes or its signer
-# to be wrong: exactly its three members, two signature entries, the first naming the mediator, a
+# to be wrong: exactly its three members, two signature entries and maybe a third reserved one (its
+# keyid starting slh-dsa- and its sig base64 as b64 reads it), the first naming the mediator, a
 # payload and a first signature of 64 bytes, both in base64 as b64 reads it.
 sound() {
 	jq -e --arg r "$2" '(keys == ["payload","payloadType","signatures"]) and (.payloadType == "application/vnd.in-toto+json")
-		and (.signatures | length == 2) and (.signatures[0] | keys == ["keyid","sig"]) and .signatures[0].keyid == $r
-		and (.payload | type == "string") and (.signatures[0].sig | type == "string")' "$1" >/dev/null 2>&1 || return 1
+		and (.signatures | length == 2 or length == 3) and (.signatures[0] | keys == ["keyid","sig"]) and .signatures[0].keyid == $r
+		and (.payload | type == "string") and (.signatures[0].sig | type == "string")
+		and (.signatures | length == 2 or (.[2] | type == "object" and keys == ["keyid","sig"]
+			and (.keyid | type == "string" and startswith("slh-dsa-")) and (.sig | type == "string")))' "$1" >/dev/null 2>&1 || return 1
+	if [ "$(jq '.signatures | length' "$1")" = 3 ]; then
+		b64 "$1" '.signatures[2].sig' "$tmp/sound-reserved" || return 1
+	fi
 	b64 "$1" .payload "$tmp/sound-payload" || return 1
 	b64 "$1" '.signatures[0].sig' "$tmp/sound-sig" || return 1
 	[ "$(wc -c <"$tmp/sound-sig" | tr -d ' ')" = 64 ]
@@ -402,13 +413,13 @@ sound() {
 
 # The verify vectors whose receipt is refused for its ML-DSA-87 signature alone, named by hand from the
 # text: each holds the mediator's good Ed25519 signature beside an ML-DSA-87 one made by another key,
-# over the payload alone, under 0.1's context or under none, with one bit flipped, or with its hint
-# not in its one encoding. With an openssl that cannot verify ML-DSA-87, only these may hold a good
+# over the payload alone, under 0.1's context or under none, by the pre-hash variant HashML-DSA, with
+# one bit flipped, or with its hint not in its one encoding. With an openssl that cannot verify ML-DSA-87, only these may hold a good
 # Ed25519 half under the code signature, and each must.
 mlonly="signatures/receipt-ml-dsa-signature-by-another-key.json signatures/receipt-ml-dsa-signature-of-the-payload-alone.json"
 mlonly="$mlonly signatures/receipt-ml-dsa-signature-under-the-context-of-0-1.json signatures/receipt-ml-dsa-signature-with-no-context.json"
 mlonly="$mlonly signatures/receipt-ml-dsa-signature-with-one-bit-flipped.json signatures/receipt-ml-dsa-signature-with-a-hint-not-in-its-one-encoding.json"
-mlonly="$mlonly close/a-close-with-its-ml-dsa-signature-one-bit-flipped.json"
+mlonly="$mlonly signatures/receipt-ml-dsa-signature-by-the-pre-hash-variant.json close/a-close-with-its-ml-dsa-signature-one-bit-flipped.json"
 : >"$tmp/mlonly-seen"
 
 # mlsound <receipt JSON file> <vector file>: the receipt's second entry is the ML-DSA-87 one in form,
@@ -566,23 +577,24 @@ for f in "$V"/*/*.json; do
 			sigcheck "$n" "$g" "$tmp/obj" "$(jq -r .typeUri "$f")" "$(jq -r .reference "$f")"
 			continue
 		fi
-		# A signature the vector refuses: a reference or a sig not of its form, and a key signing-1
-		# refuses by its bytes, are the text's; any other must be refused by openssl.
+		# A signature the vector refuses: a reference or a sig not of its form is the text's; any other
+		# must be refused by openssl, or be one openssl accepts under a key signing-1 refuses by its
+		# bytes, which is the text's, signing-1's.
 		reference=$(jq -r .reference "$f")
 		if ! jq . "$tmp/in" >"$tmp/obj" 2>/dev/null || ! pub "$reference" >/dev/null; then
 			hostile "$n" form
-		elif refusedkey "$reference"; then
-			hostile "$n" signing-1
 		elif ! jq -e '.sig | type == "string" and test("^[0-9a-f]{128}$")' "$tmp/obj" >/dev/null 2>&1; then
 			hostile "$n" form
 		elif rebuilt "$n" 'del(.sig)' "$tmp/obj" "$tmp/u"; then
 			pae "$(jq -r .typeUri "$f")" "$tmp/u" "$tmp/sb"
 			jq -r .sig "$tmp/obj" | hex2bin >"$tmp/sig"
-			if everify "$tmp/sb" "$tmp/sig" "$reference"; then
-				bad "$n: openssl verifies a signature the vector refuses"
-			else
+			if ! everify "$tmp/sb" "$tmp/sig" "$reference"; then
 				counted "$g"
 				hostile "$n" openssl
+			elif refusedkey "$reference"; then
+				hostile "$n" signing-1
+			else
+				bad "$n: openssl verifies a signature the vector refuses"
 			fi
 		fi
 		;;
@@ -947,6 +959,11 @@ for v in $hostiles; do
 	[ "$c" -eq 1 ] || bad "$v: a vector of the hostile set read $c times, not once"
 done
 printf '%s\n' $hostiles >"$tmp/hostiles"
+# A vector of the class small-order is refused for its key alone: openssl accepts its Ed25519
+# signature, and signing-1 refuses the key by its bytes.
+for v in $(awk '$1 == "small-order" { print $2 ".json" }' "$V/hostile.txt" 2>/dev/null); do
+	awk -v v="$v" '$1 == v && $2 == "signing-1"' "$tmp/hostile" | grep -q . || bad "$v: a vector of the class small-order whose Ed25519 signature openssl does not accept under its small-order key"
+done
 awk 'FILENAME == ARGV[1] { in_set[$1] = 1; next } $1 in in_set' "$tmp/hostiles" "$tmp/hostile" >"$tmp/hostile-read"
 for how in openssl signing-1 form text not-checked; do
 	c=$(awk -v h="$how" '$2 == h' "$tmp/hostile-read" | wc -l | tr -d ' ')
