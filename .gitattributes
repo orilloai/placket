@@ -1,0 +1,13 @@
+# Files a generator writes, which GitHub folds in a diff. Each names the command that writes it.
+# The conformance vectors: cd vectors && go run ./<group>, for each group.
+vectors/**/*.json linguist-generated=true
+# The coverage list is written by hand.
+vectors/coverage.json -linguist-generated
+# The demo's recorded run, the files of a run of scripts/demo.sh.
+scripts/demo/** linguist-generated=true
+# The mediator API's worked example and its replies: go run ./api/internal/gen, and go test ./api -update.
+api/testdata/worked/** linguist-generated=true
+api/testdata/replies/** linguist-generated=true
+# The references: go run ./adapters/cli/gen, and go run ./api/gen.
+docs/reference/cli.md linguist-generated=true
+docs/reference/mediator-api.md linguist-generated=true
