@@ -117,17 +117,17 @@ func TestAQuestionIdThatIsNotUTF8IsRefused(t *testing.T) {
 	must(t, a.as("decider", "answer", "--question", q)...)
 }
 
-// TestBindRefusesFlagsThatAreNotUTF8 binds with an actor, a role, a mediator, the custody, or an
-// issuer, a subject or a checker holding a byte that is not UTF-8: each is tool error usage, prints
-// no binding and writes no identity's opening.
+// TestBindRefusesFlagsThatAreNotUTF8 binds with an actor, a role, a mediator, the custody or a
+// checker holding a byte that is not UTF-8: each is tool error usage, prints no binding and writes no
+// identity's opening.
 func TestBindRefusesFlagsThatAreNotUTF8(t *testing.T) {
 	t.Parallel()
 	a := newAccord(t, "p1", "p2")
 	policy := filepath.Join(a.dir, "policy.json")
 	out := t.TempDir()
 	flags := map[string]string{"--actor": a.refs["p1"], "--role": "peer", "--mediator": a.refs["mediator"], "--custody": a.refs["principal"],
-		"--issuer": "https://accounts.example", "--subject": "p1", "--checker": a.refs["operator"]}
-	for _, bad := range []string{"--actor", "--role", "--mediator", "--custody", "--issuer", "--subject", "--checker"} {
+		"--identity": writeIdentity(t, t.TempDir(), "identity.json", bindIdentity), "--checker": a.refs["operator"]}
+	for _, bad := range []string{"--actor", "--role", "--mediator", "--custody", "--checker"} {
 		args := []string{"bind", "--key", a.key("principal"), "--until", "2099-01-01T00:00:00Z", "--policy", policy, "--out", out}
 		for f, v := range flags {
 			if f == bad {

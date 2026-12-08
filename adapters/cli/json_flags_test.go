@@ -101,8 +101,7 @@ var commandFlags = []commandRow{
 		"role":     {input, "each role goes into the one binding it makes", nil},
 		"policy":   {input, "the policy whose hash the one binding names", nil},
 		"custody":  {input, "who holds the actor's key, in the one binding it makes", nil},
-		"issuer":   {input, "the issuer the one binding's identity commits to", nil},
-		"subject":  {input, "the subject the one binding's identity commits to", nil},
+		"identity": {input, "the issuer and the subject the one binding's identity commits to", nil},
 		"checker":  {input, "who checked the one binding's identity", nil},
 		"out":      {input, "the one directory it writes the one identity's opening to", nil}}},
 	{words: []string{"founding"}, flags: map[string]flagUse{
