@@ -114,3 +114,17 @@ func TestAnAnswerBesideAnErrorIsNone(t *testing.T) {
 		}
 	}
 }
+
+// TestAJudgeTheBudgetLeftIsUnasked runs two decide judges with a budget of 500 ms, the first taking
+// 1.5 s: the first was asked and timed out, and the second, never called, is timeout and unasked,
+// so no judgment receipt names it (receipt-13).
+func TestAJudgeTheBudgetLeftIsUnasked(t *testing.T) {
+	t.Parallel()
+	a, b := &deadlines{wait: 1500 * time.Millisecond}, &deadlines{}
+	s := judge.Stack{configured("a", setup.Decide, 0, a), configured("b", setup.Decide, 0, b)}
+	_, recs := judge.Run(context.Background(), s, request, 500*time.Millisecond)
+	if len(recs) != 2 || recs[0].Unasked || recs[0].Error != string(judge.CodeTimeout) ||
+		!recs[1].Unasked || recs[1].Error != string(judge.CodeTimeout) || len(b.at) != 0 {
+		t.Fatalf("records: a unasked %v %q, b unasked %v %q, b asked %d times", recs[0].Unasked, recs[0].Error, recs[1].Unasked, recs[1].Error, len(b.at))
+	}
+}

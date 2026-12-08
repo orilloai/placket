@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"reflect"
 	"testing"
+	"time"
 
 	"github.com/orilloai/placket/core/receipts"
 )
@@ -71,5 +72,28 @@ func TestTheWindowJournalsEachAdvisersCall(t *testing.T) {
 	want := []string{"judgment pass decide a", "crossing pass ok a", "judgment block advise b"}
 	if got := j.journaled(t); !reflect.DeepEqual(got, want) {
 		t.Fatalf("receipts.jsonl holds %q, want %q", got, want)
+	}
+}
+
+// TestAJudgeTheBudgetLeftHasNoReceipt stacks a, held past a budget of 500 ms, and b: a was asked and
+// timed out, so its judgment receipt, none, decide, comes before the ask; b, never called, has a
+// line in judged/, timeout, and no judgment receipt (receipt-13).
+func TestAJudgeTheBudgetLeftHasNoReceipt(t *testing.T) {
+	t.Parallel()
+	j := newJudged(t, []string{"a", "b"}, uses("a", "decide", "b", "decide"), false)
+	j.fakes["a"].hold = make(chan struct{})
+	cfg := j.window(t)
+	cfg.Budget = 500 * time.Millisecond
+	start(t, cfg)
+	rep := wait(t, j.giveAsync(t, "proposer", "applier", "r-1", "report", "text", "A report."))
+	if rep.Outcome == nil || rep.Outcome.Verdict != "escalate" || j.fakes["b"].calls.Load() != 0 {
+		t.Fatalf("the report: %+v, b asked %d times", rep.Outcome, j.fakes["b"].calls.Load())
+	}
+	if got, want := j.journaled(t), []string{"judgment none decide a", "crossing escalate maybe "}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("receipts.jsonl holds %q, want %q", got, want)
+	}
+	want := []string{`{"error":"timeout","judge":"a","outcome":"none","use":"decide"}`, `{"error":"timeout","judge":"b","outcome":"none","use":"decide"}`}
+	if got := j.judgedLines(t, rep.Outcome.ReceiptID); !reflect.DeepEqual(got, want) {
+		t.Fatalf("judged lines %v", got)
 	}
 }

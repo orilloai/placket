@@ -189,8 +189,9 @@ func TestAdvisedWritesAReceiptPerAdviseCall(t *testing.T) {
 }
 
 // TestAdvisedOnWhatNoJudgeAdvises holds receipt-13: advice on a give whose rule lists no advise
-// judge writes nothing, and advice for a receipt that is no give's crossing receipt, a close or an
-// unfounded mediator is an error that writes nothing.
+// judge writes nothing, and advice for a receipt that is no give's crossing receipt, a judgment
+// receipt, an accept's closing, its release or no receipt at all, or to an unfounded mediator, is an
+// error that writes nothing.
 func TestAdvisedOnWhatNoJudgeAdvises(t *testing.T) {
 	t.Parallel()
 	m := stackedMediator(t)
@@ -213,6 +214,24 @@ func TestAdvisedOnWhatNoJudgeAdvises(t *testing.T) {
 	}
 	if _, err := (&mediator.Mediator{}).Advised(report.ReceiptID, nil); !errorCode(err, mediator.CodeUnfounded) {
 		t.Fatalf("unfounded: %v", err)
+	}
+
+	// A report asked and accepted with release: its closing and its release, each by the answer.
+	j := judgedMediator(t)
+	asked := giveReport(t, j, 1, nil)
+	d := ptesting.Key(t, "decider").Reference()
+	resolved, err := j.Resolve(d, accept(t, j, d, asked.ReceiptID, true), "2026-11-12T09:01:00Z")
+	if err != nil || len(resolved) != 2 {
+		t.Fatalf("the accept with release: %d, %v", len(resolved), err)
+	}
+	before = j.Receipts()
+	for name, id := range map[string]string{"a closing": resolved[0].ReceiptID, "a release": resolved[1].ReceiptID} {
+		if _, err := j.Advised(id, []composition.Judgment{call("jev", composition.Pass)}); !errorCode(err, mediator.CodeJudged) {
+			t.Fatalf("%s: got %v, want judged", name, err)
+		}
+	}
+	if !reflect.DeepEqual(j.Receipts(), before) {
+		t.Fatal("Advised on an answer's receipt wrote a receipt")
 	}
 }
 
