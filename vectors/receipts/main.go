@@ -633,6 +633,11 @@ func reconcile() []kit.Vector {
 			"receipt-7, receipt-13, crossing-5: a journal of a judge's pass, its give's receipt cut, leaves the give missing for the proposer and nothing unrecorded for the applier",
 			list(passed), kit.Obj{"proposer": keptOf([]any{kenv(1, je.hash)}), "applier": keptOf(nil)},
 			lists(nil, nil, []any{kit.Obj{"actor": "proposer", "seq": 1}}), accord, card))
+		// The same pass, kept by the applier as a delivery it fetched: a judgment receipt is the receipt
+		// of no delivery, so it fails kept.
+		vs = append(vs, reconcileVector("a-kept-judgment-receipt",
+			"section 9 row 3, receipt-13: a judgment receipt that says pass to the applier, kept as a delivery, fails kept",
+			list(passed), kit.Obj{"applier": keptOf(nil, passed)}, kit.Obj{"code": "kept", "actor": "applier", "index": 0}, accord, card))
 	}
 
 	// A change released to the applier: the release receipt is addressed to the applier and echoes the
