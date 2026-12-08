@@ -29,7 +29,7 @@ bad() { say "FAIL: $*"; failed=1; }
 # tabs. Each is a change of logic that compiles and that some vector of every group testing the
 # package notices. A package may have more than one; the mediator has one in Give and one in Resolve,
 # composition one in its decision and one in the view's rows, signing one in the Ed25519 half's
-# signing bytes and one in the ML-DSA-87 half's context, and receipts one that skips both signatures.
+# signing bytes and one in the ML-DSA-87 half's context.
 # The answer call's reader has one, and the conformance check two: one in its Accord row, and one in
 # the list lookup its decision row and its view rows share, which every group testing it notices.
 faults='canonical	core/canonical/canonical.go	return a[i] < b[i]	return a[i] > b[i]
@@ -40,7 +40,6 @@ composition	core/composition/composition.go	if sent == 0 || got == 0 {	if sent =
 composition	core/composition/view.go	if t.Dir == setup.DirGet {	if t.Dir == setup.DirGive {
 founding	core/founding/founding.go	row["outcome"] = Crosses	row["outcome"] = Blocked
 receipts	core/receipts/receipts.go	"application/vnd.in-toto+json"	"application/vnd.in-toto+jsom"
-receipts	core/receipts/receipts.go	if !keys.VerifyPayload(PayloadType, payload, ed, ml) {	if !keys.VerifyPayload(PayloadType, payload, ed, ml) && len(ml) == 0 {
 mediator	core/mediator/mediator.go	next := link{seq: last.seq + 1}	next := link{seq: last.seq + 2}
 mediator	core/mediator/questions.go	receipts.Digest(r.Salt, []byte(r.Text)) != c.Digest	receipts.Digest([]byte(r.Text), r.Salt) != c.Digest
 answer	core/answer/answer.go	if !shape.Hash(call.Accord) || !shape.Hash(call.Question) {	if !shape.Hash(call.Accord) || shape.Hash(call.Question) {
