@@ -28,7 +28,11 @@ func giveReport(t *testing.T, m *mediator.Mediator, seq int64, j *composition.Ju
 	t.Helper()
 	p := ptesting.Key(t, "proposer")
 	msg := message(t, m.Accord(), "report-"+string(rune('0'+seq)), ptesting.Key(t, "applier").Reference(), "report", "A report.", nil)
-	out, err := m.Give(p.Reference(), msg, envelope(t, seq, msg, p), j, "2026-11-12T09:00:00Z")
+	var calls []composition.Judgment
+	if j != nil {
+		calls = []composition.Judgment{*j}
+	}
+	out, err := m.Give(p.Reference(), msg, envelope(t, seq, msg, p), calls, "2026-11-12T09:00:00Z")
 	if err != nil {
 		t.Fatal(err)
 	}

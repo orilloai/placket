@@ -123,6 +123,9 @@ const (
 	// CodeSigner: the ML-DSA-87 signer of the mediator's pair failed, so no receipt was written and
 	// the mediator's state is as it was before the operation (signing-5, record 0020).
 	CodeSigner ErrorCode = "signer"
+	// CodeJudged: an Advised whose receipt id names no give's crossing receipt of the mediator
+	// (receipt-13).
+	CodeJudged ErrorCode = "judged"
 )
 
 // Error is a misuse of the mediator by its caller's program, a record a reload refuses, or an
@@ -165,12 +168,14 @@ func unwritten(err error) *Error {
 var ErrOtherMediator = errors.New("mediator: the set names another mediator")
 
 // An Outcome is a receipt the mediator wrote: its verdict, reason, id and bytes (receipt-1,
-// record 0008).
+// record 0008). A give's outcome also holds, in Judgments, the judgment receipts written before its
+// own, one for each decide judge's call the agreed rule consented to, in order (receipt-13).
 type Outcome struct {
 	Verdict   string
 	Reason    string
 	ReceiptID string
 	Receipt   []byte
+	Judgments []Outcome
 }
 
 type link struct {
@@ -329,12 +334,15 @@ type give struct {
 
 // Give gives the part the message carries, under the envelope, from caller at the time at. The door
 // runs its rows in order (section 4, crossing-6) and a give that fails one is rejected and changes
-// nothing (crossing-7). A give that passes is decided by composition, with the judgment judge, or
-// none when it is nil (composition-7), and its receipt is written before any state changes, naming
-// the terms or the judge as its decider (receipt-11): a pass queues the part for its receiver, an
-// escalate holds it as a question (maybe-1), and a block keeps nothing. Running a judge is not the
-// mediator's: judge is the judgment its caller settled on.
-func (m *Mediator) Give(caller string, message, envelope []byte, judge *composition.Judgment, at string) (Outcome, error) {
+// nothing (crossing-7). A give that passes is decided by composition with the judgment of its decide
+// judges' calls, judged, in the order they were asked: the first call that passes or blocks, among
+// those that name a judge the agreed rule lists to decide (composition-7). The mediator writes a
+// judgment receipt for each such call up to and including that one, and then the give's receipt,
+// naming the terms or the judge as its decider (receipt-11, receipt-13), all before any state
+// changes: a pass queues the part for its receiver, an escalate holds it as a question (maybe-1),
+// and a block keeps nothing. A call whose Verdict is neither Pass nor Block said none; any other call
+// is in no receipt. Running a judge is not the mediator's: judged is what its caller's judges said.
+func (m *Mediator) Give(caller string, message, envelope []byte, judged []composition.Judgment, at string) (Outcome, error) {
 	if !m.founded() {
 		return Outcome{}, failure(CodeUnfounded)
 	}
@@ -349,10 +357,14 @@ func (m *Mediator) Give(caller string, message, envelope []byte, judge *composit
 	if code != "" {
 		return Outcome{}, &Rejection{Code: code}
 	}
-	var j *composition.Judgment
-	if judge != nil {
-		c := *judge
-		j = &c
+	subject := receipts.Subject{Name: g.kind, Digest: g.digest}
+	env := receipts.Envelope{Sender: caller, Seq: g.seq, Hash: g.hash}
+	b := m.batch()
+	calls, j := consented(m.rule(caller, g.to, g.kind), setup.Decide, judged)
+	for _, c := range calls {
+		if err := b.judgment(caller, g.to, subject, env, at, c, setup.Decide); err != nil {
+			return Outcome{}, err
+		}
 	}
 	d := composition.Decide(m.accord, composition.Crossing{From: caller, To: g.to, Kind: g.kind, Judge: j})
 	by := receipts.By{Decider: receipts.ByTerms}
@@ -360,22 +372,19 @@ func (m *Mediator) Give(caller string, message, envelope []byte, judge *composit
 		by = receipts.By{Decider: receipts.ByJudge, Judge: d.Judge}
 	}
 	pair := [2]string{caller, g.to}
-	last := m.chains[pair]
+	last := b.link(pair)
 	next := link{seq: last.seq + 1}
 	pred := receipts.Predicate{
 		Accord: m.accord.ID(), Card: m.accord.Card(), Kind: receipts.KindCrossing,
 		From: caller, To: g.to, Seq: next.seq, Prev: last.id, At: at,
-		Envelope: receipts.Envelope{Sender: caller, Seq: g.seq, Hash: g.hash},
-		Verdict:  string(d.Verdict), Reason: d.Reason, By: by,
+		Envelope: env, Verdict: string(d.Verdict), Reason: d.Reason, By: by,
 	}
-	subject := receipts.Subject{Name: g.kind, Digest: g.digest}
 	receipt, verified, err := receipts.Build(subject, pred, m.key)
 	if err != nil {
 		return Outcome{}, unwritten(err)
 	}
 	id := verified.Statement().ID
 	next.id = id
-	pred.Mediator = m.key.Reference()
 	var delivery []byte
 	var held *question
 	switch d.Verdict {
@@ -386,12 +395,17 @@ func (m *Mediator) Give(caller string, message, envelope []byte, judge *composit
 	case composition.Escalate:
 		held = &question{
 			id: id, asker: caller, receiver: g.to, delivery: g.delivery,
-			envelope: pred.Envelope, subject: subject, roles: d.Rule.To,
+			envelope: env, subject: subject, roles: d.Rule.To,
 			deadline: shape.AddSeconds(at, d.Rule.Timeout), receipt: append([]byte(nil), receipt...),
 		}
 	}
 
 	// Every receipt and delivery is built; only now does the state change.
+	var judgments []Outcome
+	if len(b.outs) > 0 {
+		judgments = b.outs
+	}
+	m.commit(b)
 	m.receipts = append(m.receipts, receipt)
 	m.statements = append(m.statements, verified)
 	m.chains[pair] = next
@@ -402,7 +416,104 @@ func (m *Mediator) Give(caller string, message, envelope []byte, judge *composit
 	if held != nil {
 		m.questions = append(m.questions, held)
 	}
-	return Outcome{Verdict: string(d.Verdict), Reason: d.Reason, ReceiptID: id, Receipt: append([]byte(nil), receipt...)}, nil
+	return Outcome{Verdict: string(d.Verdict), Reason: d.Reason, ReceiptID: id, Receipt: append([]byte(nil), receipt...), Judgments: judgments}, nil
+}
+
+// Advised writes the judgment receipts of a give's advise judges (receipt-13): receiptID is the id
+// of the give's crossing receipt, and judged the calls of its advise judges, in the order asked. It
+// writes a judgment receipt for each call that names a judge the give's agreed rule lists to advise,
+// in that order, at the give's time and after every receipt written before, and returns their
+// outcomes; any other call is in no receipt. Once the Accord is closed it writes none (close-3).
+// A receiptID that names no give's crossing receipt of the mediator, a release included, is
+// CodeJudged, and nothing is written.
+func (m *Mediator) Advised(receiptID string, judged []composition.Judgment) ([]Outcome, error) {
+	if !m.founded() {
+		return nil, failure(CodeUnfounded)
+	}
+	var give *receipts.Statement
+	for _, v := range m.statements {
+		if s := v.Statement(); s.ID == receiptID && s.ID != "" {
+			give = &s
+			break
+		}
+	}
+	if give == nil || give.Predicate.Kind != receipts.KindCrossing || give.Predicate.By.Decider == receipts.ByAnswer {
+		return nil, failure(CodeJudged)
+	}
+	if m.closed != nil {
+		return []Outcome{}, nil
+	}
+	p := give.Predicate
+	calls, _ := consented(m.rule(p.From, p.To, give.Subject.Name), setup.Advise, judged)
+	b := m.batch()
+	for _, c := range calls {
+		if err := b.judgment(p.From, p.To, give.Subject, p.Envelope, p.At, c, setup.Advise); err != nil {
+			return nil, err
+		}
+	}
+	m.commit(b)
+	return append([]Outcome{}, b.outs...), nil
+}
+
+// rule is the judges of the agreed rule of a crossing from, to of kind, as composition finds it with
+// no judgment: listed only where both sides consented to them (composition-7).
+func (m *Mediator) rule(from, to, kind string) []setup.Judge {
+	d := composition.Decide(m.accord, composition.Crossing{From: from, To: to, Kind: kind})
+	if d.Verdict != composition.Escalate {
+		return nil
+	}
+	return d.Rule.Judges
+}
+
+// consented returns the calls of judged that name a judge the rule lists with use u, in the order
+// given, each a copy; for decide, up to and including the first that passes or blocks, which it also
+// returns as the judgment composition is given (composition-7, receipt-13). Any other call is none.
+func consented(rule []setup.Judge, u setup.Use, judged []composition.Judgment) ([]composition.Judgment, *composition.Judgment) {
+	var out []composition.Judgment
+	for _, c := range judged {
+		if !lists(rule, c.Name, u) {
+			continue
+		}
+		out = append(out, c)
+		if u == setup.Decide && (c.Verdict == composition.Pass || c.Verdict == composition.Block) {
+			j := c
+			return out, &j
+		}
+	}
+	return out, nil
+}
+
+// link is the last receipt of the pair, as the batch leaves it.
+func (b *batch) link(pair [2]string) link {
+	if l, ok := b.chains[pair]; ok {
+		return l
+	}
+	return b.m.chains[pair]
+}
+
+// judgment writes the judgment receipt of a judge's call about a give (receipt-13): from the giver to
+// the receiver, of the given part, with the give's envelope and time, by the judge, its verdict what
+// the judge said, pass, block or none, and its reason the use u the agreed rule grants the judge.
+func (b *batch) judgment(from, to string, subject receipts.Subject, env receipts.Envelope, at string, c composition.Judgment, u setup.Use) error {
+	verdict := receipts.VerdictNone
+	if c.Verdict == composition.Pass || c.Verdict == composition.Block {
+		verdict = string(c.Verdict)
+	}
+	_, _, err := b.write(subject, receipts.Predicate{
+		Kind: receipts.KindJudgment, From: from, To: to, At: at, Envelope: env,
+		Verdict: verdict, Reason: string(u), By: receipts.By{Decider: receipts.ByJudge, Judge: c.Name},
+	})
+	return err
+}
+
+// lists reports whether the rule lists the judge name with use u.
+func lists(rule []setup.Judge, name string, u setup.Use) bool {
+	for _, j := range rule {
+		if j.Name == name && j.Use == u {
+			return true
+		}
+	}
+	return false
 }
 
 // admit runs the door's rows over a give, in order (section 4), and returns what they read, or the

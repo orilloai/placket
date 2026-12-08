@@ -43,12 +43,13 @@ func call(name string, v composition.Verdict) composition.Judgment {
 // none is a call that said neither pass nor block.
 const none composition.Verdict = "none"
 
-// judgmentsOf is what each judgment outcome states: its verdict and reason, and its receipt's kind,
-// by, pair, subject, envelope and time.
+// judged is what a judgment outcome states: its verdict and reason, and its receipt's kind and judge.
 type judged struct {
 	verdict, reason, kind, judge string
 }
 
+// judgmentsOf reads what each outcome states, checking that its receipt states the same verdict and
+// reason.
 func judgmentsOf(t *testing.T, m *mediator.Mediator, outs []mediator.Outcome) []judged {
 	t.Helper()
 	var got []judged
