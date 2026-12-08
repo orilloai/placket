@@ -75,9 +75,9 @@ type Decision struct {
 }
 
 // A Report is what Check found (verify-2): the mediator the receipts were verified under, the
-// verified subset, each crossing and resolution receipt's decision, whether the card's module is the trusted one, and with a
-// founding set its operator, how many members that operator is principal of, the number of members,
-// and the number of answer calls given that match no receipt.
+// verified subset, each crossing and resolution receipt's decision, whether the card's module is the
+// trusted one, and with a founding set its operator, how many members that operator is principal of,
+// the number of members, and the number of answer calls given that match no receipt.
 type Report struct {
 	Mediator string
 	// Close is the id of the close receipt the list holds, and empty when it holds none (close-4).
