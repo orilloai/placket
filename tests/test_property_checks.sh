@@ -221,6 +221,7 @@ P41	core/mediator/mediator.go	if err := b.judgment(caller, g.to, subject, env, a
 P41	core/mediator/mediator.go	if err := b.judgment(p.From, p.To, give.Subject, p.Envelope, p.At, c, setup.Advise); err != nil {	if err := error(nil); err != nil && c.Name == "" {	core/mediator:TestAdvisedWritesAReceiptPerAdviseCall
 P41	adapters/local/window.go	if err := w.j.AddReceipts(append(receiptsOf(out.Judgments), out.Receipt)); err != nil {	if err := w.j.AddReceipts([][]byte{out.Receipt}); err != nil {	adapters/local:TestTheWindowJournalsEachJudgesCall
 P41	adapters/local/window.go	outs, err := w.m.Advised(res.receipt, calls(res.records))	outs, err := []mediator.Outcome(nil), error(nil)	adapters/local:TestTheWindowJournalsEachAdvisersCall
+P41	core/mediator/reload.go	if s.Predicate.Kind == receipts.KindJudgment {	if false {	core/mediator:TestReloadTakesNoSequenceFromAJudgmentReceipt
 A1	tools/guard/core.go	if !ok || upwardRE.MatchString(p) {	if !ok || upwardRE.MatchString(p) && false {	tools/guard:TestCoreChecks/imports-adapters
 A1	tools/guard/modules.go	if !ok || recipeUpwardRE.MatchString(p) {	if !ok || recipeUpwardRE.MatchString(p) && false {	tools/guard:TestChecks/recipes-adapters
 A1	tools/guard/modules.go	n == "go.work" || n == "go.work.sum"	n == "go.work.sum"	tools/guard:TestChecks/root-workspace
