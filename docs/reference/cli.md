@@ -180,7 +180,7 @@ Exit codes: `0`, `3`.
 
 Sign, as a principal, a binding that gives an actor its roles under one mediator and one policy until a time and says who holds its key, and print it.
 
-Usage: `placket bind --key <file> --actor <actor> --mediator <actor> --until <time> --role <role>... --policy <file> --custody <actor> [--issuer <text> --subject <text> --checker <actor> [--out <dir>]]`
+Usage: `placket bind --key <file> --actor <actor> --mediator <actor> --until <time> --role <role>... --policy <file> --custody <actor> [--identity <file> --checker <actor> [--out <dir>]]`
 
 | Flag | Required | Default | What it is |
 |---|---|---|---|
@@ -191,9 +191,8 @@ Usage: `placket bind --key <file> --actor <actor> --mediator <actor> --until <ti
 | `--role <role>` | yes |  | A role the binding gives, such as `decider`; given once per role. |
 | `--policy <file>` | yes |  | The founding set's policy, whose typed hash the binding names. |
 | `--custody <actor>` | yes |  | The actor reference of whoever holds the actor's key: the actor itself, its principal, the mediator's operator or another party. |
-| `--issuer <text>` | no |  | The authority that names the actor, such as a sign-in provider; given with --subject and --checker, the binding names the actor's identity as a commitment. |
-| `--subject <text>` | no |  | The actor's name under the issuer; given with --issuer and --checker. |
-| `--checker <actor>` | no |  | The actor reference of whoever checked the issuer and the subject; given with --issuer and --subject. |
+| `--identity <file>` | no |  | A file holding the actor's identity, one object of exactly `issuer`, the authority that names the actor, such as a sign-in provider, and `subject`, the actor's name under it; given with --checker, the binding names the identity as a commitment. |
+| `--checker <actor>` | no |  | The actor reference of whoever checked the identity; given with --identity. |
 | `--out <dir>` | no | `.` | The directory the identity's opening is written to, as `<hex of the actor reference>.identity.json`, mode 0600; a file already there is never replaced. |
 | `--json` | no |  | Print the result as one JSON object on standard output. |
 
