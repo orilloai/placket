@@ -498,13 +498,14 @@ func Reconcile(mediator []byte, accord, card string, presented [][]byte, kept []
 	}
 	parties := append([]Kept(nil), kept...)
 	sort.SliceStable(parties, func(i, j int) bool { return canonical.Less(parties[i].Actor, parties[j].Actor) })
-	// Row 3.
+	// Row 3: a crossing or resolution receipt that passed to the party. A judgment receipt queued
+	// nothing, so it is no delivery (receipt-13).
 	delivered := make([][]string, len(parties))
 	for pi, k := range parties {
 		for i, r := range k.Delivered {
 			st, cl, code := one(r, keys)
 			if code != "" || cl != nil || st.Predicate.Accord != accord || st.Predicate.Card != card ||
-				st.Predicate.Verdict != pass || st.Predicate.To != k.Actor {
+				st.Predicate.Verdict != pass || st.Predicate.Kind == KindJudgment || st.Predicate.To != k.Actor {
 				return Report{}, &Error{Code: CodeKept, Index: i, Actor: k.Actor}
 			}
 			delivered[pi] = append(delivered[pi], st.ID)
