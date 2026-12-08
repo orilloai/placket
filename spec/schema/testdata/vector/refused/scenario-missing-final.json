@@ -12,7 +12,8 @@
           "applier"
         ],
         "sig": "1830a9546d5d304f7ed1dfef4edc2505b7101056240f2dd0265df860f44edae187e347d6617ae6e07d9a7ad8f004473511687a0a6a9e85cb8a2f858ec4270e05",
-        "until": "2027-11-12T00:00:00Z"
+        "until": "2027-11-12T00:00:00Z",
+        "custody": "ed25519:534b70c488c3bdeb57b19682f11c7d18cdb43087760a253b4fb0cb8f6d251b99"
       },
       {
         "actor": "ed25519:bd1f151e8df833afd6d6758375655dfdf2099acc4bc9100b0f292937773b3b0a",
@@ -23,7 +24,8 @@
           "proposer"
         ],
         "sig": "9fee9a3aef66890489a125979bf6a185e5b7651e9ce16a2f0b6debe5229f27ae0e5bd26d91d83b8403e14e485370e9f100bbdd72ab23abd65137417e9b6df10f",
-        "until": "2027-11-12T00:00:00Z"
+        "until": "2027-11-12T00:00:00Z",
+        "custody": "ed25519:534b70c488c3bdeb57b19682f11c7d18cdb43087760a253b4fb0cb8f6d251b99"
       },
       {
         "actor": "ed25519:f6d4d58bc4586df0ad896a617867d6e12e2ec318bf26edd23a1f18de99039f41",
@@ -34,7 +36,8 @@
           "decider"
         ],
         "sig": "4e7f7e08c46401199b1d1a21fd6cab785cef29f1019d453fb73f3ca8ac289bb49504f9c2ae94965cca9935de2436f659853b9b184779ef1a412a499c2f15e20b",
-        "until": "2027-11-12T00:00:00Z"
+        "until": "2027-11-12T00:00:00Z",
+        "custody": "ed25519:534b70c488c3bdeb57b19682f11c7d18cdb43087760a253b4fb0cb8f6d251b99"
       }
     ],
     "card": {

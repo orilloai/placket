@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://placket.tech/schema/0.2/binding.json",
   "title": "Binding",
-  "description": "A principal's statement of the roles an actor holds under one mediator and one policy, named by the typed hash of the founding set's policy, until a time, signed by the principal under https://placket.tech/binding/0.2 (setup-contract-2, setup-contract-3).",
+  "description": "A principal's statement of the roles an actor holds under one mediator and one policy, named by the typed hash of the founding set's policy, until a time, of who holds the actor's key, and optionally of who the actor is, held as a salted commitment with who checked it, signed by the principal under https://placket.tech/binding/0.2 (setup-contract-2, setup-contract-3, setup-contract-17). That the commitment is the salted digest of an identity's canonical bytes is a rule of the text a schema cannot state.",
   "type": "object",
   "properties": {
     "actor": {
@@ -28,6 +28,25 @@
     "until": {
       "$ref": "timestamp.json"
     },
+    "custody": {
+      "$ref": "reference.json"
+    },
+    "identity": {
+      "type": "object",
+      "properties": {
+        "commitment": {
+          "$ref": "hash.json"
+        },
+        "checker": {
+          "$ref": "reference.json"
+        }
+      },
+      "required": [
+        "commitment",
+        "checker"
+      ],
+      "additionalProperties": false
+    },
     "sig": {
       "type": "string",
       "pattern": "^[0-9a-f]{128}$"
@@ -40,6 +59,7 @@
     "policy",
     "mediator",
     "until",
+    "custody",
     "sig"
   ],
   "additionalProperties": false

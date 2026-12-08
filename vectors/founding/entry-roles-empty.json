@@ -7,35 +7,42 @@
     "bindings": [
       {
         "actor": "ed25519:375dea8c4519dbae84fc9eb513e97eb4b693968ef37d52ac10da7b79250c6a22",
+        "custody": "ed25519:30f97501d13dd5589fc04e36ba98ccca1e44f52c1b3f578f1aca3c57c2181fbc",
+        "identity": {
+          "checker": "ed25519:30f97501d13dd5589fc04e36ba98ccca1e44f52c1b3f578f1aca3c57c2181fbc",
+          "commitment": "sha256:b0eb99107cbfbc04ee5e31ce6f08af991b2506b6e31982f2b10893a51b5e7c85"
+        },
         "mediator": "ed25519:84254f9d593b0f7811b18c00b656a70fe1a9595ed353c73286ea83d300226ed3",
         "policy": "sha256:456b1b2da9dedfedcd64e7bee1b43139553b77cc0e05435245826adf51c14bff",
         "principal": "ed25519:7953e3ee4311c21f4990662dbe506689868533db6fb93a77351351e8d6119574",
         "roles": [
           "decider"
         ],
-        "sig": "894903758eb504f01268598134debf5dcd4239e03fcde68fbfecb117d7bf110ef3f7483c09125cb8bf38fe85575f0d2c890bcd8d1122d78e17bead55a87b8c04",
+        "sig": "bcb9b066b1f8185d92a4674b0b0bf75f84bdf773934f0cd794614a2817dcc72d43bd87c573b2a28ba71f2290c0069524bffedf95c74198973ee7b60dd8a3f504",
         "until": "2027-11-12T00:00:00Z"
       },
       {
         "actor": "ed25519:7cf35b36b9d57c62b9f3d5be2eb4d39147afa1b7625cd0032443523254df3bea",
+        "custody": "ed25519:30f97501d13dd5589fc04e36ba98ccca1e44f52c1b3f578f1aca3c57c2181fbc",
         "mediator": "ed25519:84254f9d593b0f7811b18c00b656a70fe1a9595ed353c73286ea83d300226ed3",
         "policy": "sha256:456b1b2da9dedfedcd64e7bee1b43139553b77cc0e05435245826adf51c14bff",
         "principal": "ed25519:7953e3ee4311c21f4990662dbe506689868533db6fb93a77351351e8d6119574",
         "roles": [
           "proposer"
         ],
-        "sig": "143f02b42a1dd2b7ad59f75b0078136cc54eadf57e4dc698ca60cd8e9e825bbbd6b713c1dc7ebd747b5dccb96c7d01efb4d818dae6cf50ee85edf563ac534b0e",
+        "sig": "022c5cf580c57d37406a907555b7a1af8b9b8520a2a02a3e02195da4b0c087c4cc8dc58bddefc047d7e61872c25ae8a66e295c75e3f129039406960efed5d803",
         "until": "2027-11-12T00:00:00Z"
       },
       {
         "actor": "ed25519:a80586279ba17c5360b029018bf025be0169fdb02087e77301774c99eed92117",
+        "custody": "ed25519:7953e3ee4311c21f4990662dbe506689868533db6fb93a77351351e8d6119574",
         "mediator": "ed25519:84254f9d593b0f7811b18c00b656a70fe1a9595ed353c73286ea83d300226ed3",
         "policy": "sha256:456b1b2da9dedfedcd64e7bee1b43139553b77cc0e05435245826adf51c14bff",
         "principal": "ed25519:7953e3ee4311c21f4990662dbe506689868533db6fb93a77351351e8d6119574",
         "roles": [
           "applier"
         ],
-        "sig": "af28d38779cf0e588f7781ed7ed5281ec9fcdafab3cf522c6671e3b49fd9be70749eb27c844ea51b7b799e7525bef21d4a8f5249743508635b68ded1ffa9240c",
+        "sig": "2e6af49d81b58f3684b61c8e9c8b8f427e2b8996b7ca28e3725337eb27f7bb3c0a23b634d93d2bfa0a517306e2cc27742ce0b813dcfe241aa47a02d0b7bc2500",
         "until": "2027-11-12T00:00:00Z"
       }
     ],

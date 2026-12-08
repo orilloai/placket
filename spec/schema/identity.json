@@ -1,0 +1,36 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://placket.tech/schema/0.2/identity.json",
+  "title": "Identity opening",
+  "description": "What opens a binding's identity commitment (setup-contract-17): the identity, an issuer and a subject, each a non-empty string, and the 32-byte salt its principal minted, in lowercase hex. Its principal keeps it, and no founding set, receipt or other record holds it. That the salted digest of the identity's canonical bytes is the binding's commitment is a rule of the text a schema cannot state.",
+  "type": "object",
+  "properties": {
+    "identity": {
+      "type": "object",
+      "properties": {
+        "issuer": {
+          "type": "string",
+          "minLength": 1
+        },
+        "subject": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "issuer",
+        "subject"
+      ],
+      "additionalProperties": false
+    },
+    "salt": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    }
+  },
+  "required": [
+    "identity",
+    "salt"
+  ],
+  "additionalProperties": false
+}

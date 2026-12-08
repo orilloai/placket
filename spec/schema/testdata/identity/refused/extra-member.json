@@ -1,0 +1,8 @@
+{
+  "identity": {
+    "issuer": "https://accounts.example",
+    "subject": "12345"
+  },
+  "salt": "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd",
+  "commitment": "sha256:abababababababababababababababababababababababababababababababab"
+}

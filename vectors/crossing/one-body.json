@@ -1,22 +1,22 @@
 {
   "acceptances": [
     {
-      "accord": "sha256:c959157b19d7013708fc5d29a909bc4a299162a53623a697d6e667a17bd92468",
+      "accord": "sha256:05828733958b1cde8f350bb8019b35edf30c178ad1d85bac42ab710366905e09",
       "from": "ed25519:375dea8c4519dbae84fc9eb513e97eb4b693968ef37d52ac10da7b79250c6a22",
-      "sig": "34d8d6eddd8d16326eb28501fec80d843704b72a8cc99f495dcd67e432223c9a3f06ea08fdf18190ab75d1fc08c4a926b6079ac134ad435c0980083c7216610e",
-      "view": "sha256:54fe5c72d9ca6b4de3c623d84d8c4b54516f44d26abf86613c7e71580d34d4ce"
+      "sig": "d528b896e8509b7245e78ae9956db5ed5058253e09a3f5de324f04a0498fcedca9287471e42e158fac34b9361393acbe22ced4b18acd55b21530bfdd7f89fb0d",
+      "view": "sha256:601e38d479667ffb91a8d10e2cf96c36a0bd0aff94ebc840b9d26412e345a702"
     },
     {
-      "accord": "sha256:c959157b19d7013708fc5d29a909bc4a299162a53623a697d6e667a17bd92468",
+      "accord": "sha256:05828733958b1cde8f350bb8019b35edf30c178ad1d85bac42ab710366905e09",
       "from": "ed25519:7cf35b36b9d57c62b9f3d5be2eb4d39147afa1b7625cd0032443523254df3bea",
-      "sig": "0c2dc694f23d15fb29d65b8ca2175a32a73d7a95f434bb63c135deefb611238302f04db38e2b41bd6b26253ce903480039642b8e2358833d970f97937461ad06",
-      "view": "sha256:277435419237bfd4dc4baa0a4c3b2702375b58e001a32c03c5fd1af3ce4ed667"
+      "sig": "92e836932a648b4448017a2b0380df3387603d05d82947490a4c3fc5bfd3abc2d7f033a9afdc74b246ce901e37517ecbfeb8385aa1e11517580160f568017302",
+      "view": "sha256:0b258d342f6b3d1e45b66308f07b9545e158a2e556236f1322b6efcaf9b4787d"
     },
     {
-      "accord": "sha256:c959157b19d7013708fc5d29a909bc4a299162a53623a697d6e667a17bd92468",
+      "accord": "sha256:05828733958b1cde8f350bb8019b35edf30c178ad1d85bac42ab710366905e09",
       "from": "ed25519:a80586279ba17c5360b029018bf025be0169fdb02087e77301774c99eed92117",
-      "sig": "7691141aaa9faa310540e005c4f898d567fae8ea5cf86864ad3cbc27d6c639691c5b1c8a7553043a369f89f5ce8272469d185431453f835998548d414711950c",
-      "view": "sha256:d6030909c484b3902f00a1b244273e2fba069feb459168c1b45d0e9a7d7ff9f0"
+      "sig": "d303534f46a3212191e5a601e0d88c43fd3460f188f89fc9666b20e41de01cbb6a07b7c91bfb9cff96584209383f255dfe8afa852bab17d0a4bb087f599e7b0d",
+      "view": "sha256:e6d8ede4f4d7f7af026b6664992804202e95044ffffae8f9e67e0cd89a5c53c6"
     }
   ],
   "final": {
@@ -29,35 +29,42 @@
     "bindings": [
       {
         "actor": "ed25519:375dea8c4519dbae84fc9eb513e97eb4b693968ef37d52ac10da7b79250c6a22",
+        "custody": "ed25519:30f97501d13dd5589fc04e36ba98ccca1e44f52c1b3f578f1aca3c57c2181fbc",
+        "identity": {
+          "checker": "ed25519:30f97501d13dd5589fc04e36ba98ccca1e44f52c1b3f578f1aca3c57c2181fbc",
+          "commitment": "sha256:b0eb99107cbfbc04ee5e31ce6f08af991b2506b6e31982f2b10893a51b5e7c85"
+        },
         "mediator": "ed25519:84254f9d593b0f7811b18c00b656a70fe1a9595ed353c73286ea83d300226ed3",
         "policy": "sha256:9be7866811163fb218273cc74fffb0b0ec6d5fa57ed79dd2bd2b599e9da56550",
         "principal": "ed25519:7953e3ee4311c21f4990662dbe506689868533db6fb93a77351351e8d6119574",
         "roles": [
           "decider"
         ],
-        "sig": "3c288cce33070a40c75e7e04a193cddc2a4fcb442b2c41baef6855cb49f378be2e188dc2e997b79f7535d17a93fe89c8e1f0560ace303c68fee2741b9abb410f",
+        "sig": "8c760f0f21a815b88fb69974c35a7bc2dac751acbfab53a17527651269d48ebe63979950b6ad957bcacab878b4e86f13b895a274a36e2f4bb4a8875d684de103",
         "until": "2027-11-12T00:00:00Z"
       },
       {
         "actor": "ed25519:7cf35b36b9d57c62b9f3d5be2eb4d39147afa1b7625cd0032443523254df3bea",
+        "custody": "ed25519:30f97501d13dd5589fc04e36ba98ccca1e44f52c1b3f578f1aca3c57c2181fbc",
         "mediator": "ed25519:84254f9d593b0f7811b18c00b656a70fe1a9595ed353c73286ea83d300226ed3",
         "policy": "sha256:9be7866811163fb218273cc74fffb0b0ec6d5fa57ed79dd2bd2b599e9da56550",
         "principal": "ed25519:7953e3ee4311c21f4990662dbe506689868533db6fb93a77351351e8d6119574",
         "roles": [
           "proposer"
         ],
-        "sig": "232c1527d0079d5954dd58f42e6f6cc23a6bf350d6ca868e879dbf198ac623fe9858ffad65fc217bc3fdc13cc85256432ce2ec19bfcb2a7ef392058ed5230805",
+        "sig": "0ca2d9058e6b9113dd58806485c288cac4e5c70499fa814cbc91f84efd854677bdec6402bc0a57ece324e2128cf891fd206b966f992a5c939e73838e40769c09",
         "until": "2027-11-12T00:00:00Z"
       },
       {
         "actor": "ed25519:a80586279ba17c5360b029018bf025be0169fdb02087e77301774c99eed92117",
+        "custody": "ed25519:7953e3ee4311c21f4990662dbe506689868533db6fb93a77351351e8d6119574",
         "mediator": "ed25519:84254f9d593b0f7811b18c00b656a70fe1a9595ed353c73286ea83d300226ed3",
         "policy": "sha256:9be7866811163fb218273cc74fffb0b0ec6d5fa57ed79dd2bd2b599e9da56550",
         "principal": "ed25519:7953e3ee4311c21f4990662dbe506689868533db6fb93a77351351e8d6119574",
         "roles": [
           "applier"
         ],
-        "sig": "2305c187e55bd28f2f7b591822eb095ff38cfd8cdbd6cf4b00170c281fa23221d0a08210a42c2c3dd9ad6dbe77111d09a032e14304de13f400eeec8066a3d805",
+        "sig": "57cb120889297be79d002282b2658184677d78ddcee8960c2843d42e28a9f3f3ed6a3e334329076f3a5423624950c1450d93933fa2b1a7de8dc8194312814e05",
         "until": "2027-11-12T00:00:00Z"
       }
     ],
@@ -252,9 +259,9 @@
       "as": "proposer",
       "at": "2026-11-12T09:00:00Z",
       "envelope": {
-        "hash": "sha256:3473a9164d63af6528f5da1884c158ea1f7162a4b4749bfd2579b83bf947e669",
+        "hash": "sha256:983a4e8bb2d10ae307fd32cbea66e93d98966ec1184cf6d4f155840353c32f9d",
         "seq": 1,
-        "sig": "ee5119c0127ec1ba7906b751362e89a246e9b45f2f6ffa3bf1ad4a4c84a0f2eef823dee6ef4b9002b1d41fb09325d832fe27248ee7c08c3314ec4e76396a5900"
+        "sig": "47069fbc42433947b299ae3b627f1f4d7e90282c553dc249b2ee681cc34e2cf1dacd641e4c0da7b577d99db4736bff8cc84602544d229f66daf7e3824ad6470f"
       },
       "expect": {
         "rejection": "one-body"
@@ -266,7 +273,7 @@
         "messageId": "body-a",
         "metadata": {
           "https://placket.tech/crossing/0.2": {
-            "accord": "sha256:c959157b19d7013708fc5d29a909bc4a299162a53623a697d6e667a17bd92468",
+            "accord": "sha256:05828733958b1cde8f350bb8019b35edf30c178ad1d85bac42ab710366905e09",
             "to": "ed25519:a80586279ba17c5360b029018bf025be0169fdb02087e77301774c99eed92117"
           }
         },
@@ -292,9 +299,9 @@
       "as": "proposer",
       "at": "2026-11-12T09:01:00Z",
       "envelope": {
-        "hash": "sha256:3419fcad36ed166a903589a0528a66522fd95336cc1b8ee00a58c1ceb85a5e51",
+        "hash": "sha256:21eaf7544a9248f8086e6679889cc701415fa2b2c4de451141dd95efb98ef35c",
         "seq": 1,
-        "sig": "7a5b89384fa0e0ceecfc9804d44aa2c027a7f2f2029273e05d33048afa4b2d5b20ba2344a607fd5b4da55c051be8ba12de7a7192bd3a06feb2df2dfcbf2ecf00"
+        "sig": "392a2480364103826bd3a62d8b2ca9afe2b6aa049511994a1f45b83140e314eb89077d331f2058761a85b5a1d1ef3b741093b844090fb0ecb69aa7a72675570e"
       },
       "expect": {
         "rejection": "one-body"
@@ -306,7 +313,7 @@
         "messageId": "body-b",
         "metadata": {
           "https://placket.tech/crossing/0.2": {
-            "accord": "sha256:c959157b19d7013708fc5d29a909bc4a299162a53623a697d6e667a17bd92468",
+            "accord": "sha256:05828733958b1cde8f350bb8019b35edf30c178ad1d85bac42ab710366905e09",
             "to": "ed25519:a80586279ba17c5360b029018bf025be0169fdb02087e77301774c99eed92117"
           }
         },
@@ -328,9 +335,9 @@
       "as": "proposer",
       "at": "2026-11-12T09:02:00Z",
       "envelope": {
-        "hash": "sha256:77b90cfbfcdb3ad177230e8ae3221d17a61844d4cfe49334e6bda01edec3a38e",
+        "hash": "sha256:b4bbf6df61a46564c7373f02cc2a1166269faa58210da7ff920f27df152162e7",
         "seq": 1,
-        "sig": "07fbea91c9ddc95762fa89141f5738591d575159b833c0d5184c0dc429422f978545c48468384907ac298d1c29b4f97dbdea5eae7129b95664a99de0b15e8606"
+        "sig": "4ea6f556eeb9f58222895d5f0312d9fc4459f2819bb8dff92e2f785ff7500a849ef93594c68d41d2860161dc17a7088a9e6dbdf9d1ba4a78f55c4e5f2d47220b"
       },
       "expect": {
         "rejection": "one-body"
@@ -342,7 +349,7 @@
         "messageId": "body-c",
         "metadata": {
           "https://placket.tech/crossing/0.2": {
-            "accord": "sha256:c959157b19d7013708fc5d29a909bc4a299162a53623a697d6e667a17bd92468",
+            "accord": "sha256:05828733958b1cde8f350bb8019b35edf30c178ad1d85bac42ab710366905e09",
             "to": "ed25519:a80586279ba17c5360b029018bf025be0169fdb02087e77301774c99eed92117"
           }
         },
@@ -365,9 +372,9 @@
       "as": "proposer",
       "at": "2026-11-12T09:03:00Z",
       "envelope": {
-        "hash": "sha256:2797de2fd8de1d220151767cea15e9a3af35dcf62385d0c7bff9d52798391bfb",
+        "hash": "sha256:e8463faa21e5e84f8e6345dfede2bee619ec23428fc5f0e7a4225dc5ad0506a5",
         "seq": 1,
-        "sig": "a5035c99e54f3a115edcb6d391641774bdfe27d3e155343a949ee63c6dd03984f925fdc66f0f492dc6f2fa6bf5729597d8751715dcdb456c90936c1aa91c0d0e"
+        "sig": "63996391903cdf953c494eeac8002f738893232120b41469756bdcbf89f9d17d2f5880f5574e3265d6020a16d29469008460ad25e7a86c111b93e9b91953b309"
       },
       "expect": {
         "rejection": "one-body"
@@ -379,7 +386,7 @@
         "messageId": "body-d",
         "metadata": {
           "https://placket.tech/crossing/0.2": {
-            "accord": "sha256:c959157b19d7013708fc5d29a909bc4a299162a53623a697d6e667a17bd92468",
+            "accord": "sha256:05828733958b1cde8f350bb8019b35edf30c178ad1d85bac42ab710366905e09",
             "to": "ed25519:a80586279ba17c5360b029018bf025be0169fdb02087e77301774c99eed92117"
           }
         },
@@ -402,9 +409,9 @@
       "as": "proposer",
       "at": "2026-11-12T09:04:00Z",
       "envelope": {
-        "hash": "sha256:a4a6304531ce5e0d3d68686baa9e1f6246c28889c5df62262f07b11c27ecdb82",
+        "hash": "sha256:8eaa256c86472aa00d275351691561f1c877f6026b0131e863c97f1074498f9a",
         "seq": 1,
-        "sig": "b2f9783f4fa140aef92829969e301de0104d3173d832df6373b9b4d59b712240b6a66f1506a0f14b065e53bb00487c555ab0126f565b86d185b4e170c6a1ce05"
+        "sig": "1030bd5220950b9d58c41e757a039771c5226f2f3005e6814e1dae530cbb57098d2693842cb046f55362e138c8e17b7bf0e547aca1e7f182086acb82a03e650d"
       },
       "expect": {
         "rejection": "one-body"
@@ -416,7 +423,7 @@
         "messageId": "body-e",
         "metadata": {
           "https://placket.tech/crossing/0.2": {
-            "accord": "sha256:c959157b19d7013708fc5d29a909bc4a299162a53623a697d6e667a17bd92468",
+            "accord": "sha256:05828733958b1cde8f350bb8019b35edf30c178ad1d85bac42ab710366905e09",
             "to": "ed25519:a80586279ba17c5360b029018bf025be0169fdb02087e77301774c99eed92117"
           }
         },
@@ -439,9 +446,9 @@
       "as": "proposer",
       "at": "2026-11-12T09:05:00Z",
       "envelope": {
-        "hash": "sha256:219b91ec893424e305fd315002b3e0e3fea35f56a58fed029deff4f65335dff1",
+        "hash": "sha256:f4befeaae981928e7d4d8487371b6c48f2b2deb2fdc00ad70b5a492774af454c",
         "seq": 1,
-        "sig": "2ddfd4f7bde4785fed8faa29dd5a399eff0d1a51a14a06810bd04dc15ba48a854717df0ca98b88d507064ca71e527915c543a82c42f371484a9e65d9b7250006"
+        "sig": "8e6154710aebc0f60f18b92bf2623daa643a5989e64047f0375a16df75077d7ff982f47547bc69e6259fa4b3b5953667ef46d45587474f9fd5f61528a5a62800"
       },
       "expect": {
         "rejection": "one-body"
@@ -453,7 +460,7 @@
         "messageId": "body-f",
         "metadata": {
           "https://placket.tech/crossing/0.2": {
-            "accord": "sha256:c959157b19d7013708fc5d29a909bc4a299162a53623a697d6e667a17bd92468",
+            "accord": "sha256:05828733958b1cde8f350bb8019b35edf30c178ad1d85bac42ab710366905e09",
             "to": "ed25519:a80586279ba17c5360b029018bf025be0169fdb02087e77301774c99eed92117"
           }
         },
@@ -476,9 +483,9 @@
       "as": "proposer",
       "at": "2026-11-12T09:06:00Z",
       "envelope": {
-        "hash": "sha256:a0dd4e1d82ef25c3925dd63d4d6d41d022d61c0beedf8d92c87f7590103f08f0",
+        "hash": "sha256:ccb86d143e104590b47b78ea26a281bd0cd01f4fd3794dbb77bd7ec68e3932c0",
         "seq": 1,
-        "sig": "b37c381993266b9b2b726d7a94ea7f0abd2273cd5fee93b952dc371e5c9b3e111b8936ddbaa9092612f27a4d8fc6540b47c69178e82d66a1cf60c04f7e797b0e"
+        "sig": "77526b36de6184b72e56eb66702f1ed4c9bd0b3930ec72b738249d645b4f529119d3f22d23bcb2ddda62071fda387c2c0a9847e8417ddf6aa1899cb77c89a10b"
       },
       "expect": {
         "rejection": "one-body"
@@ -490,7 +497,7 @@
         "messageId": "body-g",
         "metadata": {
           "https://placket.tech/crossing/0.2": {
-            "accord": "sha256:c959157b19d7013708fc5d29a909bc4a299162a53623a697d6e667a17bd92468",
+            "accord": "sha256:05828733958b1cde8f350bb8019b35edf30c178ad1d85bac42ab710366905e09",
             "to": "ed25519:a80586279ba17c5360b029018bf025be0169fdb02087e77301774c99eed92117"
           }
         },
