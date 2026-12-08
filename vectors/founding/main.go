@@ -439,6 +439,7 @@ func main() {
 		accepted("long-wait", "setup-contract-5: the set whose maybe term waits the largest timeout founds", kit.LongWait().Open(), at),
 		accepted("unanswered", "setup-contract-5: a set whose maybe rule names a role no binding gives founds, since only the policy's roles must be held", kit.Unanswered().Open(), at),
 		accepted("judged", "setup-contract-1, setup-contract-4: the set of the judge scenarios, whose card lists jev and whose maybe terms list it to decide or to advise, founds", kit.Judged().Open(), at),
+		accepted("stacked", "setup-contract-1, setup-contract-4: the set of the stacked judge scenarios, whose card lists jev and kev and whose maybe terms list both, to decide or one to advise, founds", kit.Stacked().Open(), at),
 		accepted("supersedes", "setup-contract-11: a set whose policy supersedes an earlier Accord, by its id and its close receipt's id, founds", kit.Superseding().Open(), at),
 		accepted("answer-under-maybe", "setup-contract-5: the set in which the asker gets answers under a maybe term founds", kit.AnswerUnderMaybe().Open(), at),
 		accepted("two-waits", "setup-contract-5: the set of the close scenarios, whose two maybe terms wait 3600 and 60 seconds, founds", kit.TwoWaits().Open(), at),

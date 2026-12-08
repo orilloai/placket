@@ -435,6 +435,8 @@ type Scene struct {
 	// closed is the close receipt and its id, {"receiptId","receipt"}, once the scene closed its
 	// Accord (close-2).
 	closed Obj
+	// gives is what each give's receipt states of its give, by the receipt's id (receipt-13).
+	gives map[string]given
 }
 
 // A heldPart is what a question holds (maybe-1): its asker and receiver, the echoed envelope, the
@@ -514,25 +516,70 @@ func (s *Scene) Give(at string, from Key, seq int64, message Obj, to Key, verdic
 	return s.GiveJudged(at, from, seq, message, to, nil, verdict, reason, ByTerms)
 }
 
-// Judgment is a give step's judge: the judgment handed to the decision, a judge's card name and its
-// verdict, pass or block (conformance-vectors-3, composition-7).
-func Judgment(name, verdict string) Obj { return Obj{"name": name, "verdict": verdict} }
+// A Call is a judge's call a step gives (receipt-13): the judge's card name, what it said, pass,
+// block or none, and, derived by hand, the use under which the mediator writes it a judgment
+// receipt, decide or advise, or the empty string when it writes none.
+type Call struct{ Name, Verdict, Use string }
 
-// GiveJudged adds a give step as Give does, with the judgment the step hands the decision, or nil,
-// and the receipt's decider by, each derived by hand (composition-7, receipt-11).
-func (s *Scene) GiveJudged(at string, from Key, seq int64, message Obj, to Key, judgment Obj, verdict, reason string, by any) string {
+// calls is the step's judges: each call's name and verdict, in order (conformance-vectors-3).
+func calls(cs []Call) []any {
+	out := make([]any, len(cs))
+	for i, c := range cs {
+		out[i] = Obj{"name": c.Name, "verdict": c.Verdict}
+	}
+	return out
+}
+
+// A given is what a give's receipt states of the give, which a judgment receipt of it repeats
+// (receipt-13): its pair, its part's kind and digest, its time and its envelope.
+type given struct {
+	from, to     Key
+	kind, digest string
+	at           string
+	eseq         int64
+	ehash        string
+}
+
+// judgments writes a judgment receipt of the give g for each call whose Use is set, in order, and
+// returns their outcomes (receipt-13).
+func (s *Scene) judgments(g given, cs []Call) []any {
+	out := []any{}
+	for _, c := range cs {
+		if c.Use == "" {
+			continue
+		}
+		r, id := s.Write("judgment", g.from, g.to, g.kind, g.digest, g.at, g.from, g.eseq, g.ehash, c.Verdict, c.Use, ByJudge(c.Name))
+		out = append(out, outcome(Verdict{c.Verdict, c.Use}, r, id))
+	}
+	return out
+}
+
+// GiveJudged adds a give step as Give does, with the calls of its decide judges in the order asked,
+// or none, and the receipt's decider by, each derived by hand (composition-7, receipt-11): before the
+// give's receipt it writes a judgment receipt for each call whose Use is set (receipt-13).
+func (s *Scene) GiveJudged(at string, from Key, seq int64, message Obj, to Key, cs []Call, verdict, reason string, by any) string {
 	m := Canon(message)
 	env := Envelope(seq, m, from)
 	p := PartOf(message)
 	meta := p["metadata"].(Obj)[Extension].(Obj)
-	r, id := s.Write("crossing", from, to, meta["kind"].(string), Digest(p), at, from, seq, Hash(m), verdict, reason, by)
+	g := given{from: from, to: to, kind: meta["kind"].(string), digest: Digest(p), at: at, eseq: seq, ehash: Hash(m)}
+	judged := s.judgments(g, cs)
+	r, id := s.Write("crossing", from, to, g.kind, g.digest, at, from, seq, g.ehash, verdict, reason, by)
+	if s.gives == nil {
+		s.gives = map[string]given{}
+	}
+	s.gives[id] = g
+	expect := Obj{"verdict": verdict, "reason": reason, "receiptId": id, "receipt": r}
+	if len(judged) > 0 {
+		expect["judgments"] = judged
+	}
 	step := Obj{
 		"op": "give", "at": at, "as": from.Name,
 		"messageHex": HexOf(m), "envelopeHex": HexOf(Canon(env)),
-		"expect": Obj{"verdict": verdict, "reason": reason, "receiptId": id, "receipt": r},
+		"expect": expect,
 	}
-	if judgment != nil {
-		step["judge"] = judgment
+	if len(cs) > 0 {
+		step["judges"] = calls(cs)
 	}
 	s.steps = append(s.steps, step)
 	d := Obj{"messageId": message["messageId"], "kind": meta["kind"], "salt": meta["salt"]}
@@ -549,10 +596,18 @@ func (s *Scene) GiveJudged(at string, from Key, seq int64, message Obj, to Key, 
 		s.queue(to, d, r, id)
 	case "escalate":
 		s.pending = append(s.pending, id)
-		s.held[id] = heldPart{asker: from, receiver: to, eseq: seq, ehash: Hash(m),
-			kind: meta["kind"].(string), digest: Digest(p), delivery: d, receipt: r}
+		s.held[id] = heldPart{asker: from, receiver: to, eseq: seq, ehash: g.ehash,
+			kind: g.kind, digest: g.digest, delivery: d, receipt: r}
 	}
 	return id
+}
+
+// Advise adds an advise step for the give whose receipt is receipt, with the calls of its advise
+// judges, and writes a judgment receipt for each call whose Use is set, at the give's time, after
+// every receipt written before it (receipt-13).
+func (s *Scene) Advise(receipt string, cs []Call) {
+	judged := s.judgments(s.gives[receipt], cs)
+	s.steps = append(s.steps, Obj{"op": "advise", "receiptId": receipt, "judges": calls(cs), "expect": Obj{"judgments": judged}})
 }
 
 // queue queues for to a delivery of the part's members, with the receipt that passed it

@@ -250,5 +250,25 @@ func main() {
 			verify("closed-closings-at-two-times-then-a-close", "close-4, section 8 row 8: two closings with reason closed, at 09:30 and at 09:31, followed by a close at 09:30: the second closing fails close at its own index, before the close is read", append(two, w[3]), failsAt("close", 3)),
 		)
 	}
+	// receipt-13 and close-4: judgment receipts and a close. In the judged Accord a report jev passes
+	// writes jev's judgment receipt, pass, decide, and the report's pass, which queues it; a digest is
+	// asked. The close's unfetched names the report's receipt, never the judgment receipt, and an
+	// advise judge's call after the close writes nothing.
+	{
+		judged := kit.Judged().Build()
+		s := scene(judged)
+		s.GiveJudged(at(0), kit.Proposer, 1, message(judged, "report-1", "report", kit.Applier), kit.Applier,
+			[]kit.Call{{Name: "jev", Verdict: "pass", Use: "decide"}}, "pass", "ok", kit.ByJudge("jev"))
+		q := s.Give(at(1), kit.Proposer, 2, message(judged, "digest-1", "digest", kit.Applier), kit.Applier, "escalate", "maybe")
+		s.CloseAccord(at(30), nil, []kit.Closing{{Question: q, From: decider}})
+		s.Advise(q, []kit.Call{{Name: "jev", Verdict: "block"}})
+		add("an-advise-judge-after-the-close", "receipt-13, close-3: the digest is asked and the Accord closed; jev's advice on it, given after the close, writes no receipt", s, judged)
+		w := s.Written()
+		vs = append(vs, verify("a-close-after-a-judged-give", "receipt-13, close-4, section 8 rows 8 and 9: a list of jev's judgment receipt, pass, decide, the report's pass, the digest's ask, its closing and the close, whose unfetched names the report's receipt alone, verifies", w, verified(5)))
+		st := kit.CloseStatement(kit.HashOf(judged), kit.HashOf(judged["card"]), kit.Mediator.Ref, at(30), s.Finals(),
+			[]any{kit.Obj{"to": kit.Applier.Ref, "receipt": idOf(w[0])}, kit.Obj{"to": kit.Applier.Ref, "receipt": idOf(w[1])}})
+		c, _ := kit.Receipt(kit.Canon(st), kit.Mediator)
+		vs = append(vs, verify("an-unfetched-judgment-receipt", "receipt-13, close-4, section 8 row 8: a close whose unfetched names jev's judgment receipt, pass, which queued nothing, beside the report's, fails close at its index", append(append([]kit.Obj{}, w[:4]...), c), failsAt("close", 4)))
+	}
 	kit.Main("close", vs)
 }

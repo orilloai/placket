@@ -211,11 +211,23 @@ func main() {
 	}
 	{
 		s := scene(judged)
-		s.GiveJudged(at(0), kit.Proposer, 1, message(judged, "digest-1", "digest", kit.Applier), kit.Applier, kit.Judgment("jev", "pass"), "pass", "ok", kit.ByJudge("jev"))
+		s.GiveJudged(at(0), kit.Proposer, 1, message(judged, "digest-1", "digest", kit.Applier), kit.Applier, []kit.Call{{Name: "jev", Verdict: "pass"}}, "pass", "ok", kit.ByJudge("jev"))
 		add(of(judged, s).vector("a-judge-pass-whose-judge-advises", "verify-2 row 3: a pass by jev where both sides grant jev only to advise is decision", fails("decision", 0)))
 		s = scene(judged)
-		s.GiveJudged(at(0), kit.Proposer, 1, message(judged, "report-1", "report", kit.Applier), kit.Applier, kit.Judgment("jev", "block"), "block", "judge:jev", kit.ByJudge("jev"))
+		s.GiveJudged(at(0), kit.Proposer, 1, message(judged, "report-1", "report", kit.Applier), kit.Applier, []kit.Call{{Name: "jev", Verdict: "block"}}, "block", "judge:jev", kit.ByJudge("jev"))
 		add(of(judged, s).vector("a-judge-block-conforms", "verify-2 row 3: a block by jev where both sides grant jev to decide conforms, the judgment taken as the receipt claims it", conforms(0, 0, 0, true)))
+		s = scene(judged)
+		s.GiveJudged(at(0), kit.Proposer, 1, message(judged, "digest-1", "digest", kit.Applier), kit.Applier, []kit.Call{{Name: "jev", Verdict: "pass", Use: "decide"}}, "escalate", "maybe", kit.ByTerms)
+		add(of(judged, s).vector("a-judgment-receipt-of-a-judge-that-advises", "verify-2 row 3, receipt-13: a judgment receipt by jev with reason decide, where both sides grant jev only to advise, is decision", fails("decision", 0)))
+		s = scene(judged)
+		s.GiveJudged(at(0), kit.Proposer, 1, message(judged, "report-1", "report", kit.Applier), kit.Applier, []kit.Call{{Name: "jev", Verdict: "none", Use: "decide"}}, "escalate", "maybe", kit.ByTerms)
+		q := s.Give(at(1), kit.Proposer, 2, message(judged, "digest-1", "digest", kit.Applier), kit.Applier, "escalate", "maybe")
+		s.Advise(q, []kit.Call{{Name: "jev", Verdict: "block", Use: "advise"}})
+		add(of(judged, s).vector("judgment-receipts-that-conform", "verify-2 row 3, receipt-13: jev's judgment receipt none, decide, of a report whose rule lists jev to decide, and its block, advise, of a digest whose rule lists jev to advise, conform", conforms(0, 0, 0, true)))
+		s = scene(askAndLog)
+		q = s.Give(at(0), kit.Proposer, 1, message(askAndLog, "proposal-1", "proposal", kit.Applier), kit.Applier, "escalate", "maybe")
+		s.Advise(q, []kit.Call{{Name: "jev", Verdict: "none", Use: "advise"}})
+		add(of(askAndLog, s).vector("a-judgment-receipt-under-terms-with-no-judge", "verify-2 row 3, receipt-13: a judgment receipt by jev in the ask-and-log Accord, whose card and terms list no judge, is decision", fails("decision", 1)))
 	}
 	{
 		// The witness row (row 4), each on an accept with release of the worked question.
