@@ -2069,7 +2069,7 @@ A command that is refused, or fails, has the members of its refusal beside what 
 | `key record` | `actor`, the key's actor reference, and `keys`, the key record of the mediator's pair the key file holds (signing-5) |
 | `declare` | `declaration`, the signed declaration |
 | `seal` | `seal`, the seal entry; `opening`, the path of the file the opening was written to, never the opening |
-| `bind` | `binding`, the signed binding; `identity`, the path of the file the identity's opening was written to, never the opening, when the binding names an identity |
+| `bind` | `binding`, the signed binding; `opening`, the path of the file the identity's opening was written to, never the opening, when the binding names an identity |
 | `founding` | `founding`, the founding set; `accord`, its Accord id; `card`, its card hash |
 | `window` | Printed when the window stops. Once it started: `accord`, `card`, `operator`, and `started`, `founded`, `reloaded`, `closed` or `proposed`, and `founded` once every member of a proposed Accord accepted; on a closed Accord, `close`, the close receipt's id |
 | `view` | `view`, the member's own view; `hash`, its typed hash; `lines`, the lines it prints for a person |
@@ -2177,7 +2177,7 @@ The commands that make a key, a declaration, a seal, a binding or a founding set
 - Given a principal's key, an actor, the reference that holds the actor's key, a file holding an issuer and a subject, and the reference that checked them
 - When `bind` runs with them, once without `--json` and once with it
 - Then each binding's `custody` is that reference, its `identity` holds the commitment and the checker, standard error and the object name the identity's opening, a file of mode 0600 that opens the commitment, the two commitments differ, and neither standard output, standard error nor the object holds the issuer, the subject or the salt
-- And the identity's file given without the checker's reference, or either given empty, or a custody or a checker that is not an actor reference, is the command's error `usage`; a file that does not hold exactly a non-empty issuer and a non-empty subject is the command's error `file` with the detail `identity`; and no binding or opening is written
+- And the identity's file given without the checker's reference, or the reference without the file, whether or not either value is empty, or a custody or a checker that is not an actor reference, is the command's error `usage`; a file that cannot be read, or that does not hold exactly a non-empty issuer and a non-empty subject, is the command's error `file` with the detail `identity`; and no binding or opening is written
 - And a binding the command cannot write to standard output is the command's error `file` with the detail `binding`, and the opening written for it is removed
 
 #### Scenario: an empty queue and a delivery
