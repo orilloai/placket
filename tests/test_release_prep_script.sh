@@ -119,13 +119,18 @@ pr)
 *) exit 1 ;;
 esac
 EOF
-# The stand-in for go: the real one, after it adds a line to the file TOUCH names, if any, as a
-# person might edit a file of the clone while the script runs, and, when INTERRUPT is set, sends the
-# script that ran it a TERM, as an interrupt would.
+# The stand-in for go: the real one, after it adds a line to the file TOUCH names, if any and once,
+# as a person might edit a file of the clone while the script runs, and, when INTERRUPT is set, sends
+# the script that ran it a TERM, as an interrupt would. With REPLACE_AFTER_TIDY set, go mod tidy then
+# replaces the core with ./core, as a go.mod the script fails to make a release's would.
 cat >"$tmp/bin/go" <<'EOF'
 #!/bin/sh
-[ -z "${TOUCH:-}" ] || echo 'Edited while the script ran.' >>"$TOUCH"
+[ -z "${TOUCH:-}" ] || grep -qx 'Edited while the script ran.' "$TOUCH" || echo 'Edited while the script ran.' >>"$TOUCH"
 [ -z "${INTERRUPT:-}" ] || kill -TERM "$PPID"
+if [ -n "${REPLACE_AFTER_TIDY:-}" ] && [ "$*" = 'mod tidy' ]; then
+	"$REAL_GO" mod tidy || exit
+	exec "$REAL_GO" mod edit -replace=github.com/orilloai/placket/core=./core
+fi
 exec "$REAL_GO" "$@"
 EOF
 chmod +x "$tmp/bin/gh" "$tmp/bin/go"
@@ -669,6 +674,70 @@ seed_commit 'No go get line' >/dev/null
 sync
 refused "a README with no go get line for the core is refused" 1 \
 	"release-prep: refused: README.md at origin/main has no line go get $core@vX.Y.Z" 0.11.0
+
+# R12: origin/main whose root requires the core at v0.0.0 replaced with ./core, as it may between
+# releases (docs/rules/modules.md): the release drops the replace and requires the core tag, and
+# release-detect takes the release pull request's merge. Then the same with the replace naming the
+# version, v0.0.0 => ./core.
+# detected <name> <version> <base>: release-detect, run in origin, reads the push of release-<version>
+# onto <base> as the release of <version>.
+detected() {
+	same "$1: release-detect takes it" "release $2" "$(cd "$origin" && "$root/scripts/release-detect.sh" \
+		--before "$3" --after "$(git rev-parse "refs/heads/release-$2")" --today 2026-12-10 --release-state none 2>&1)"
+}
+back_to_main
+printf '# placket\n\n```sh\ngo get %s@v0.1.0\n```\n' "$core" >"$seed/README.md"
+cp "$seed/go.mod" "$tmp/go.mod"
+cp "$seed/go.sum" "$tmp/go.sum"
+for form in "$core" "$core v0.0.0"; do
+	case $form in *' '*) v=0.12.1 ;; *) v=0.12.0 ;; esac
+	printf 'module github.com/orilloai/placket\n\ngo 1.27\n\nrequire %s v0.0.0\n\nreplace %s => ./core\n' "$core" "$form" >"$seed/go.mod"
+	(cd "$seed" && go mod tidy) >"$out" 2>&1 || { sed 's/^/    | /' "$out"; echo "FAIL the seed's go mod tidy, replaced"; failed=1; }
+	base=$(seed_commit "The root builds on the core in the tree: replace $form")
+	sync
+	publish "v$v" "$base"
+	run "$v" --date 2026-12-10
+	expect "a release from a root that replaces the core ($form => ./core)" 0 "release-prep: origin/main is $base, and its checks ci and red-green-tests passed
+release-prep: tagged core/v$v at $base and pushed it
+release-prep: release-$v: the root requires core v$v, CHANGELOG.md's Unreleased entries are under $v, dated 2026-12-10, and the README's go get names core@v$v
+$(pushed "$v")
+release-prep: opened https://github.com/orilloai/placket/pull/7" &&
+		released "the release from a replaced core ($form)" "$v" 2026-12-10 "$base" "$base" &&
+		detected "the release from a replaced core ($form)" "$v" "$base"
+	back_to_main
+done
+cp "$tmp/go.mod" "$seed/go.mod"
+cp "$tmp/go.sum" "$seed/go.sum"
+seed_commit 'The root requires the tagged core again' >/dev/null
+sync
+
+# R13: the release command on a root with no replace, as in R1 to R11, passes release-detect too.
+publish v0.12.2 "$(git -C "$origin" rev-parse main)"
+base=$(git -C "$origin" rev-parse main)
+run 0.12.2 --date 2026-12-10
+expect "a release from a root that requires a tagged core" 0 "release-prep: origin/main is $base, and its checks ci and red-green-tests passed
+release-prep: tagged core/v0.12.2 at $base and pushed it
+release-prep: release-0.12.2: the root requires core v0.12.2, CHANGELOG.md's Unreleased entries are under 0.12.2, dated 2026-12-10, and the README's go get names core@v0.12.2
+$(pushed 0.12.2)
+release-prep: opened https://github.com/orilloai/placket/pull/7" &&
+	released "the release from a tagged core" 0.12.2 2026-12-10 "$base" "$base" &&
+	detected "the release from a tagged core" 0.12.2 "$base"
+back_to_main
+
+# R14: a go.mod that still replaces the core once the core is required at its tag fails the run: no
+# release branch is made, and the core tag stays pushed for a run once the step can pass.
+publish v0.12.3 "$base"
+REPLACE_AFTER_TIDY=1
+export REPLACE_AFTER_TIDY
+run 0.12.3 --date 2026-12-10
+unset REPLACE_AFTER_TIDY
+expect "a go.mod that still replaces the core fails the run" 1 "release-prep: origin/main is $base, and its checks ci and red-green-tests passed
+release-prep: tagged core/v0.12.3 at $base and pushed it
+    | go.mod replaces core with ./core
+release-prep: failed: go.mod: core/v0.12.3 is pushed; run release-prep.sh 0.12.3 again once go.mod can pass"
+same "a go.mod that still replaces the core: no release branch here or on origin, and no worktree left" main \
+	"$(git -C "$clone" symbolic-ref --short HEAD; git -C "$clone" status --porcelain; git -C "$clone" for-each-ref 'refs/heads/release-*'
+		git -C "$origin" for-each-ref 'refs/heads/release-*'; git -C "$clone" worktree list --porcelain | grep '^worktree ' | sed 1d)"
 
 # An origin that cannot be fetched.
 git -C "$clone" remote set-url origin "$tmp/missing.git"

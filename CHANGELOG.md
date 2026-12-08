@@ -27,6 +27,7 @@ This file covers the tool and its Go API. Changes to the protocol's frozen forma
 
 ### Fixed
 
+- `make release-prep` (`scripts/release-prep.sh`) drops the root's `replace` of the core, which the root may hold between releases, when it requires the core at the release's tag, and fails unless `go.mod` then holds no `replace` of the core. Before, a release prepared from a root that replaced the core kept the `replace`, and release-detect refused the release pull request's merge.
 - `get --keep`, `result` and `give --wait`, and the `result` tool of `placket mcp`, keep a delivery in `kept.jsonl` before they record its salt in `salts.jsonl`. When the salt cannot be recorded, the body is now in `kept.jsonl` too, where before it was only handed over. When the delivery cannot be kept, its salt is no longer recorded. Their exit codes are unchanged, and so is what they print, but for one case: when neither `kept.jsonl` nor `salts.jsonl` can be written, the error names `kept.jsonl`, the first record that fails, where before it named `salts.jsonl`.
 - The door refuses, with `bad-call`, a `resolve` call whose answer call is not in its canonical form, such as one with a space or its members in another order, before the mediator sees it. It no longer rewrites the answer call into its canonical bytes, so the mediator and the journal get the answer call's bytes exactly as they were sent. Placket's own command line and its MCP tools always send the canonical form and are not affected.
 
