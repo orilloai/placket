@@ -212,7 +212,7 @@ P29	adapters/internal/lines/lines.go	int64(st.Uid) == int64(uid)	int64(st.Uid) >
 P29	adapters/keyfile/keyfile.go	tmp := f.Name()	tmp := f.Name(); _ = os.Chmod(tmp, 0o644)	adapters/keyfile:TestNewWritesASeedFile
 P29	adapters/keyfile/keyfile.go	if err := private(opened); err != nil {	if err := private(opened); err != nil && func() bool { fi, e := os.Lstat(path); return e != nil || fi.Mode()&fs.ModeSymlink == 0 }() {	adapters/keyfile:TestReadFollowsALinkAndChecksItsTarget
 P38	core/setup/setup.go	if b.custody, ok = reference(o["custody"]); !ok {	if b.custody, _ = reference(o["custody"]); false {	core/setup:TestABindingThatDoesNotSayWhoHoldsItsKey
-P38	adapters/cli/table.go	Flag{Name: "custody", Value: "<actor>", Required: true,	Flag{Name: "custody", Value: "<actor>", Required: false,	adapters/cli:TestBindRefusesACustodyOrAnIdentityItCannotName
+P38	adapters/cli/bind.go	if _, isRef := signing.ParseReference(*custody); !isRef {	if _, isRef := signing.ParseReference(*custody); false && !isRef {	adapters/cli:TestBindRefusesACustodyOrAnIdentityItCannotName
 P39	core/setup/setup.go	if !ok || !shape.Only(o, "commitment", "checker") {	if !ok || !shape.Only(o, "commitment", "checker", "", "issuer", "subject") {	core/setup:TestAnIdentityIsOnlyACommitment
 P39	adapters/cli/bind.go	fmt.Fprintln(r.stderr, "opening "+path)	fmt.Fprintln(r.stderr, "opening "+path+" "+string(opening))	adapters/cli:TestBindNamesWhoTheActorIs
 P39	adapters/cli/bind.go	written := writeLine(r.stdout, signed)	written := writeLine(r.stdout, append(signed, opening...))	adapters/cli:TestBindNamesWhoTheActorIs
