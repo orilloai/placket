@@ -201,6 +201,7 @@ P27	adapters/local/reply.go	io.LimitReader(r, MaxReply+1)	io.LimitReader(r, MaxR
 P27	adapters/local/reply.go	case len(b) > MaxReply:	case len(b) > MaxReply+1:	adapters/local:TestAReplyIsReadAtMostOneBytePastMaxReply
 P27	adapters/local/reply.go	case len(b) > MaxReply:	case len(b) > MaxReply && func() bool { _, _ = r.Read(make([]byte, 1)); return true }():	adapters/local:TestAClientReadsNoReplyPastMaxReply
 P27	adapters/local/reply.go	case tooLong:	case tooLong && func() bool { _ = conn.SetReadDeadline(time.Now().Add(time.Second)); _, _ = conn.Read(make([]byte, 1)); return true }():	adapters/local:TestAClientReadsNoReplyPastMaxReply
+P27	adapters/local/reply.go	b, tooLong, err := readReply(conn)	b, tooLong, err := readReply(bufio.NewReaderSize(conn, 1<<20))	adapters/local:TestAClientReadsNoReplyPastMaxReply
 P27	adapters/local/window.go	if used+n > MaxReply {	if used+n > 2*MaxReply {	adapters/local:TestAQuestionsReplyLeavesOutWhatItsSizeCannotHold
 P28	adapters/local/window.go	if err := os.Chmod(bound, 0o600); err != nil {	if err := os.Chmod(bound, 0o666); err != nil {	adapters/local:TestTheSocketIsTheWindowsOwn
 P28	adapters/local/window.go	err := os.Mkdir(dir, 0o700)	err := os.Mkdir(dir, 0o755)	adapters/local:TestTheSocketIsPrivateBeforeItIsReachable

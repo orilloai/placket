@@ -18,16 +18,21 @@ import (
 )
 
 // replyFromSocket runs a socket that answers one call with reply and a line feed, and returns what a client
-// read from it.
+// read from it. It fails the test if the client asked its connection for more than was left of MaxReply
+// bytes and one.
 func replyFromSocket(t *testing.T, reply []byte) (local.Reply, error) {
 	t.Helper()
-	rep, _, err := streamFromSocket(t, func(c net.Conn, _ <-chan struct{}) { _, _ = c.Write(append(reply, '\n')) })
+	rep, conn, err := streamFromSocket(t, func(c net.Conn, _ <-chan struct{}) { _, _ = c.Write(append(reply, '\n')) })
+	if conn != nil && conn.past {
+		t.Fatalf("a reply of %d bytes: the client asked for more than was left of the cap after %d bytes", len(reply), conn.read)
+	}
 	return rep, err
 }
 
-// watched is a client's connection that counts the bytes the client reads from it. Any read called
-// once MaxReply bytes and one have been read, whatever its size, is refused at once, and past
-// records it.
+// watched is a client's connection that counts the bytes the client reads from it. Any read that
+// asks for more than is left of MaxReply bytes and one, the first read to reach that count included,
+// is refused at once, and past records it: so a read that could take bytes past the cap fails
+// whatever the socket has to send, and any read called once the cap is reached fails too.
 type watched struct {
 	net.Conn
 	read int
@@ -35,7 +40,7 @@ type watched struct {
 }
 
 func (w *watched) Read(p []byte) (int, error) {
-	if w.read > local.MaxReply {
+	if len(p) > local.MaxReply+1-w.read {
 		w.past = true
 		return 0, errors.New("watched: a read past MaxReply bytes and one")
 	}
@@ -88,8 +93,8 @@ func streamFromSocket(t *testing.T, write func(c net.Conn, returned <-chan struc
 // TestAClientReadsNoReplyPastMaxReply refuses with code reply a well-formed questions reply longer
 // than MaxReply, four times MaxCall, and a reply of MaxReply bytes and one with no line feed, sent
 // on a connection held open: the client refuses it while the socket sends nothing more, having read
-// those bytes and called no further read of its connection. It reads one of MaxReply bytes as far
-// as its form.
+// those bytes, asked no read of its connection for more than was left of them, and called no
+// further read. It reads one of MaxReply bytes as far as its form.
 func TestAClientReadsNoReplyPastMaxReply(t *testing.T) {
 	t.Parallel()
 	if local.MaxReply != 4*local.MaxCall {
@@ -107,8 +112,8 @@ func TestAClientReadsNoReplyPastMaxReply(t *testing.T) {
 	}
 	// The socket sends the first byte past MaxReply and no line feed, then holds the connection open
 	// and sends nothing more until the client's call has returned, or for 20s. The client must refuse
-	// the reply in that time, having read exactly those bytes and called no further read of its
-	// connection.
+	// the reply in that time, having read exactly those bytes, each read asking for no more than was
+	// left of them, and called no further read of its connection.
 	held := true
 	_, conn, err := streamFromSocket(t, func(c net.Conn, returned <-chan struct{}) {
 		_ = c.SetWriteDeadline(time.Now().Add(20 * time.Second))
@@ -123,7 +128,7 @@ func TestAClientReadsNoReplyPastMaxReply(t *testing.T) {
 	case conn == nil:
 		t.Fatal("a reply of MaxReply+1 bytes with no line feed: the client did not connect")
 	case conn.past:
-		t.Fatalf("a reply of MaxReply+1 bytes with no line feed: the client asked for more after %d bytes", conn.read)
+		t.Fatalf("a reply of MaxReply+1 bytes with no line feed: the client asked for more than was left of the cap after %d bytes", conn.read)
 	case !held:
 		t.Fatal("a reply of MaxReply+1 bytes with no line feed: the client had not returned 20s after it")
 	case conn.read != local.MaxReply+1:
