@@ -377,7 +377,9 @@ func verifyCommand(r *run, args []string) int {
 	n := map[string]int{}
 	closed, released, blocked := 0, 0, 0
 	for i, s := range st {
-		if s.ID == "" {
+		// A close is no decision, and a judgment receipt states what a judge said, which its give's
+		// receipt decided on (receipt-13): neither is counted.
+		if s.ID == "" || s.Predicate.Kind == receipts.KindJudgment {
 			continue
 		}
 		n[s.Predicate.Verdict]++

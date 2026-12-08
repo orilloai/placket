@@ -202,17 +202,16 @@ type window struct {
 }
 
 // A result is what a judge run left. For a decide run: the call, the time it arrived, the reply
-// channel its connection waits on, the judgment, the run's records, and the advise run to start once
-// the receipt is written, or nil. For an advise run: the receipt it was about, in receipt, and its
+// channel its connection waits on, the run's records, and the advise run to start once the receipt
+// is written, or nil. For an advise run: the receipt it was about, in receipt, and its
 // records.
 type result struct {
-	call     Call
-	at       string
-	reply    chan []byte
-	judgment *composition.Judgment
-	records  []judge.Record
-	advise   *advising
-	receipt  string
+	call    Call
+	at      string
+	reply   chan []byte
+	records []judge.Record
+	advise  *advising
+	receipt string
 }
 
 // An advising is the advise judges of a give's rule, and what they are asked.
@@ -774,7 +773,7 @@ func (w *window) serve(ctx context.Context, l *net.UnixListener) error {
 			}
 			delete(w.busy, res.call.Caller)
 			ev := Event{Kind: EventCall, Op: OpGive, Caller: res.call.Caller, Release: -1}
-			reply, err := w.decide(res.call, res.at, &ev, res.judgment, res.records, res.advise)
+			reply, err := w.decide(res.call, res.at, &ev, calls(res.records), res.records, res.advise)
 			if err != nil {
 				return err
 			}
@@ -1074,9 +1073,9 @@ func (w *window) give(c Call, at string, ev *Event, reply chan []byte) ([]byte, 
 	w.wg.Add(1)
 	go func() {
 		defer w.wg.Done()
-		j, recs := judge.Run(w.runs, s, req, w.cfg.Budget)
+		_, recs := judge.Run(w.runs, s, req, w.cfg.Budget)
 		select {
-		case w.results <- result{call: c, at: at, reply: reply, judgment: j, records: recs, advise: adv}:
+		case w.results <- result{call: c, at: at, reply: reply, records: recs, advise: adv}:
 		case <-w.done:
 		}
 	}()
@@ -1111,11 +1110,22 @@ func hasUse(s judge.Stack, u setup.Use) bool {
 	return false
 }
 
-// decide gives the call's part with the judgment, journals its receipt and then the judges' records
-// of it, starts the advise run, when there is one, and returns the reply. A give the core rejects
+// calls are the calls of the records, in order, each a judge's name and what it said, pass, block or
+// none, as the mediator is given them (receipt-13).
+func calls(recs []judge.Record) []composition.Judgment {
+	var out []composition.Judgment
+	for _, r := range recs {
+		out = append(out, composition.Judgment{Name: r.Judge, Verdict: composition.Verdict(r.Outcome)})
+	}
+	return out
+}
+
+// decide gives the call's part with the decide judges' calls, journals the judgment receipts the
+// mediator wrote for them and then the give's receipt, and then the judges' records of it, starts
+// the advise run, when there is one, and returns the reply (receipt-13). A give the core rejects
 // drops the records and advises nothing.
-func (w *window) decide(c Call, at string, ev *Event, judgment *composition.Judgment, recs []judge.Record, adv *advising) ([]byte, error) {
-	out, err := w.m.Give(c.Caller, c.Message, c.Envelope, judgment, at)
+func (w *window) decide(c Call, at string, ev *Event, judged []composition.Judgment, recs []judge.Record, adv *advising) ([]byte, error) {
+	out, err := w.m.Give(c.Caller, c.Message, c.Envelope, judged, at)
 	if err != nil {
 		return refused(err, ev), nil
 	}
@@ -1139,7 +1149,7 @@ func (w *window) decide(c Call, at string, ev *Event, judgment *composition.Judg
 			w.askAt[q.ID] = w.asks
 		}
 	}
-	if err := w.j.AddReceipts([][]byte{out.Receipt}); err != nil {
+	if err := w.j.AddReceipts(append(receiptsOf(out.Judgments), out.Receipt)); err != nil {
 		return nil, err
 	}
 	ev.Outcomes = []mediator.Outcome{out}
@@ -1185,11 +1195,21 @@ func (w *window) advise(receiptID string, adv *advising) {
 	}()
 }
 
-// advised appends an advise run's records to its receipt's judged file, and emits EventAdvised. A
-// failed append is a failed journal write (journal-synced).
+// advised gives the mediator an advise run's calls, journals the judgment receipts it wrote for them
+// (receipt-13), appends the run's records to its receipt's judged file, and emits EventAdvised. A
+// failed write is a failed journal write (journal-synced).
 func (w *window) advised(res result) error {
 	if len(res.records) == 0 {
 		return nil
+	}
+	outs, err := w.m.Advised(res.receipt, calls(res.records))
+	if err != nil {
+		return err
+	}
+	if len(outs) > 0 {
+		if err := w.j.AddReceipts(receiptsOf(outs)); err != nil {
+			return err
+		}
 	}
 	lines := make([][]byte, len(res.records))
 	ev := Event{Kind: EventAdvised, Release: -1}
