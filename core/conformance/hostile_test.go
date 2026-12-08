@@ -106,4 +106,37 @@ func TestTheHostileListIsExact(t *testing.T) {
 	if problems, classes, present := checkHostile(vectors, found); present || problems != nil || classes != nil {
 		t.Errorf("no list: %v %v %v, want nothing read", problems, classes, present)
 	}
+	unread := fstest.MapFS{"hostile.txt/x": {Data: []byte("stripped g/stripped\n")}}
+	problems, classes, present := checkHostile(unread, found)
+	if want := []string{"vectors/hostile.txt: is there and does not read"}; !present || !reflect.DeepEqual(problems, want) || classes != nil {
+		t.Errorf("a list that does not read: %q %v %v, want %q, no class, read", problems, classes, present, want)
+	}
+}
+
+// TestARunReportsTheHostileList runs the empty fixture with a hostile list: a list that names a
+// vector that is not there fails the run, and its classes are counted in the report's lines; with no
+// list the run reads none (conformance-vectors-12).
+func TestARunReportsTheHostileList(t *testing.T) {
+	t.Parallel()
+	spec := tree(t, "testdata/spec-small", tree(t, repoSpec, nil))
+	vectors := tree(t, "testdata/empty/vectors", nil)
+	vectors["hostile.txt"] = &fstest.MapFile{Data: []byte("stripped g/absent\n")}
+	r := run(spec, vectors, Default())
+	expect(t, r, false,
+		`fail: vectors/hostile.txt: line 1: names g/absent, and there is no vectors/g/absent.json`,
+		`fail: vectors/hostile.txt: no vector of the class stripped`,
+		`fail: vectors/hostile.txt: no vector of the class altered`,
+		`fail: vectors/hostile.txt: no vector of the class small-order`,
+		`fail: vectors/hostile.txt: no vector of the class non-canonical`,
+		`fail: vectors/hostile.txt: no vector of the class malformed`,
+		`open: canonical-1: M1`,
+		`open: canonical-1: scenario "members sorted": M1`,
+		`open: receipt-6: M2`,
+		`open: receipt-6: scenario "a chain that verifies": M2`,
+		`hostile: stripped: 0 vectors`,
+		`hostile: altered: 0 vectors`,
+		`hostile: small-order: 0 vectors`,
+		`hostile: non-canonical: 0 vectors`,
+		`hostile: malformed: 0 vectors`,
+		`0 vectors: 0 passed, 0 failed; 6 other failures; 4 entries open`)
 }
