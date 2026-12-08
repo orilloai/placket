@@ -30,9 +30,10 @@ func replyFromSocket(t *testing.T, reply []byte) (local.Reply, error) {
 }
 
 // watched is a client's connection that counts the bytes the client reads from it. Any read that
-// asks for more than is left of MaxReply bytes and one, the first read to reach that count included,
+// asks for more than is left of MaxReply bytes and one, a read that would cross that count included,
 // is refused at once, and past records it: so a read that could take bytes past the cap fails
-// whatever the socket has to send, and any read called once the cap is reached fails too.
+// whatever the socket has to send, and so does any read of a byte or more once the cap is reached.
+// It sees only reads made through the net.Conn it hands the client, before the client's call returns.
 type watched struct {
 	net.Conn
 	read int
@@ -42,7 +43,7 @@ type watched struct {
 func (w *watched) Read(p []byte) (int, error) {
 	if len(p) > local.MaxReply+1-w.read {
 		w.past = true
-		return 0, errors.New("watched: a read past MaxReply bytes and one")
+		return 0, errors.New("watched: a read for more than is left of MaxReply bytes and one")
 	}
 	n, err := w.Conn.Read(p)
 	w.read += n
