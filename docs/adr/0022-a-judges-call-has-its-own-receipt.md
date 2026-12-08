@@ -40,7 +40,7 @@ An Accord can run with no judge. The card's `judges` may be empty (setup-contrac
 ### The vector format
 
 - A give step's `judge`, one judgment, becomes `judges`, the list of the decide calls in the order asked, each a `name` and a `verdict`, `pass`, `block` or `none`. Its outcome gains `judgments`, the judgment receipts written before the give's, in order, present exactly when one was written.
-- A new step, `advise`, gives the advise calls of a give's receipt by its `receiptId`, each a `name` and a `verdict`, and expects `judgments`, the receipts written, or a rejection when the Accord is closed.
+- A new step, `advise`, gives the advise calls of a give's receipt by its `receiptId`, each a `name` and a `verdict`, and expects `judgments`, the receipts written, in order, empty when none was, as once the Accord is closed.
 
 ### Its names
 

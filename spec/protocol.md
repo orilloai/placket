@@ -1983,9 +1983,9 @@ A `scenario` vector founds one mediator from `founding`, with every member's ope
 
 #### Scenario: a judged give and its advise step
 
-- Given a scenario vector whose give carries the decide calls `jev` none and then `kev` pass, and an `advise` step for the receipt of a give whose rule lists `jev` to advise
+- Given a scenario vector whose give falls under a rule that lists `jev` to decide and `kev` to advise, and carries the decide calls `jev` none and then `kev` pass, and an `advise` step for that give's receipt with the calls `jev` pass and `kev` pass
 - When the runner runs it
-- Then the give's outcome holds in `judgments` the two judgment receipts written before it, the advise step's `judgments` hold the advise judge's receipt, and `final.receipts` holds every one of them in the order written
+- Then the give's outcome holds in `judgments` one judgment receipt, `jev`'s, `none` with reason `decide`, and none for `kev`'s call; the advise step's `judgments` hold one, `kev`'s, `pass` with reason `advise`; and `final.receipts` holds every receipt in the order written
 
 ### conformance-vectors-4 Operations and groups
 
