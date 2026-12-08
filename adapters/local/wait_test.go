@@ -172,8 +172,8 @@ func TestACursorFromBeforeARestart(t *testing.T) {
 // waiting member, every parked get replies queued, before its wait could have ended, and none takes
 // it; an ordinary get then does. The order of the replies proves it, not how fast the give and the
 // answer sign: the probe and the gets ahead of it sign nothing, and the loop reads them in the order
-// they arrive, so a loop the waiting gets hold, even briefly each, replies to the probe only after
-// the sentinel's wait has ended.
+// they arrive, so a loop the waiting gets hold for more than about 5 s in all, as twenty holds of
+// 300 ms each do, replies to the probe only after the sentinel's wait has ended.
 func TestWaitingGetsDoNotHoldTheLoop(t *testing.T) {
 	t.Parallel()
 	w := newWorld(t)
@@ -191,7 +191,7 @@ func TestWaitingGetsDoNotHoldTheLoop(t *testing.T) {
 	probe := w.callLater(t, "proposer", local.OpGet, nil)
 	select {
 	case r := <-probe:
-		if r.err != nil || r.rep.Queued || r.rep.Delivery != nil {
+		if r.err != nil || refusedReply(r.rep) || r.rep.Queued || r.rep.Delivery != nil {
 			t.Fatalf("the probe: %+v, %v", r.rep, r.err)
 		}
 	case r := <-sentinel:
@@ -224,7 +224,14 @@ func TestWaitingGetsDoNotHoldTheLoop(t *testing.T) {
 	if d := w.call(t, "applier", local.OpGet, map[string]any{"wait": 1}); d.Queued || d.Delivery != nil {
 		t.Fatalf("a get that waits, with nothing left: %+v", d)
 	}
-	within(t, sentinel, wait+30*time.Second)
+	if r := within(t, sentinel, wait+30*time.Second); refusedReply(r.rep) {
+		t.Fatalf("the sentinel: %+v", r.rep)
+	}
+}
+
+// refusedReply reports whether the door, the core's rejection or the core's error refused the call.
+func refusedReply(rep local.Reply) bool {
+	return rep.Door != "" || rep.Rejection != "" || rep.Error != ""
 }
 
 // TestAWaitPastTheBaseDeadline runs a window whose base deadline is 2 s: a get with wait 4 and
