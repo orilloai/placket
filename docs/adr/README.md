@@ -28,3 +28,4 @@ A new record takes the next free number, from 0015 on, and adds its row here. A 
 | [0018](0018-the-core-and-the-binary-at-one-version.md) | The core and the binary at one version | release |
 | [0019](0019-the-root-at-a-release.md) | The root builds against the core in the tree, and a release against its tag | release |
 | [0020](0020-two-signatures-on-every-receipt.md) | Two signatures on every receipt: protocol 0.2 | formats |
+| [0021](0021-identity-and-custody-in-bindings.md) | Identity and custody in bindings | formats |
