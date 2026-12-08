@@ -7,8 +7,8 @@ import (
 	"strings"
 )
 
-// HostileClasses are the classes of the hostile set, in the order conformance-vectors-12 lists them.
-var HostileClasses = []string{"stripped", "altered", "small-order", "non-canonical", "malformed"}
+// hostileClasses are the classes of the hostile set, in the order conformance-vectors-12 lists them.
+var hostileClasses = []string{"stripped", "altered", "small-order", "non-canonical", "malformed"}
 
 // A Class of the hostile set is one of its classes and the number of vectors the list names in it
 // (conformance-vectors-12).
@@ -21,7 +21,7 @@ type Class struct {
 // vector, its class, a space and its name. Every vector named is found, named once, and a verify
 // vector that expects a code or a verify-signature vector that expects valid false; every class has
 // a vector, and no other class is named. It returns the problems, the count of each class in the
-// order of HostileClasses, and whether the vectors hold the list at all; a list that is there and
+// order of hostileClasses, and whether the vectors hold the list at all; a list that is there and
 // does not read is a problem, with no class counted.
 func checkHostile(vectors fs.FS, found map[string]bool) ([]string, []Class, bool) {
 	const list = "vectors/hostile.txt: "
@@ -36,7 +36,7 @@ func checkHostile(vectors fs.FS, found map[string]bool) ([]string, []Class, bool
 	bad := func(s string) { problems = append(problems, s) }
 	count := map[string]int{}
 	known := map[string]bool{}
-	for _, c := range HostileClasses {
+	for _, c := range hostileClasses {
 		known[c] = true
 	}
 	named := map[string]bool{}
@@ -67,7 +67,7 @@ func checkHostile(vectors fs.FS, found map[string]bool) ([]string, []Class, bool
 		count[class]++
 	}
 	var classes []Class
-	for _, c := range HostileClasses {
+	for _, c := range hostileClasses {
 		if count[c] == 0 {
 			bad(list + "no vector of the class " + c)
 		}

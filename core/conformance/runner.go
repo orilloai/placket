@@ -85,9 +85,9 @@ type Report struct {
 	Problems []string
 	// Open lists the coverage list's open entries, in the order of spec/ids.txt and spec/protocol.md.
 	Open []Open
-	// Hostile counts the vectors of each class of the hostile set, in the order of HostileClasses,
-	// when the vectors hold its list, vectors/hostile.txt, and is empty when they do not
-	// (conformance-vectors-12).
+	// Hostile counts the vectors of each class of the hostile set, in the order conformance-vectors-12
+	// lists the classes, when the vectors hold its list, vectors/hostile.txt, and is empty when they
+	// do not.
 	Hostile []Class
 }
 
