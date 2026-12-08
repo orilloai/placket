@@ -8,18 +8,17 @@ import (
 )
 
 // TestTheHostileSet runs the repository's vectors and reads its hostile list (conformance-vectors-12):
-// the list is there, every class names a vector, and every vector it names is refused, by the
-// verifier, with the code and at the index the vector expects.
+// the list is there, each class names the vectors it names in vectors/hostile.txt, and every vector
+// it names is refused, by the verifier, with the code and at the index the vector expects.
 func TestTheHostileSet(t *testing.T) {
 	t.Parallel()
 	r := Run(os.DirFS(repoSpec), os.DirFS(repoVectors), Default())
-	if len(r.Hostile) != len(HostileClasses) {
-		t.Fatalf("the hostile set: %d classes, want %d: vectors/hostile.txt is missing or unread", len(r.Hostile), len(HostileClasses))
+	if len(r.Hostile) != len(hostileClasses) {
+		t.Fatalf("the hostile set: %d classes, want %d: vectors/hostile.txt is missing or unread", len(r.Hostile), len(hostileClasses))
 	}
-	for i, c := range r.Hostile {
-		if c.Name != HostileClasses[i] || c.Vectors == 0 {
-			t.Errorf("class %d: %s with %d vectors, want %s with at least one", i, c.Name, c.Vectors, HostileClasses[i])
-		}
+	want := []Class{{"stripped", 8}, {"altered", 19}, {"small-order", 2}, {"non-canonical", 12}, {"malformed", 12}}
+	if !reflect.DeepEqual(r.Hostile, want) {
+		t.Errorf("the hostile set's classes: %v, want %v", r.Hostile, want)
 	}
 	for _, v := range r.Results {
 		if !v.Passed() {
