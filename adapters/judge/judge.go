@@ -263,11 +263,13 @@ type Configured struct {
 type Stack []Configured
 
 // A Record is what one judge run left: the judge's name, its use, the outcome (pass, block or none),
-// the error code that made it none, whether it abstained, its score and the model's output. The
-// output is content, so a Record prints as a fixed text under every format verb.
+// the error code that made it none, whether it abstained, its score and the model's output, and
+// whether the judge was never called, its budget gone or its run stopped before its turn: nothing of
+// the part left for it, and no judgment receipt names it (receipt-13). The output is content, so a
+// Record prints as a fixed text under every format verb.
 type Record struct {
 	Judge, Use, Outcome, Error string
-	Abstained                  bool
+	Abstained, Unasked         bool
 	Score                      *int
 	Output                     []byte
 }
@@ -317,14 +319,15 @@ func Advise(ctx context.Context, s Stack, r Request, budget time.Duration) []Rec
 	return records
 }
 
-// ask asks one judge and records what it said. The budget's context ending the call is timeout,
-// whatever the judge returned; a *Error is its own code; any other error is unreachable. A verdict
-// of pass or block whose score is below the config's threshold abstains, and with no score the
-// verdict stands. Abstaining, and every error, is none.
+// ask asks one judge and records what it said. A context already done asks nothing: timeout,
+// unasked. The budget's context ending the call is timeout, whatever the judge returned; a *Error
+// is its own code; any other error is unreachable. A verdict of pass or block whose score is below
+// the config's threshold abstains, and with no score the verdict stands. Abstaining, and every
+// error, is none.
 func ask(ctx context.Context, c Configured, r Request) Record {
 	rec := Record{Judge: c.Config.Name, Use: string(c.Use), Outcome: outcomeNone}
 	if ctx.Err() != nil {
-		rec.Error = string(CodeTimeout)
+		rec.Error, rec.Unasked = string(CodeTimeout), true
 		return rec
 	}
 	req := Request{Kind: r.Kind, Instruction: c.Config.Instruction, Body: append([]byte(nil), r.Body...)}

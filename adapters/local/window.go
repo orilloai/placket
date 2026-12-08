@@ -1111,10 +1111,14 @@ func hasUse(s judge.Stack, u setup.Use) bool {
 }
 
 // calls are the calls of the records, in order, each a judge's name and what it said, pass, block or
-// none, as the mediator is given them (receipt-13).
+// none, as the mediator is given them (receipt-13). A judge never called, the budget gone before its
+// turn, made no call: it has a record in judged/ and no judgment receipt.
 func calls(recs []judge.Record) []composition.Judgment {
 	var out []composition.Judgment
 	for _, r := range recs {
+		if r.Unasked {
+			continue
+		}
 		out = append(out, composition.Judgment{Name: r.Judge, Verdict: composition.Verdict(r.Outcome)})
 	}
 	return out
