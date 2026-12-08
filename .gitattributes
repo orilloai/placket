@@ -8,6 +8,6 @@ scripts/demo/** linguist-generated=true
 # The mediator API's worked example and its replies: go run ./api/internal/gen, and go test ./api -update.
 api/testdata/worked/** linguist-generated=true
 api/testdata/replies/** linguist-generated=true
-# The references: go run ./adapters/cli/gen, and go run ./api/gen.
-docs/reference/cli.md linguist-generated=true
+# The mediator API's reference: go run ./api/gen. The command line's reference stays unfolded, so a change
+# to a command is read in full.
 docs/reference/mediator-api.md linguist-generated=true
