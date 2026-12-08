@@ -425,7 +425,8 @@ func (m *Mediator) Give(caller string, message, envelope []byte, judged []compos
 // in that order, at the give's time and after every receipt written before, and returns their
 // outcomes; any other call is in no receipt. Once the Accord is closed it writes none (close-3).
 // A receiptID that names no give's crossing receipt of the mediator, a release included, is
-// CodeJudged, and nothing is written.
+// CodeJudged, and nothing is written. It is called once for a give's advise run: each call writes
+// the receipts of the calls it is given, so a second call for the same give writes them again.
 func (m *Mediator) Advised(receiptID string, judged []composition.Judgment) ([]Outcome, error) {
 	if !m.founded() {
 		return nil, failure(CodeUnfounded)
@@ -468,6 +469,8 @@ func (m *Mediator) rule(from, to, kind string) []setup.Judge {
 // consented returns the calls of judged that name a judge the rule lists with use u, in the order
 // given, each a copy; for decide, up to and including the first that passes or blocks, which it also
 // returns as the judgment composition is given (composition-7, receipt-13). Any other call is none.
+// A judge named in two calls has a receipt for each; founding refuses a rule that lists a judge
+// twice, so the window names each once.
 func consented(rule []setup.Judge, u setup.Use, judged []composition.Judgment) ([]composition.Judgment, *composition.Judgment) {
 	var out []composition.Judgment
 	for _, c := range judged {
