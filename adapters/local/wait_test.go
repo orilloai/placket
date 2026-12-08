@@ -7,6 +7,7 @@ import (
 	"net"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -166,35 +167,90 @@ func TestACursorFromBeforeARestart(t *testing.T) {
 	}
 }
 
-// TestWaitingGetsDoNotHoldTheLoop parks twenty gets with wait 60: another member's give and answer
-// each take their usual time, and once the answer queues a delivery for the waiting member, every
-// parked get replies queued, and none takes it; an ordinary get then does.
+// TestWaitingGetsDoNotHoldTheLoop parks twenty gets with wait 60, then sends a probe, an ordinary
+// get: the door's loop replies to the probe while every parked get still waits. Another member's give
+// returns while they all still wait, and once the answer queues a delivery for the waiting member,
+// every parked get replies queued, and none takes it; an ordinary get then does.
+//
+// The order of the loop's events proves it, with no limit on how long any call takes. The window's
+// clock is read once at the start of each call it handles (door-owns-clock), and here at nothing else,
+// since its idle tick is an hour and no wait ends: so the test sends the probe only once the loop has
+// begun all twenty gets, and the loop, handling one call at a time, has parked them all before it
+// reads the probe. A loop a waiting get holds for its wait never begins the next get. And the loop
+// wakes every parked call after each call it handles, before it reads the next: so the parked gets
+// have replied to the answer before the loop reads the ordinary get that takes the delivery. A get
+// that was not woken by the answer, but replied when its wait ended, would find nothing queued.
 func TestWaitingGetsDoNotHoldTheLoop(t *testing.T) {
 	t.Parallel()
 	w := newWorld(t)
-	start(t, w.window(t))
-	var parked []<-chan timed
-	for range 20 {
-		parked = append(parked, w.callLater(t, "applier", local.OpGet, map[string]any{"wait": 60}))
-	}
-	time.Sleep(200 * time.Millisecond)
-	began := time.Now()
-	q := w.give(t, "proposer", "applier", "p-1", "proposal", "Rename total.")
-	rep := w.call(t, "decider", local.OpResolve, w.answerArgs(t, "decider", q.Outcome.ReceiptID, answer.Accepted, "Yes."))
-	if d := time.Since(began); rep.Release == nil || d > time.Second {
-		t.Fatalf("the give and the answer took %v; release %v", d, rep.Release)
-	}
-	for i, ch := range parked {
-		if r := within(t, ch, 2*time.Second).rep; !r.Queued || r.Delivery != nil {
-			t.Fatalf("parked get %d: %+v", i, r)
+	cfg := w.window(t)
+	cfg.Idle = time.Hour
+	// begun has one value for each call the window's loop begins once armed is set.
+	var armed atomic.Bool
+	begun := make(chan struct{}, 64)
+	cfg.Now = func() time.Time {
+		if armed.Load() {
+			select {
+			case begun <- struct{}{}:
+			default:
+			}
 		}
+		return w.clock.Now()
+	}
+	start(t, cfg)
+	armed.Store(true)
+	const n, wait = 20, 60
+	// Every bound below only stops a hung test, well past any wait the door runs here: none decides
+	// the result of a door that is not hung.
+	const hung = (wait + 30) * time.Second
+	var parked []<-chan timed
+	for range n {
+		parked = append(parked, w.callLater(t, "applier", local.OpGet, map[string]any{"wait": wait}))
+	}
+	stuck := time.After(hung)
+	for i := range n {
+		select {
+		case <-begun:
+		case <-stuck:
+			t.Fatalf("the loop began %d of the %d waiting gets: a waiting get holds it", i, n)
+		}
+	}
+	none := func(when string) {
+		t.Helper()
+		for i, ch := range parked {
+			select {
+			case r := <-ch:
+				t.Fatalf("parked get %d replied %s: %+v, %v", i, when, r.rep, r.err)
+			default:
+			}
+		}
+	}
+	if p := within(t, w.callLater(t, "proposer", local.OpGet, nil), hung).rep; refusedReply(p) || p.Queued || p.Delivery != nil {
+		t.Fatalf("the probe: %+v", p)
+	}
+	none("before the probe's reply")
+	q := w.give(t, "proposer", "applier", "p-1", "proposal", "Rename total.")
+	none("before the answer")
+	rep := w.call(t, "decider", local.OpResolve, w.answerArgs(t, "decider", q.Outcome.ReceiptID, answer.Accepted, "Yes."))
+	if rep.Release == nil {
+		t.Fatalf("the answer: %+v", rep)
 	}
 	if d := w.call(t, "applier", local.OpGet, nil); d.Delivery == nil {
 		t.Fatalf("the ordinary get: %+v", d)
 	}
+	for i, ch := range parked {
+		if r := within(t, ch, hung).rep; !r.Queued || r.Delivery != nil {
+			t.Fatalf("parked get %d: %+v", i, r)
+		}
+	}
 	if d := w.call(t, "applier", local.OpGet, map[string]any{"wait": 1}); d.Queued || d.Delivery != nil {
 		t.Fatalf("a get that waits, with nothing left: %+v", d)
 	}
+}
+
+// refusedReply reports whether the door, the core's rejection or the core's error refused the call.
+func refusedReply(rep local.Reply) bool {
+	return rep.Door != "" || rep.Rejection != "" || rep.Error != ""
 }
 
 // TestAWaitPastTheBaseDeadline runs a window whose base deadline is 2 s: a get with wait 4 and
