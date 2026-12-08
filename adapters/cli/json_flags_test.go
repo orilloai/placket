@@ -99,7 +99,12 @@ var commandFlags = []commandRow{
 		"mediator": {input, "the mediator the one binding names", nil},
 		"until":    {input, "the time the one binding ends", nil},
 		"role":     {input, "each role goes into the one binding it makes", nil},
-		"policy":   {input, "the policy whose hash the one binding names", nil}}},
+		"policy":   {input, "the policy whose hash the one binding names", nil},
+		"custody":  {input, "who holds the actor's key, in the one binding it makes", nil},
+		"issuer":   {input, "the issuer the one binding's identity commits to", nil},
+		"subject":  {input, "the subject the one binding's identity commits to", nil},
+		"checker":  {input, "who checked the one binding's identity", nil},
+		"out":      {input, "the one directory it writes the one identity's opening to", nil}}},
 	{words: []string{"founding"}, flags: map[string]flagUse{
 		"json": jsonFlag, "policy": {input, "the policy of the one set it makes", nil},
 		"mediator": {input, "the mediator of the one set", nil},

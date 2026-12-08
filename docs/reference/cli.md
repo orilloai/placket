@@ -33,7 +33,7 @@ In a usage, `<socket flags>` stands for `--key <file> --socket <path> --accord <
 | [`key record`](#key-record) | Print the key record of the mediator's pair a key file holds, its Ed25519 and ML-DSA-87 keys, signed by both; it never prints a seed. |
 | [`declare`](#declare) | Sign the key's declaration of its terms and print it. |
 | [`seal`](#seal) | Seal the key's own signed declaration: print the seal entry for founding, and write the opening for whoever runs the window. |
-| [`bind`](#bind) | Sign, as a principal, a binding that gives an actor its roles under one mediator and one policy until a time, and print it. |
+| [`bind`](#bind) | Sign, as a principal, a binding that gives an actor its roles under one mediator and one policy until a time and says who holds its key, and print it. |
 | [`founding`](#founding) | Put a policy, a mediator, a card, the seals and the bindings in one founding set, check that it founds, and print it with its Accord id and card hash. |
 | [`card`](#card) | Print this build's card, with the judges' configs given, and its card hash and the module it names. |
 | [`window`](#window) | Run the mediator of an Accord behind its door, on a unix socket, with its journal, until it is interrupted. |
@@ -178,9 +178,9 @@ Exit codes: `0`, `3`.
 
 ## `bind`
 
-Sign, as a principal, a binding that gives an actor its roles under one mediator and one policy until a time, and print it.
+Sign, as a principal, a binding that gives an actor its roles under one mediator and one policy until a time and says who holds its key, and print it.
 
-Usage: `placket bind --key <file> --actor <actor> --mediator <actor> --until <time> --role <role>... --policy <file>`
+Usage: `placket bind --key <file> --actor <actor> --mediator <actor> --until <time> --role <role>... --policy <file> --custody <actor> [--issuer <text> --subject <text> --checker <actor> [--out <dir>]]`
 
 | Flag | Required | Default | What it is |
 |---|---|---|---|
@@ -190,6 +190,11 @@ Usage: `placket bind --key <file> --actor <actor> --mediator <actor> --until <ti
 | `--until <time>` | yes |  | When the binding ends: a timestamp in whole seconds, such as 2099-01-01T00:00:00Z. |
 | `--role <role>` | yes |  | A role the binding gives, such as `decider`; given once per role. |
 | `--policy <file>` | yes |  | The founding set's policy, whose typed hash the binding names. |
+| `--custody <actor>` | yes |  | The actor reference of whoever holds the actor's key: the actor itself, its principal, the mediator's operator or another party. |
+| `--issuer <text>` | no |  | The authority that names the actor, such as a sign-in provider; given with --subject and --checker, the binding names the actor's identity as a commitment. |
+| `--subject <text>` | no |  | The actor's name under the issuer; given with --issuer and --checker. |
+| `--checker <actor>` | no |  | The actor reference of whoever checked the issuer and the subject; given with --issuer and --subject. |
+| `--out <dir>` | no | `.` | The directory the identity's opening is written to, as `<hex of the actor reference>.identity.json`, mode 0600; a file already there is never replaced. |
 | `--json` | no |  | Print the result as one JSON object on standard output. |
 
 Its `--json` object follows [commands-1](../../spec/protocol.md#commands-1-one-object-on-standard-output), [commands-3](../../spec/protocol.md#commands-3-what-a-command-makes-or-fetches).
