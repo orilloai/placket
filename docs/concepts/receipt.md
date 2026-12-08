@@ -1,6 +1,6 @@
 # The receipt
 
-A receipt is the mediator's signed statement of one decision about one part, under one Accord. The mediator writes one for every decision it makes: every part given, every question closed, every release, and the close. Each carries two signatures by the mediator over the same bytes, one by its Ed25519 key and one by its ML-DSA-87 key, so a receipt stays evidence while either scheme stands. A third party checks them with the mediator's key record alone, its two public keys signed by both ([section 7 of the protocol](../../spec/protocol.md#7-receipts-and-their-chains)).
+A receipt is the mediator's signed statement of one decision about one part, under one Accord. The mediator writes one for every decision it makes: every part given, every question closed, every release, and the close; and one for each judge it asks about a part. Each carries two signatures by the mediator over the same bytes, one by its Ed25519 key and one by its ML-DSA-87 key, so a receipt stays evidence while either scheme stands. A third party checks them with the mediator's key record alone, its two public keys signed by both ([section 7 of the protocol](../../spec/protocol.md#7-receipts-and-their-chains)).
 
 ## What it holds
 
@@ -8,11 +8,11 @@ A receipt is a DSSE envelope, signed by the mediator's key, around an in-toto st
 
 - the part by its kind and its salted digest, never by its body or its salt: whoever holds both can show that a part is the one judged (crossing-3);
 - the two parties, from and to, the Accord and its card;
-- the verdict, `pass`, `block` or `escalate`, and a reason from a closed list: `ok`, `no-match`, `maybe`, `judge:<name>`, `declined`, `cancelled`, `timeout`, `undeliverable` and `closed` (receipt-4);
+- the verdict, `pass`, `block` or `escalate`, or for a judgment receipt `pass`, `block` or `none`, and a reason from a closed list: `ok`, `no-match`, `maybe`, `judge:<name>`, `declined`, `cancelled`, `timeout`, `undeliverable` and `closed`, and for a judgment receipt `decide` or `advise` (receipt-4);
 - who decided, in `by`: the terms, a judge of the card, an answer call by its typed hash, or the mediator, for a deadline, an undeliverable question or a close (receipt-11);
 - a time, in whole seconds.
 
-A crossing receipt records a give or a release; a resolution receipt, how a question closed; a close receipt, the end of the Accord.
+A crossing receipt records a give or a release; a resolution receipt, how a question closed; a judgment receipt, what the mediator took a judge to say of a give, under the use the terms grant it, which decides nothing and queues nothing (receipt-13); a close receipt, the end of the Accord. So a reader tells the rules from a judge from a person by `by`, and sees every judge asked, not only the one that decided.
 
 ## Chains
 
