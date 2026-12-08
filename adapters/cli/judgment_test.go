@@ -16,6 +16,15 @@ import (
 	"github.com/orilloai/placket/core/receipts"
 )
 
+// judgedClaim is the claim line commands-8 gives verify for a conforming list that holds a
+// judgment receipt, written here from the text rather than read from the command's words.
+const judgedClaim = "claim: each crossing and resolution receipt is this mediator's signed decision about one part under this Accord's terms, and each judgment receipt its signed report of what it took a judge to say."
+
+// shownJudgmentClaim is show's claim for a judgment receipt, as decision record 0022 words it: the
+// mediator asked the judge under the use shown and took it to say the verdict shown, the judge signed
+// nothing, and the receipt decided and delivered nothing.
+const shownJudgmentClaim = "claim: the mediator asked this judge about this part under the use shown, and took it to say the verdict shown. The judge signed nothing, and this receipt decided and delivered nothing."
+
 // TestShowAndVerifyAJudgmentReceipt gives a patch review is asked about, with no key: the journal
 // holds review's judgment receipt, none, decide, and then the ask. With the judgment's verdict
 // signed again as block by the mediator's key, and the ask chained after it, show prints the
@@ -67,7 +76,7 @@ func TestShowAndVerifyAJudgmentReceipt(t *testing.T) {
 	}
 
 	shown := must(t, "show", "--receipt", writeFile(t, a.dir, "judgment.receipt", append(blocked, '\n')))
-	if l := shown.lines(); len(l) < 5 || l[1] != "block decide patch "+p.At || l[4] != cli.ClaimJudged {
+	if l := shown.lines(); len(l) < 5 || l[1] != "block decide patch "+p.At || l[4] != shownJudgmentClaim {
 		t.Fatalf("show: %v", shown)
 	}
 	r := verifyAccord(t, a.accord, dir)
@@ -76,12 +85,12 @@ func TestShowAndVerifyAJudgmentReceipt(t *testing.T) {
 		!slices.Contains(r.lines(), cli.LineConforms) || strings.Contains(r.stderr, id) {
 		t.Fatalf("verify: %v", r)
 	}
-	// The claim tells a judgment receipt from a decision, in both modes.
-	if l := r.lines(); l[len(l)-2] != cli.ClaimVerifiedJudged || l[len(l)-1] != cli.Scope {
+	// The claim tells a judgment receipt from a decision, in both modes, as commands-8 words it.
+	if l := r.lines(); l[len(l)-2] != judgedClaim || l[len(l)-1] != cli.Scope {
 		t.Fatalf("verify's claim: %v", r)
 	}
 	var claim string
-	if o := object(t, verifyAccord(t, a.accord, dir, "--json")); json.Unmarshal(o["claim"], &claim) != nil || claim != cli.ClaimVerifiedJudged {
+	if o := object(t, verifyAccord(t, a.accord, dir, "--json")); json.Unmarshal(o["claim"], &claim) != nil || claim != judgedClaim {
 		t.Fatalf("verify --json's claim: %s", o["claim"])
 	}
 }
