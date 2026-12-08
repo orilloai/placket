@@ -4,7 +4,7 @@
   },
   "input": {
     "actor": "ed25519:26e8958fc2b227b045c3f489f2ef98f0d5dfac05d3c63339b13802886d53fc05",
-    "sig": "90fe5a915cdb7206c0e8919257f5f6c32341e183f2d4c879eacfe66a55917f4845468e68a89052fa7098762965018521d968276fed8cfc2d681b72db19018c0e",
+    "sig": "746c430dffb96b48ada26c196f058416aa20436f0ca9619483caf1e786a54bcf7221808a0bb72d8ad886aabc235ea3fc27863f6c0a979427f5f102ee7ad26c0b",
     "terms": [
       {
         "dir": "give",
@@ -23,7 +23,7 @@
   "operation": "verify-signature",
   "reference": "ed25519:26e8958fc2b227b045c3f489f2ef98f0d5dfac05d3c63339b13802886d53fc05",
   "spec": "0.2",
-  "tests": "signing-1: a key that is a point of order 8 signs nothing",
+  "tests": "signing-1, conformance-vectors-12: a key that is a point of order 8 signs nothing, not even a signature the bare equation accepts under it",
   "typeUri": "https://placket.tech/declaration/0.2",
   "vector": "signatures/small-order-key"
 }

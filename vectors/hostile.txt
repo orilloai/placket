@@ -19,6 +19,7 @@ altered signatures/receipt-ml-dsa-signature-by-another-key
 altered signatures/receipt-ml-dsa-signature-of-the-payload-alone
 altered signatures/receipt-ml-dsa-signature-under-the-context-of-0-1
 altered signatures/receipt-ml-dsa-signature-with-no-context
+altered signatures/receipt-ml-dsa-signature-by-the-pre-hash-variant
 altered signatures/receipt-signatures-in-the-other-order
 altered signatures/receipt-under-a-key-record-of-another-ml-dsa-key
 altered signatures/edited-after-signing

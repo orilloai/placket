@@ -11,6 +11,7 @@ import (
 	"crypto/sha256"
 	"crypto/sha512"
 	"math/big"
+	"strconv"
 	"strings"
 
 	"github.com/orilloai/placket/vectors/signatures/kit"
@@ -211,6 +212,102 @@ func underIdentity() []byte {
 	return sig
 }
 
+// The curve's constants, for forging a signature under a small-order key (RFC 8032).
+var (
+	fieldP, _ = new(big.Int).SetString("57896044618658097711785492504343953926634992332820282019728792003956564819949", 10)
+	curveD    = func() *big.Int {
+		n := new(big.Int).Mul(big.NewInt(-121665), new(big.Int).ModInverse(big.NewInt(121666), fieldP))
+		return n.Mod(n, fieldP)
+	}()
+	sqrtM1 = new(big.Int).Exp(big.NewInt(2), new(big.Int).Div(new(big.Int).Sub(fieldP, big.NewInt(1)), big.NewInt(4)), fieldP)
+)
+
+// decode decodes a point by RFC 8032, section 5.1.3.
+func decode(b []byte) [2]*big.Int {
+	le := make([]byte, 32)
+	for i := range le {
+		le[i] = b[31-i]
+	}
+	sign := le[0] >> 7
+	le[0] &= 0x7f
+	y := new(big.Int).SetBytes(le)
+	y2 := new(big.Int).Mul(y, y)
+	u := new(big.Int).Sub(y2, big.NewInt(1))
+	v := new(big.Int).Add(new(big.Int).Mul(curveD, y2), big.NewInt(1))
+	x2 := new(big.Int).Mul(u, new(big.Int).ModInverse(v, fieldP))
+	x2.Mod(x2, fieldP)
+	x := new(big.Int).Exp(x2, new(big.Int).Div(new(big.Int).Add(fieldP, big.NewInt(3)), big.NewInt(8)), fieldP)
+	if new(big.Int).Mod(new(big.Int).Sub(new(big.Int).Mul(x, x), x2), fieldP).Sign() != 0 {
+		x.Mul(x, sqrtM1).Mod(x, fieldP)
+	}
+	if uint(x.Bit(0)) != uint(sign) {
+		x.Sub(fieldP, x).Mod(x, fieldP)
+	}
+	return [2]*big.Int{x, y}
+}
+
+// encode encodes a point by RFC 8032, section 5.1.2.
+func encode(p [2]*big.Int) []byte {
+	be := p[1].FillBytes(make([]byte, 32))
+	out := make([]byte, 32)
+	for i := range out {
+		out[i] = be[31-i]
+	}
+	out[31] |= byte(p[0].Bit(0)) << 7
+	return out
+}
+
+// add adds two points of the curve.
+func add(p, q [2]*big.Int) [2]*big.Int {
+	x1y2 := new(big.Int).Mul(p[0], q[1])
+	y1x2 := new(big.Int).Mul(p[1], q[0])
+	x1x2 := new(big.Int).Mul(p[0], q[0])
+	y1y2 := new(big.Int).Mul(p[1], q[1])
+	dxy := new(big.Int).Mul(curveD, new(big.Int).Mul(x1x2, y1y2))
+	dxy.Mod(dxy, fieldP)
+	x := new(big.Int).Mul(new(big.Int).Add(x1y2, y1x2), new(big.Int).ModInverse(new(big.Int).Add(big.NewInt(1), dxy), fieldP))
+	y := new(big.Int).Mul(new(big.Int).Add(y1y2, x1x2), new(big.Int).ModInverse(new(big.Int).Mod(new(big.Int).Sub(big.NewInt(1), dxy), fieldP), fieldP))
+	return [2]*big.Int{x.Mod(x, fieldP), y.Mod(y, fieldP)}
+}
+
+// forged returns an Ed25519 signature of message that the bare equation of signing-2 accepts under the
+// small-order key a, as the standard library's verifier, which has no check of the key, confirms: R =
+// [S]B - [j]A for the j with [k]A = [j]A, k the challenge the equation computes from R, found by
+// trying the eight multiples of A for S the scalar of each of a few keys of the generator's own.
+// signing-1 refuses the key, so no verifier of this version accepts it.
+func forged(a, message []byte) []byte {
+	ap := decode(a)
+	multiples := [][2]*big.Int{{big.NewInt(0), big.NewInt(1)}}
+	for j := 1; j < 8; j++ {
+		multiples = append(multiples, add(multiples[j-1], ap))
+	}
+	for i := 0; i < 256; i++ {
+		seed := sha256.Sum256([]byte("placket vectors: a forgery under a small-order key " + strconv.Itoa(i)))
+		h := sha512.Sum512(seed[:])
+		h[0] &= 248
+		h[31] &= 127
+		h[31] |= 64
+		be := make([]byte, 32)
+		for k := range be {
+			be[k] = h[31-k]
+		}
+		s := new(big.Int).Mod(new(big.Int).SetBytes(be), groupOrder).FillBytes(make([]byte, 32))
+		sLE := make([]byte, 32)
+		for k := range sLE {
+			sLE[k] = s[31-k]
+		}
+		sb := decode(ed25519.NewKeyFromSeed(seed[:]).Public().(ed25519.PublicKey))
+		for _, m := range multiples {
+			neg := [2]*big.Int{new(big.Int).Mod(new(big.Int).Neg(m[0]), fieldP), m[1]}
+			sig := append(encode(add(sb, neg)), sLE...)
+			if ed25519.Verify(a, message, sig) {
+				return sig
+			}
+		}
+	}
+	panic("no forgery under the small-order key")
+}
+
 // The layout of an ML-DSA-87 signature (FIPS 204, algorithm 26): c-tilde, 64 bytes; z, 4,480; and
 // the hint, omega index bytes then one count byte for each of the k = 8 rows.
 const (
@@ -313,6 +410,8 @@ func hostileVectors() []kit.Vector {
 			withML(good, hintTailSet(mlSig)), refused),
 		verifyReceipt("receipt-ed25519-signature-in-another-base64-spelling", "receipt-1, section 8 row 3, conformance-vectors-12: an Ed25519 signature in base64 with a spare bit of its last character set fails signature",
 			withEd(otherSpelling(edSig)), refused),
+		verifyReceipt("receipt-ml-dsa-signature-by-the-pre-hash-variant", "signing-5, conformance-vectors-12: an ML-DSA-87 signature of the right bytes by HashML-DSA with SHA-512 under placket's context fails signature",
+			withML(good, kit.Mediator.MLSignHashed(kit.PAE(kit.PayloadType, kit.FromB64(good["payload"].(string))))), refused),
 		verifyReceipt("receipt-ml-dsa-signature-of-4626-bytes", "receipt-1, section 8 row 3, conformance-vectors-12: an ML-DSA-87 signature one byte short fails signature",
 			withML(good, mlSig[:len(mlSig)-1]), refused),
 		verifyReceipt("receipt-ml-dsa-keyid-in-uppercase", "receipt-1, section 8 row 3, conformance-vectors-12: an ML-DSA-87 entry whose keyid is the mediator's in uppercase fails signature",
@@ -331,7 +430,7 @@ func main() {
 
 	smallOrder := kit.Unsigned(d)
 	smallOrder["actor"] = "ed25519:" + orderEight
-	smallOrder["sig"] = d["sig"]
+	smallOrder["sig"] = kit.HexOf(forged(kit.FromHex(orderEight), kit.SigningBytes(smallOrder, kit.TypeDeclaration)))
 
 	edited := kit.Copy(d).(kit.Obj)
 	edited["terms"].([]any)[0].(kit.Obj)["stance"] = "need"
@@ -362,7 +461,7 @@ func main() {
 			d, kit.TypeDeclaration, "ed25519:"+hexPart[:62], false),
 		verify("reference-other-prefix", "signing-1: a reference with the prefix ecdsa: names no actor",
 			d, kit.TypeDeclaration, "ecdsa:"+hexPart, false),
-		verify("small-order-key", "signing-1: a key that is a point of order 8 signs nothing",
+		verify("small-order-key", "signing-1, conformance-vectors-12: a key that is a point of order 8 signs nothing, not even a signature the bare equation accepts under it",
 			smallOrder, kit.TypeDeclaration, "ed25519:"+orderEight, false),
 		verify("binding-verifies", "signing-2: a binding verifies under the binding type URI by its principal",
 			binding(kit.TypeBinding), kit.TypeBinding, kit.Principal.Ref, true),
