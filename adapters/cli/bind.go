@@ -43,10 +43,10 @@ func IdentityName(actor string) string {
 // {"identity":{"issuer","subject"},"salt"}, to DIR/<hex of the actor reference>.identity.json, mode
 // 0600, never replacing a file there; DIR is the current directory when --out is not given. On
 // standard error it prints the opening's path, never its bytes, and its --json object names the path
-// under identity. No custody, one or two of the three alone, an empty issuer or subject or one the
-// canonical form refuses, or with the three an actor that is not an actor reference, is tool error
-// usage; an opening that cannot be written is tool error file identity. Either
-// refusal prints no binding.
+// under identity. No custody, a custody that is not an actor reference, one or two of the three alone,
+// an empty issuer or subject or one the canonical form refuses, or with the three an actor or a
+// checker that is not an actor reference, is tool error usage; an opening that cannot be written is
+// tool error file identity. Either refusal prints no binding.
 func bindCommand(r *run, args []string) int {
 	fs := newFlags("bind")
 	keyPath, actor := fs.text("key"), fs.text("actor")
@@ -66,6 +66,12 @@ func bindCommand(r *run, args []string) int {
 	if !allUTF8(append([]string{*actor, *med, *custody, *issuer, *subject, *checker}, roles...)...) {
 		return r.tool(codeUsage)
 	}
+	// Custody and a checker are actor references, as founding wants them: a binding never carries
+	// other text, an email address say, in their place (setup-contract-17).
+	if _, isRef := signing.ParseReference(*custody); !isRef {
+		fmt.Fprintln(r.stderr, "usage: placket bind: --custody is an actor reference")
+		return r.tool(codeUsage)
+	}
 	named := *issuer != "" || *subject != "" || *checker != ""
 	if named && (*issuer == "" || *subject == "" || *checker == "") {
 		fmt.Fprintln(r.stderr, "usage: placket bind: --issuer, --subject and --checker are given together")
@@ -74,6 +80,10 @@ func bindCommand(r *run, args []string) int {
 	// The opening's file is named for the actor, so an actor that is no reference names no file.
 	if _, isRef := signing.ParseReference(*actor); named && !isRef {
 		fmt.Fprintln(r.stderr, "usage: placket bind: --actor is an actor reference when the binding names an identity")
+		return r.tool(codeUsage)
+	}
+	if _, isRef := signing.ParseReference(*checker); named && !isRef {
+		fmt.Fprintln(r.stderr, "usage: placket bind: --checker is an actor reference")
 		return r.tool(codeUsage)
 	}
 	if t, err := time.Parse(time.RFC3339, *until); err != nil || local.Stamp(t) != *until {

@@ -18,8 +18,9 @@ import (
 // file of mode 0600 that opens the commitment to the issuer and the subject; and standard output,
 // standard error and the object hold neither the issuer, the subject nor the salt. The binding founds.
 // A second bind into the same directory replaces no file and prints no binding; an issuer without a
-// subject, or a subject and a checker without an issuer, is usage and writes nothing; an actor that is
-// no reference names no file, and is usage; and no --custody is usage (setup-contract-17, commands-3).
+// subject, or a subject and a checker without an issuer, is usage and writes nothing; a custody or a
+// checker that is no actor reference is usage, so no other text takes their place; an actor that is no
+// reference names no file, and is usage; and no --custody is usage (setup-contract-17, commands-3).
 func TestBindNamesWhoTheActorIs(t *testing.T) {
 	t.Parallel()
 	a := newAccord(t, "ann", "bob")
@@ -103,6 +104,10 @@ func TestBindNamesWhoTheActorIs(t *testing.T) {
 		"no checker": {[]string{"--custody", a.refs["operator"], "--issuer", issuer, "--subject", subject, "--out", empty},
 			"usage: placket bind: --issuer, --subject and --checker are given together\nerror usage\n"},
 		"an empty custody": {[]string{"--custody", "", "--out", empty}, "usage: placket bind: --custody is required\nerror usage\n"},
+		"a custody that is no reference": {[]string{"--custody", "ann@example.com", "--out", empty},
+			"usage: placket bind: --custody is an actor reference\nerror usage\n"},
+		"a checker that is no reference": {[]string{"--custody", a.refs["operator"], "--issuer", issuer, "--subject", subject, "--checker", "ann@example.com", "--out", empty},
+			"usage: placket bind: --checker is an actor reference\nerror usage\n"},
 		"a noncharacter subject": {[]string{"--custody", a.refs["operator"], "--issuer", issuer, "--subject", "￾", "--checker", a.refs["operator"], "--out", empty},
 			"usage: placket bind: --issuer and --subject are text the canonical form takes\nerror usage\n"},
 	} {

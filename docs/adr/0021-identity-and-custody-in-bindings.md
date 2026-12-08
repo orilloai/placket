@@ -35,13 +35,14 @@ Protocol 0.1 already lets a principal bind an actor to roles, and allows any num
 
 ### The command line
 
-- **`placket bind` takes `--custody <actor>`, required**, and writes it into the binding.
-- **`placket bind` takes `--issuer`, `--subject` and `--checker`**, all three or none. With them it mints a 32-byte salt, writes the commitment and the checker into the binding's `identity`, and writes the identity's opening to `<hex of the actor reference>.identity.json` in `--out DIR`, the current directory by default, mode 0600, never replacing a file. It prints the opening's path on standard error, and puts it in its `--json` object under `identity`, never the opening's bytes. One or two of the three flags alone is `usage`, and so is an issuer or a subject that is empty.
+- **`placket bind` takes `--custody <actor>`, required**, and writes it into the binding. A custody that is not an actor reference is `usage`, so a binding never carries other text, an email address say, in its place.
+- **`placket bind` takes `--issuer`, `--subject` and `--checker`**, all three or none. With them it mints a 32-byte salt, writes the commitment and the checker into the binding's `identity`, and writes the identity's opening to `<hex of the actor reference>.identity.json` in `--out DIR`, the current directory by default, mode 0600, never replacing a file. It prints the opening's path on standard error, and puts it in its `--json` object under `identity`, never the opening's bytes. One or two of the three flags alone is `usage`, and so is an issuer or a subject that is empty, a checker that is not an actor reference, or an actor that is not one, since the opening's file is named for it. The issuer and the subject are given on the command line, where another local user may see them while `bind` runs; reading them from a file is left for later.
 - `placket init` and the demo name the principal as the holder of every actor's key, since one person holds every key there.
 
-### The core's names
+### The exported names
 
 - `core/setup`: `Identity`, a binding's identity as founding read it, its `Commitment` and `Checker`; `Accord.Identity`, a member's identity and whether its binding names one; `Accord.Custody`, the reference of the holder of a member's key; `CommitIdentity`, which commits to an issuer and a subject under a salt and returns the commitment and the opening's bytes; `OpenIdentity`, which checks an opening against a commitment and returns the issuer and the subject; and `CodeIdentity`, its refusal, which is not a founding code.
+- `adapters/cli`: `IdentitySuffix`, the end of an opening's file name, `.identity.json`; and `IdentityName(actor string) string`, the name of the file of an actor's opening.
 
 ## Consequences
 
