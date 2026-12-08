@@ -67,6 +67,17 @@ func onlySignature(r kit.Obj, i int) kit.Obj {
 	return c
 }
 
+// mlFlipped returns the close with the lowest bit of the first byte of its ML-DSA-87 signature
+// flipped: both entries in their form, the second no signature of its bytes (signing-5).
+func mlFlipped(r kit.Obj) kit.Obj {
+	c := kit.Copy(r).(kit.Obj)
+	e := c["signatures"].([]any)[1].(kit.Obj)
+	sig := kit.FromB64(e["sig"].(string))
+	sig[0] ^= 1
+	e["sig"] = kit.B64(sig)
+	return c
+}
+
 // versionOne writes a close as a mediator of protocol 0.1 wrote it: its statement without algorithms,
 // under the close's predicate type of 0.1, signed once by the Ed25519 key (receipt-12).
 func versionOne(r kit.Obj) kit.Obj {
@@ -200,6 +211,7 @@ func main() {
 		verify("a-second-close", "close-4, section 8 row 9: a close after the close fails after-close at its index", append(append([]kit.Obj{}, all...), closed), failsAt("after-close", 5)),
 		verify("a-close-without-its-ml-dsa-signature", "close-2, close-4, signing-5: a whole list whose close has its Ed25519 signature alone fails signature at the close's index", with(onlySignature(closed, 0)), failsAt("signature", 4)),
 		verify("a-close-without-its-ed25519-signature", "close-2, close-4, signing-5: a whole list whose close has its ML-DSA-87 signature alone fails signature at the close's index", with(onlySignature(closed, 1)), failsAt("signature", 4)),
+		verify("a-close-with-its-ml-dsa-signature-one-bit-flipped", "close-2, close-4, signing-5, conformance-vectors-12: a whole list whose close has both its entries, its ML-DSA-87 signature with one bit flipped, fails signature at the close's index", with(mlFlipped(closed)), failsAt("signature", 4)),
 		verify("a-close-of-version-0-1", "receipt-12, close-2: a close of protocol 0.1, its one Ed25519 signature and its predicate type .../close/0.1, fails version at its index before its signatures are read", with(versionOne(closed)), failsAt("version", 4)),
 		verify("a-close-payload-with-a-space-added", "receipt-1, close-2, section 8 row 1: a close whose payload has one space after the opening brace, signed by the mediator over those bytes, is not-canonical at its index", with(func() kit.Obj {
 			r, _ := kit.Receipt(append([]byte("{ "), kit.StatementOf(closed)[1:]...), kit.Mediator)

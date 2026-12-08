@@ -7,6 +7,9 @@
 package main
 
 import (
+	"crypto/ed25519"
+	"crypto/sha256"
+	"crypto/sha512"
 	"math/big"
 	"strings"
 
@@ -179,6 +182,146 @@ func pairVectors() []kit.Vector {
 	}
 }
 
+// identity is the canonical encoding of the curve's identity point, of order 1, and nonCanonical
+// another encoding of it, y = p + 1, which no canonical reader writes (signing-1).
+const (
+	identity     = "0100000000000000000000000000000000000000000000000000000000000000"
+	nonCanonical = "eeffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f"
+)
+
+// underIdentity returns an Ed25519 signature of any message that the bare equation accepts under a
+// key that is the identity point in any encoding: R = [S]B, for S the scalar of a key of the
+// generator's own, holds since [k]A is the identity whatever k is. signing-1 refuses the key, so no
+// verifier of this version accepts it.
+func underIdentity() []byte {
+	seed := sha256.Sum256([]byte("placket vectors: a signature under the identity"))
+	h := sha512.Sum512(seed[:])
+	h[0] &= 248
+	h[31] &= 127
+	h[31] |= 64
+	be := make([]byte, 32)
+	for i := range be {
+		be[i] = h[31-i]
+	}
+	s := new(big.Int).Mod(new(big.Int).SetBytes(be), groupOrder).FillBytes(make([]byte, 32))
+	sig := append([]byte(nil), ed25519.NewKeyFromSeed(seed[:]).Public().(ed25519.PublicKey)...)
+	for i := 0; i < 32; i++ {
+		sig = append(sig, s[31-i])
+	}
+	return sig
+}
+
+// The layout of an ML-DSA-87 signature (FIPS 204, algorithm 26): c-tilde, 64 bytes; z, 4,480; and
+// the hint, omega index bytes then one count byte for each of the k = 8 rows.
+const (
+	mlHint  = 64 + 4480
+	mlOmega = 75
+)
+
+// hintTailSet returns the ML-DSA-87 signature with the last of the hint's unused index bytes set to 1:
+// the same hint read by a decoder that ignores those bytes, and no signature to FIPS 204's, which
+// requires them to be 0 (algorithm 21).
+func hintTailSet(sig []byte) []byte {
+	used := int(sig[len(sig)-1])
+	if used >= mlOmega {
+		panic("the signature's hint leaves no index byte unused")
+	}
+	out := append([]byte(nil), sig...)
+	out[mlHint+mlOmega-1] = 1
+	return out
+}
+
+// flipped returns sig with the lowest bit of its byte at i flipped.
+func flipped(sig []byte, i int) []byte {
+	out := append([]byte(nil), sig...)
+	out[i] ^= 1
+	return out
+}
+
+// otherSpelling returns the padded standard base64 of b, whose length is one more than a multiple
+// of three, with the lowest of the four spare bits of its last character set: a string a lax decoder
+// reads as b, and not b's one encoding.
+func otherSpelling(b []byte) string {
+	const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+	if len(b)%3 != 1 {
+		panic("no spare bits to set")
+	}
+	s := []byte(kit.B64(b))
+	at := len(s) - 3
+	s[at] = alphabet[strings.IndexByte(alphabet, s[at])|1]
+	return string(s)
+}
+
+// recordOf is a key record of the actor reference and the ML-DSA-87 public key given (signing-5),
+// its Ed25519 signature ed over the record's signing bytes, or none when ed is nil, and its ML-DSA-87
+// signature by the mediator's ML-DSA-87 key over them, valid when the public key is the mediator's.
+func recordOf(actor string, mlPublic []byte, ed func(message []byte) []byte) kit.Obj {
+	body := kit.Obj{"actor": actor, "ml-dsa-87": kit.HexOf(mlPublic)}
+	m := kit.PAE(kit.TypeKeys, kit.Canon(body))
+	sig := kit.Obj{"ml-dsa-87": kit.HexOf(kit.Mediator.MLSign(m))}
+	if ed != nil {
+		sig["ed25519"] = kit.HexOf(ed(m))
+	}
+	body["sig"] = sig
+	return body
+}
+
+// hostileVectors are the receipts and key records of the hostile set that this group holds
+// (conformance-vectors-12): each stripped, altered, of a small-order key, not in its one encoding or
+// malformed, and each refused.
+func hostileVectors() []kit.Vector {
+	good := receipt(kit.PayloadType, nil)
+	sigs := good["signatures"].([]any)
+	edSig := kit.FromB64(sigs[0].(kit.Obj)["sig"].(string))
+	mlSig := kit.FromB64(sigs[1].(kit.Obj)["sig"].(string))
+	withEd := func(sig any) kit.Obj {
+		c := kit.Copy(good).(kit.Obj)
+		c["signatures"].([]any)[0].(kit.Obj)["sig"] = sig
+		return c
+	}
+	upperID := kit.Copy(good).(kit.Obj)
+	upperID["signatures"].([]any)[1].(kit.Obj)["keyid"] = strings.ToUpper(kit.Mediator.KeyID())
+
+	// Under a key record whose actor is the identity, in its canonical encoding or in another: the
+	// record and the receipt each carry an Ed25519 signature the bare equation accepts under that key,
+	// and the mediator's ML-DSA-87 signature, so only signing-1 refuses them.
+	underKey := func(key string) (kit.Obj, kit.Obj) {
+		ref := "ed25519:" + key
+		r := kit.Copy(good).(kit.Obj)
+		r["signatures"].([]any)[0] = kit.Obj{"keyid": ref, "sig": kit.B64(underIdentity())}
+		return recordOf(ref, kit.Mediator.MLPublic(), func([]byte) []byte { return underIdentity() }), r
+	}
+	smallRecord, smallReceipt := underKey(identity)
+	otherRecord, otherReceipt := underKey(nonCanonical)
+	mediatorEd := func(m []byte) []byte { return kit.Mediator.Sign(m) }
+
+	refused := kit.Obj{"code": "signature", "index": 0}
+	return []kit.Vector{
+		verifyReceipt("receipt-with-no-signature", "receipt-1, receipt-6, conformance-vectors-12: a receipt whose signatures is an empty list fails signature",
+			withSignatures(good), refused),
+		verifyUnder("receipt-under-a-key-record-without-its-ed25519-signature", "signing-5, section 8 row 0, conformance-vectors-12: a key record without its Ed25519 signature is refused with reference",
+			recordOf(kit.Mediator.Ref, kit.Mediator.MLPublic(), nil), good, kit.Obj{"code": "reference"}),
+		verifyReceipt("receipt-ed25519-signature-with-one-bit-flipped", "receipt-6, conformance-vectors-12: a receipt whose Ed25519 signature has one bit of R flipped fails signature",
+			withEd(kit.B64(flipped(edSig, 0))), refused),
+		verifyReceipt("receipt-ml-dsa-signature-with-one-bit-flipped", "receipt-6, signing-5, conformance-vectors-12: a receipt whose ML-DSA-87 signature has one bit of its c-tilde flipped fails signature",
+			withML(good, flipped(mlSig, 0)), refused),
+		verifyUnder("receipt-under-a-key-record-of-a-small-order-key", "signing-1, signing-5, section 8 row 0, conformance-vectors-12: a key record whose actor is the identity point, with signatures the bare equation accepts, is refused with reference",
+			smallRecord, smallReceipt, kit.Obj{"code": "reference"}),
+		verifyUnder("receipt-under-a-key-record-of-a-non-canonical-key", "signing-1, signing-5, section 8 row 0, conformance-vectors-12: a key record whose actor is the identity point written as y = p + 1, with signatures the bare equation accepts, is refused with reference",
+			otherRecord, otherReceipt, kit.Obj{"code": "reference"}),
+		verifyReceipt("receipt-ml-dsa-signature-with-a-hint-not-in-its-one-encoding", "signing-5, receipt-6, conformance-vectors-12: an ML-DSA-87 signature whose hint has an unused index byte set fails signature",
+			withML(good, hintTailSet(mlSig)), refused),
+		verifyReceipt("receipt-ed25519-signature-in-another-base64-spelling", "receipt-1, section 8 row 3, conformance-vectors-12: an Ed25519 signature in base64 with a spare bit of its last character set fails signature",
+			withEd(otherSpelling(edSig)), refused),
+		verifyReceipt("receipt-ml-dsa-signature-of-4626-bytes", "receipt-1, section 8 row 3, conformance-vectors-12: an ML-DSA-87 signature one byte short fails signature",
+			withML(good, mlSig[:len(mlSig)-1]), refused),
+		verifyReceipt("receipt-ml-dsa-keyid-in-uppercase", "receipt-1, section 8 row 3, conformance-vectors-12: an ML-DSA-87 entry whose keyid is the mediator's in uppercase fails signature",
+			upperID, refused),
+		verifyUnder("receipt-under-a-key-record-of-a-short-ml-dsa-key", "signing-5, section 8 row 0, conformance-vectors-12: a key record whose ML-DSA-87 key is one byte short is refused with reference",
+			recordOf(kit.Mediator.Ref, kit.Mediator.MLPublic()[:2591], mediatorEd), good, kit.Obj{"code": "reference"}),
+	}
+}
+
 func main() {
 	d := declaration()
 	withSig := kit.Unsigned(d)
@@ -274,5 +417,5 @@ func main() {
 		verifyReceipt("receipt-placket-payload-type", "signing-4: a receipt under a placket type URI as its payload type is refused",
 			receipt(kit.TypeEnvelope, nil), kit.Obj{"code": "payload-type", "index": 0}),
 	}
-	kit.Main("signatures", append(vs, pairVectors()...))
+	kit.Main("signatures", append(append(vs, pairVectors()...), hostileVectors()...))
 }
