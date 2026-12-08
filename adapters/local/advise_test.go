@@ -155,7 +155,8 @@ func TestStoppingStopsTheAdvice(t *testing.T) {
 // TestAnAdviseAppendThatFails holds the advise judge a until the give's reply arrives, then releases
 // it and fails the judged/ append of its run: Run returns the journal's error. While a is held,
 // receipts.jsonl holds the receipt the give's reply carries, and only it, so it was written before
-// the reply, not after (journal-synced); after the failed append it still does. The hold orders the
+// the reply, not after (journal-synced); after the failed append it holds that receipt and then a's
+// judgment receipt, written before the append (receipt-13). The hold orders the
 // reply before the failed append, which the window does not: its end can cut short a reply it has
 // queued but not yet written.
 func TestAnAdviseAppendThatFails(t *testing.T) {
@@ -183,8 +184,11 @@ func TestAnAdviseAppendThatFails(t *testing.T) {
 	case <-time.After(10 * time.Second):
 		t.Fatal("the window did not end")
 	}
-	if got := j.receipts(t); !bytes.Equal(got, line) {
-		t.Fatalf("receipts.jsonl after the failed append holds %q, want %q", got, line)
+	if got := j.receipts(t); !bytes.HasPrefix(got, line) {
+		t.Fatalf("receipts.jsonl after the failed append does not start with the reply's receipt %q", line)
+	}
+	if got, want := j.journaled(t), []string{"crossing escalate maybe ", "judgment none advise a"}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("receipts.jsonl after the failed append holds %q, want %q", got, want)
 	}
 }
 

@@ -688,7 +688,8 @@ func (failingJudged) Create(path string, b []byte) error { return journal.OS.Cre
 func (failingJudged) Remove(path string) error           { return journal.OS.Remove(path) }
 
 // TestAJudgedAppendThatFails fails the judged/ append of a judged give: the caller gets no reply,
-// Run returns the journal's error, and receipts.jsonl holds the give's receipt (journal-synced).
+// Run returns the journal's error, and receipts.jsonl holds a's judgment receipt and the give's
+// receipt, written before it (journal-synced, receipt-13).
 func TestAJudgedAppendThatFails(t *testing.T) {
 	t.Parallel()
 	j := newJudged(t, []string{"a"}, uses("a", "decide"), false)
@@ -709,8 +710,8 @@ func TestAJudgedAppendThatFails(t *testing.T) {
 	case <-time.After(10 * time.Second):
 		t.Fatal("the window did not end")
 	}
-	if lines := bytes.Count(j.receipts(t), []byte("\n")); lines != 1 {
-		t.Fatalf("receipts.jsonl holds %d lines", lines)
+	if got, want := j.journaled(t), []string{"judgment none decide a", "crossing escalate maybe "}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("receipts.jsonl holds %q, want %q", got, want)
 	}
 }
 
