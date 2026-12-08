@@ -14,13 +14,16 @@ import (
 
 // FuzzReadIdentity reads any bytes as the identity file bind --identity names, a file a principal
 // may take from an integration (fuzz-parsers). It is seeded from the identities the founding vectors
-// hold, committed and in the clear, and from hand-written files. It never panics, and it takes a file
+// hold, committed and in the clear, and from hand-written files, one of them not in canonical form. It never panics, and it takes a file
 // exactly when the canonical form takes it and it is one object of exactly issuer and subject, both
 // strings; the issuer and the subject it returns are that object's, so the file it takes is the
 // object they make. Which files it takes is judged on the canonical bytes, apart from how readIdentity
 // decodes them.
 func FuzzReadIdentity(f *testing.F) {
 	f.Add([]byte(`{"issuer":"https://accounts.example","subject":"ann"}`))
+	// The same object, not in canonical form: spaces, a line feed and its members in reverse order. A
+	// reader that took only canonical bytes would refuse it.
+	f.Add([]byte("{ \"subject\" : \"ann\",\n  \"issuer\" : \"https://accounts.example\" }\n"))
 	f.Add([]byte(`{"issuer":"","subject":""}`))
 	f.Add([]byte(`{"issuer":"a","subject":"b","checker":"c"}`))
 	f.Add([]byte(`{"issuer":"a","subject":"b","subject":"c"}`))
