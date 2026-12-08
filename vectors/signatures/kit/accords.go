@@ -23,7 +23,7 @@ var DeciderIdentity = Identity{Issuer: "https://accounts.example", Subject: "dec
 // without asking; it gets the decider's answers and changed versions. The applier gets proposals and
 // notes from the proposer and changed versions from the decider. The decider gives answers and
 // changed versions to the proposer and the applier. No term names the kind tests. The operator holds
-// the proposer's and the decider's keys, as a hosted service does, and the principal the applier's;
+// the proposer's and the decider's keys, as an operator that runs the mediator for others may, and the principal the applier's;
 // the decider's binding names its identity, which the operator checked (setup-contract-17).
 func AskAndLog() Set {
 	return Set{

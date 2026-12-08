@@ -437,7 +437,7 @@ func successorUntil(t *testing.T, a *accord, accord, close, until, at string) ne
 	args := []string{"founding", "--policy", pp, "--mediator", filepath.Join(a.dir, "mediator.json"), "--card", filepath.Join(a.dir, "card.json")}
 	for _, p := range a.parties {
 		bind := must(t, "bind", "--key", a.key("principal"), "--actor", a.refs[p], "--role", "peer", "--mediator", a.refs["mediator"],
-			"--until", until, "--policy", pp).stdout
+			"--until", until, "--policy", pp, "--custody", a.refs["principal"]).stdout
 		bp := filepath.Join(dir, p+".binding")
 		if err := os.WriteFile(bp, []byte(bind), 0o600); err != nil {
 			t.Fatal(err)

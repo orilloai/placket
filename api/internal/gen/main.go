@@ -218,7 +218,8 @@ func founding(ps map[string]party) ([]byte, string, map[string][]byte) {
 		es = append(es, entry{p.ref(),
 			map[string]any{"actor": p.ref(), "seal": "sha256:" + hex.EncodeToString(seal[:])},
 			ps["principal"].signObject(map[string]any{"actor": p.ref(), "principal": ps["principal"].ref(), "roles": []any{n},
-				"policy": typedHash(encode(policy)), "mediator": ps["mediator"].ref(), "until": "2099-01-01T00:00:00Z"}, typeBinding)})
+				"policy": typedHash(encode(policy)), "mediator": ps["mediator"].ref(), "until": "2099-01-01T00:00:00Z",
+				"custody": ps["principal"].ref()}, typeBinding)})
 	}
 	// The references are ASCII, so their byte order is the canonical form's.
 	sort.Slice(es, func(i, j int) bool { return es[i].actor < es[j].actor })

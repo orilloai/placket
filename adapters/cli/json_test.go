@@ -286,7 +286,7 @@ func TestJSONAFounding(t *testing.T) {
 	o := object(t, run(t, env(), append(declare, "--json")...))
 	members(t, o, "exit", "declaration")
 	is(t, o, "declaration", must(t, declare...).stdout)
-	bind := []string{"bind", "--key", a.key("principal"), "--actor", a.refs["ann"], "--role", "peer", "--mediator", a.refs["mediator"], "--until", "2099-01-01T00:00:00Z", "--policy", filepath.Join(a.dir, "policy.json")}
+	bind := []string{"bind", "--key", a.key("principal"), "--actor", a.refs["ann"], "--role", "peer", "--mediator", a.refs["mediator"], "--until", "2099-01-01T00:00:00Z", "--policy", filepath.Join(a.dir, "policy.json"), "--custody", a.refs["principal"]}
 	o = object(t, run(t, env(), append(bind, "--json")...))
 	members(t, o, "exit", "binding")
 	is(t, o, "binding", must(t, bind...).stdout)

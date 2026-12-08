@@ -10,8 +10,8 @@ import (
 	"github.com/orilloai/placket/core/signing"
 )
 
-// TestAReceiptUnderAnotherPrincipalsAccord runs two Accords on one mediator, as a hosted service
-// runs one per account: the ask-and-log Accord, and the same members, terms, custody and identity
+// TestAReceiptUnderAnotherPrincipalsAccord runs two Accords on one mediator, as an operator runs one
+// per principal it serves: the ask-and-log Accord, and the same members, terms, custody and identity
 // under another principal, who signs every binding of its own Accord. A receipt of the second, checked
 // with the first Accord's id and founding set, is valid and fails accord at index 0; checked with its
 // own, it conforms. No tenant or account field tells the two apart: the principal in each binding

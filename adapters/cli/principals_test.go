@@ -34,7 +34,7 @@ func TestBindForAPolicy(t *testing.T) {
 	want := "sha256:" + hex.EncodeToString(sum[:])
 
 	bind := []string{"bind", "--key", a.key("principal"), "--actor", a.refs["ann"], "--role", "peer",
-		"--mediator", a.refs["mediator"], "--until", "2099-01-01T00:00:00Z"}
+		"--mediator", a.refs["mediator"], "--until", "2099-01-01T00:00:00Z", "--custody", a.refs["principal"]}
 	o := object(t, run(t, env(), append(bind, "--policy", shuffled, "--json")...))
 	members(t, o, "exit", "binding")
 	var b struct{ Policy string }
