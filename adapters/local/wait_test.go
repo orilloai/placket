@@ -166,23 +166,39 @@ func TestACursorFromBeforeARestart(t *testing.T) {
 	}
 }
 
-// TestWaitingGetsDoNotHoldTheLoop parks twenty gets with wait 60: another member's give returns
-// while every parked get still waits, and once the answer queues a delivery for the waiting member,
-// every parked get replies queued, before its wait could have ended, and none takes it; an ordinary
-// get then does. The order of the replies proves it, not how fast the give and the answer sign: a
-// loop held by a waiting get reads the give only once that wait ends, which the give's connection
-// does not outlast.
+// TestWaitingGetsDoNotHoldTheLoop parks twenty gets with wait 60 behind a sentinel get with wait 5:
+// a probe, an ordinary get sent after them, replies before the sentinel's wait ends; another member's
+// give returns while every parked get still waits, and once the answer queues a delivery for the
+// waiting member, every parked get replies queued, before its wait could have ended, and none takes
+// it; an ordinary get then does. The order of the replies proves it, not how fast the give and the
+// answer sign: the probe and the gets ahead of it sign nothing, and the loop reads them in the order
+// they arrive, so a loop the waiting gets hold, even briefly each, replies to the probe only after
+// the sentinel's wait has ended.
 func TestWaitingGetsDoNotHoldTheLoop(t *testing.T) {
 	t.Parallel()
 	w := newWorld(t)
 	start(t, w.window(t))
 	const wait = 60 * time.Second
+	sentinel := w.callLater(t, "decider", local.OpGet, map[string]any{"wait": 5})
+	time.Sleep(100 * time.Millisecond)
 	parkedFrom := time.Now()
 	var parked []<-chan timed
 	for range 20 {
 		parked = append(parked, w.callLater(t, "applier", local.OpGet, map[string]any{"wait": int(wait / time.Second)}))
 	}
 	time.Sleep(200 * time.Millisecond)
+	// The bound only stops a hung test: the probe must reply before the sentinel does.
+	probe := w.callLater(t, "proposer", local.OpGet, nil)
+	select {
+	case r := <-probe:
+		if r.err != nil || r.rep.Queued || r.rep.Delivery != nil {
+			t.Fatalf("the probe: %+v, %v", r.rep, r.err)
+		}
+	case r := <-sentinel:
+		t.Fatalf("the sentinel replied before the probe: %+v, %v", r.rep, r.err)
+	case <-time.After(wait + 30*time.Second):
+		t.Fatal("neither the probe nor the sentinel replied")
+	}
 	q := w.give(t, "proposer", "applier", "p-1", "proposal", "Rename total.")
 	for i, ch := range parked {
 		select {
@@ -208,6 +224,7 @@ func TestWaitingGetsDoNotHoldTheLoop(t *testing.T) {
 	if d := w.call(t, "applier", local.OpGet, map[string]any{"wait": 1}); d.Queued || d.Delivery != nil {
 		t.Fatalf("a get that waits, with nothing left: %+v", d)
 	}
+	within(t, sentinel, wait+30*time.Second)
 }
 
 // TestAWaitPastTheBaseDeadline runs a window whose base deadline is 2 s: a get with wait 4 and
