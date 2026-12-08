@@ -1,7 +1,7 @@
 #!/bin/sh
 # The independent check of the vectors (vectors-independent): with openssl and shell tools alone,
-# and no placket code, re-compute every hash and Ed25519 signature the vectors carry that a correct
-# implementation must produce, and check each against the vector.
+# and no placket code, re-compute every hash and signature the vectors carry that a correct
+# implementation must produce, Ed25519 and ML-DSA-87 both, and check each against the vector.
 #
 # - Typed hashes (canonical-3): canonical vectors' hashes, Accord ids, card hashes, the policy each
 #   binding of an accepted set names, message hashes in envelopes and receipts, and receipt ids.
@@ -26,14 +26,29 @@
 #   last receipt; its unfetched entries name re-computed ids.
 # - Receipts' signatures (section 8, row 3): every receipt a scenario writes, delivers, or expects of a
 #   give, resolve, tick or close step or of a fetch after a close, a resolve step's release included,
-#   and every
-#   receipt a verify or reconcile vector expects to pass that row: its Ed25519 signature, the first
-#   of its two (signing-5). A receipt expected to fail signature whose form is sound, so that only its
-#   signed bytes or its signer can be wrong, must be refused by openssl, unless the vector is one this
-#   check names by hand as refused for its ML-DSA-87 half alone, and that half is sound in form. The
-#   ML-DSA-87 signatures, the receipts' and the key records', need an OpenSSL that verifies
-#   ML-DSA-87 (3.5 or later) and are not recomputed here yet.
+#   every receipt of a conform vector, and every receipt a verify or reconcile vector expects to pass
+#   that row: both its signatures (signing-5), the Ed25519 one by the key record's actor and the
+#   ML-DSA-87 one, as pure ML-DSA-87 under the context placket/0.2, by the key record's ML-DSA-87 key,
+#   its keyid that key's re-computed key id. A receipt expected to fail signature whose form is sound,
+#   so that only its signed bytes or its signers can be wrong, must have at least one of its two
+#   signatures refused by openssl.
+# - Key records (signing-5): the mediator's key record of every accepted set, scenario, conform vector,
+#   and verify or reconcile vector that does not expect reference: both its signatures, over its
+#   signing bytes under the key record's type URI. A scenario's mediator's ML-DSA-87 seed, in
+#   mlDsaKeys, makes the record's ML-DSA-87 key. A verify vector that expects reference with a record
+#   sound in form must have one of its record's signatures refused by openssl, or its actor's key be
+#   one signing-1 refuses by its bytes: a point of small order or one not canonically encoded.
+# - The hostile set (conformance-vectors-12): each vector vectors/hostile.txt names is counted once
+#   above as refused by openssl, or by the text's rule for its class; the check prints how many of
+#   each.
 #   Every other refusal rests on the text's hand derivation, and is not counted.
+#
+# The ML-DSA-87 half needs an OpenSSL that verifies ML-DSA-87, 3.5 or later. PLACKET_OPENSSL names
+# the openssl to run, and is openssl on PATH when unset. With an older one the check says so, names
+# the ML-DSA-87 half not checked, and checks the Ed25519 half alone: a receipt expected to fail
+# signature whose Ed25519 half openssl accepts must then be one this check names by hand as refused
+# for its ML-DSA-87 half alone. PLACKET_INDEPENDENT_ML_DSA=required makes an older one a failure, as
+# the release asks (vectors/README.md).
 #
 # A preimage the vector holds as hex is used as it is. One it does not is rebuilt with jq, and then
 # proved canonical before it is hashed or verified: printable ASCII with no backslash, so that no
@@ -54,13 +69,19 @@ failed=0
 : >"$tmp/counts"
 : >"$tmp/prevs"
 : >"$tmp/pendings"
+: >"$tmp/hostile"
 
 say() { echo "independent: $*"; }
 die() { say "$*"; exit 1; }
 bad() { say "FAIL: $*"; failed=1; }
 counted() { echo "$1" >>"$tmp/counts"; }
+# hostile <vector> <how>: a vector refused, and how this check found it so, for the hostile set's count.
+hostile() { echo "$1 $2" >>"$tmp/hostile"; }
 
-for tool in openssl jq basenc od base64 cmp sed grep awk tr wc; do
+ossl=$(command -v "${PLACKET_OPENSSL:-openssl}") || die "${PLACKET_OPENSSL:-openssl}: not found; this check needs openssl (vectors/README.md)"
+# openssl, wherever it is called below, is the one PLACKET_OPENSSL names, by its path.
+openssl() { "$ossl" "$@"; }
+for tool in jq basenc od base64 cmp sed grep awk tr wc cut; do
 	command -v "$tool" >/dev/null 2>&1 || die "$tool: not found; this check needs it (vectors/README.md)"
 done
 version=$(openssl version 2>/dev/null)
@@ -68,6 +89,16 @@ say "$version"
 case "$version" in
 OpenSSL\ [3-9].* | OpenSSL\ [1-9][0-9].*) ;;
 *) die "openssl is not OpenSSL 3.0 or later: $version" ;;
+esac
+# ml is yes when this openssl verifies ML-DSA-87.
+algorithms=$(openssl list -signature-algorithms 2>/dev/null)
+case "$algorithms" in
+*ML-DSA-87*) ml=yes ;;
+*)
+	ml=no
+	[ "${PLACKET_INDEPENDENT_ML_DSA:-}" = required ] && die "FAIL: $version does not verify ML-DSA-87, and PLACKET_INDEPENDENT_ML_DSA=required: name OpenSSL 3.5 or later in PLACKET_OPENSSL (vectors/README.md)"
+	say "ML-DSA-87: not checked: $version does not verify ML-DSA-87; name OpenSSL 3.5 or later in PLACKET_OPENSSL to check it (vectors/README.md)"
+	;;
 esac
 
 ext=https://placket.tech/crossing/0.2
@@ -78,6 +109,8 @@ tenv=https://placket.tech/envelope/0.2
 tanswer=https://placket.tech/answer/0.2
 tclose=https://placket.tech/close/0.2
 tacc=https://placket.tech/acceptance/0.2
+tkeys=https://placket.tech/keys/0.2
+mlcontext=placket/0.2
 
 hex2bin() { tr -d '\n' | tr 'abcdef' 'ABCDEF' | basenc --base16 -d; }
 bin2hex() { od -An -v -tx1 | tr -d ' \n'; }
@@ -118,6 +151,127 @@ everify() {
 	openssl pkeyutl -verify -pubin -inkey "$_p" -rawin -in "$1" -sigfile "$2" >/dev/null 2>&1
 }
 
+# The canonical encodings of the eight points of small order, from RFC 8032's curve: the identity, the
+# point of order 2, the two of order 4 and the four of order 8 (signing-1).
+smallorder="0100000000000000000000000000000000000000000000000000000000000000 ecffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f"
+smallorder="$smallorder 0000000000000000000000000000000000000000000000000000000000000000 0000000000000000000000000000000000000000000000000000000000000080"
+smallorder="$smallorder 26e8958fc2b227b045c3f489f2ef98f0d5dfac05d3c63339b13802886d53fc05 26e8958fc2b227b045c3f489f2ef98f0d5dfac05d3c63339b13802886d53fc85"
+smallorder="$smallorder c7176a703d4dd84fba3c0b760d10670f2a2053fa2c39ccc64ec7fd7792ac037a c7176a703d4dd84fba3c0b760d10670f2a2053fa2c39ccc64ec7fd7792ac03fa"
+
+# refusedkey <reference>: the reference's key is one signing-1 refuses by its 32 bytes alone: a point
+# of small order, or y, its low 255 bits read little-endian, at or above p = 2^255 - 19, which holds
+# only when its first byte is ed or above, its last is 7f or ff, and the thirty between are ff.
+refusedkey() {
+	_h=${1#ed25519:}
+	case " $smallorder " in *" $_h "*) return 0 ;; esac
+	case "$_h" in
+	e[d-f]ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f | e[d-f]ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff) return 0 ;;
+	f[0-9a-f]ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f | f[0-9a-f]ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff) return 0 ;;
+	esac
+	return 1
+}
+
+# mlpub <hex>: the path of the ML-DSA-87 public key whose 2,592 bytes the hex holds, in PEM, read by
+# openssl from its SubjectPublicKeyInfo (RFC 9881), or failure for hex of another length or a key
+# openssl refuses.
+mlpub() {
+	case "$1" in *[!0-9a-f]* | "") return 1 ;; esac
+	[ ${#1} -eq 5184 ] || return 1
+	_p=$tmp/mlpub-$(printf '%s' "$1" | cut -c1-64).pem
+	if [ ! -f "$_p" ]; then
+		{ printf '30820a32300b060960864801650304031303820a2100' | hex2bin; printf '%s' "$1" | hex2bin; } >"$_p.der"
+		openssl pkey -pubin -inform DER -in "$_p.der" -out "$_p" 2>/dev/null || return 1
+	fi
+	echo "$_p"
+}
+
+# mlseed <seed hex>: the hex of the ML-DSA-87 public key of the 32-byte seed, FIPS 204's xi, made by
+# openssl from its seed-only private key form (RFC 9881).
+mlseed() {
+	{ printf '3034020100300b06096086480165030403130422 8020' | tr -d ' ' | hex2bin; printf '%s' "$1" | hex2bin; } >"$tmp/mlseed.der"
+	openssl pkey -inform DER -in "$tmp/mlseed.der" -pubout -outform DER 2>/dev/null | tail -c 2592 | bin2hex
+}
+
+# mlverify <message file> <signature file> <PEM>: openssl verifies the signature as pure ML-DSA-87
+# under placket's context string.
+mlverify() {
+	openssl pkeyutl -verify -pubin -inkey "$3" -rawin -in "$1" -sigfile "$2" -pkeyopt "context-string:$mlcontext" >/dev/null 2>&1
+}
+
+# mlkeys <hex>: make the ML-DSA-87 key the hex holds the one receiptcheck verifies with: mlkey its PEM
+# and mlid its key id, ml-dsa-87: and the SHA-256 of its bytes, re-computed. Fails, leaving both
+# empty, for a key mlpub refuses, and does nothing when ml is not yes.
+mlkey=
+mlid=
+mlkeys() {
+	mlkey=
+	mlid=
+	[ "$ml" = yes ] || return 0
+	mlkey=$(mlpub "$1") || { mlkey=; return 1; }
+	printf '%s' "$1" | hex2bin >"$tmp/mlbytes"
+	mlid=ml-dsa-87:$(sha "$tmp/mlbytes")
+}
+
+# recordcheck <what> <group> <record JSON file>: the key record's two signatures, each over its
+# signing bytes under the key record's type URI: the Ed25519 one by its actor and, when ml is yes,
+# the ML-DSA-87 one by its ML-DSA-87 key (signing-5). Each that verifies is counted; one that does
+# not fails the check.
+recordcheck() {
+	rebuilt "$1: the key record" 'del(.sig)' "$3" "$tmp/kr" || return 0
+	pae "$tkeys" "$tmp/kr" "$tmp/krb"
+	jq -r '.sig.ed25519 // ""' "$3" | hex2bin >"$tmp/krsig" 2>/dev/null
+	if everify "$tmp/krb" "$tmp/krsig" "$(jq -r .actor "$3")"; then counted "$2"; else bad "$1: the key record's Ed25519 signature does not verify under openssl"; fi
+	[ "$ml" = yes ] || return 0
+	jq -r '.sig["ml-dsa-87"] // ""' "$3" | hex2bin >"$tmp/krsig" 2>/dev/null
+	if _k=$(mlpub "$(jq -r '.["ml-dsa-87"] // ""' "$3")") && mlverify "$tmp/krb" "$tmp/krsig" "$_k"; then
+		counted "$2"
+		counted ml-dsa-87
+	else bad "$1: the key record's ML-DSA-87 signature does not verify under openssl"; fi
+}
+
+# refusedrecord <what> <group> <record JSON file>: a key record the vector expects not to read, at
+# section 8's row 0. One not of the key record's form, or whose actor's key signing-1 refuses by its
+# bytes, is the text's; any other must have one of its two signatures refused by openssl, or, when ml
+# is not yes, a good Ed25519 half, its ML-DSA-87 half not checked.
+refusedrecord() {
+	if ! jq -e '(keys == ["actor","ml-dsa-87","sig"]) and (.actor | type == "string")
+		and (.["ml-dsa-87"] | type == "string" and length == 5184 and test("^[0-9a-f]*$"))
+		and (.sig | type == "object" and keys == ["ed25519","ml-dsa-87"])
+		and (.sig.ed25519 | type == "string" and test("^[0-9a-f]{128}$"))
+		and (.sig["ml-dsa-87"] | type == "string" and length == 9254 and test("^[0-9a-f]*$"))' "$3" >/dev/null 2>&1; then
+		hostile "$1" form
+		return 0
+	fi
+	_a=$(jq -r .actor "$3")
+	if refusedkey "$_a"; then
+		hostile "$1" signing-1
+		return 0
+	fi
+	pub "$_a" >/dev/null || { hostile "$1" form; return 0; }
+	rebuilt "$1: the key record" 'del(.sig)' "$3" "$tmp/kr" || return 0
+	pae "$tkeys" "$tmp/kr" "$tmp/krb"
+	jq -r .sig.ed25519 "$3" | hex2bin >"$tmp/krsig"
+	if ! everify "$tmp/krb" "$tmp/krsig" "$_a"; then
+		counted "$2"
+		hostile "$1" openssl
+		return 0
+	fi
+	if [ "$ml" = no ]; then
+		hostile "$1" not-checked
+		return 0
+	fi
+	jq -r '.sig["ml-dsa-87"]' "$3" | hex2bin >"$tmp/krsig"
+	if ! _k=$(mlpub "$(jq -r '.["ml-dsa-87"]' "$3")"); then
+		hostile "$1" form
+	elif mlverify "$tmp/krb" "$tmp/krsig" "$_k"; then
+		bad "$1: openssl verifies both signatures of a key record the vector refuses"
+	else
+		counted "$2"
+		counted ml-dsa-87
+		hostile "$1" openssl
+	fi
+}
+
 # pae <type> <payload file> <out>: DSSE 1.0's pre-authentication encoding.
 pae() {
 	_len=$(wc -c <"$2" | tr -d ' ')
@@ -156,9 +310,10 @@ sigcheck() {
 }
 
 # receiptcheck <what> <group> <receipt JSON file> <mediator reference> [<expected id>]: the receipt's
-# id is the SHA-256 of its payload's bytes, and its signature verifies over the pre-authentication
-# encoding of its payload type and payload, both in base64 as b64 reads it. Leaves the statement in
-# $tmp/statement.
+# id is the SHA-256 of its payload's bytes, and its signatures verify over the pre-authentication
+# encoding of its payload type and payload, both in base64 as b64 reads it: the Ed25519 one by the
+# reference and, when ml is yes, the ML-DSA-87 one by mlkey, under the key id mlid (mlkeys). Leaves
+# the statement in $tmp/statement.
 receiptcheck() {
 	b64 "$3" .payload "$tmp/statement" || { bad "$1: the payload is not in base64 as b64 reads it"; return 1; }
 	if [ -n "${5:-}" ]; then
@@ -168,6 +323,17 @@ receiptcheck() {
 	b64 "$3" '.signatures[0].sig' "$tmp/rsig" || { bad "$1: the Ed25519 signature is not in base64 as b64 reads it"; return 1; }
 	pae "$(jq -r '.payloadType' "$3")" "$tmp/statement" "$tmp/rpae"
 	if everify "$tmp/rpae" "$tmp/rsig" "$4"; then counted "$2"; else bad "$1: the receipt's signature does not verify under openssl"; return 1; fi
+	[ "$ml" = yes ] || return 0
+	[ -n "$mlkey" ] || { bad "$1: no ML-DSA-87 key of the mediator's to verify with"; return 1; }
+	[ "$(jq -r '.signatures[1].keyid' "$3")" = "$mlid" ] || { bad "$1: the second keyid is not the mediator's ML-DSA-87 key id"; return 1; }
+	b64 "$3" '.signatures[1].sig' "$tmp/rmlsig" || { bad "$1: the ML-DSA-87 signature is not in base64 as b64 reads it"; return 1; }
+	if mlverify "$tmp/rpae" "$tmp/rmlsig" "$mlkey"; then
+		counted "$2"
+		counted ml-dsa-87
+	else
+		bad "$1: the receipt's ML-DSA-87 signature does not verify under openssl"
+		return 1
+	fi
 }
 
 # chained <what> <group> <chain file>: the statement in $tmp/statement, whose id receiptcheck has just
@@ -236,10 +402,13 @@ sound() {
 
 # The verify vectors whose receipt is refused for its ML-DSA-87 signature alone, named by hand from the
 # text: each holds the mediator's good Ed25519 signature beside an ML-DSA-87 one made by another key,
-# over the payload alone, under 0.1's context or under none. Only these may hold a good Ed25519 half
-# under the code signature, and each must.
+# over the payload alone, under 0.1's context or under none, with one bit flipped, or with its hint
+# not in its one encoding. With an openssl that cannot verify ML-DSA-87, only these may hold a good
+# Ed25519 half under the code signature, and each must.
 mlonly="signatures/receipt-ml-dsa-signature-by-another-key.json signatures/receipt-ml-dsa-signature-of-the-payload-alone.json"
 mlonly="$mlonly signatures/receipt-ml-dsa-signature-under-the-context-of-0-1.json signatures/receipt-ml-dsa-signature-with-no-context.json"
+mlonly="$mlonly signatures/receipt-ml-dsa-signature-with-one-bit-flipped.json signatures/receipt-ml-dsa-signature-with-a-hint-not-in-its-one-encoding.json"
+mlonly="$mlonly close/a-close-with-its-ml-dsa-signature-one-bit-flipped.json"
 : >"$tmp/mlonly-seen"
 
 # mlsound <receipt JSON file> <vector file>: the receipt's second entry is the ML-DSA-87 one in form,
@@ -336,6 +505,9 @@ for f in "$V"/*/*.json; do
 		if [ "sha256:$(sha "$tmp/card")" = "$(jq -r .expect.card "$f")" ]; then counted "$g"; else bad "$n: the card hash"; fi
 	fi
 	sealcheck "$n" "$g" "$f" "$tmp/set"
+	# The mediator's key record, signed by both its keys (signing-5).
+	jq .mediator.keys "$tmp/set" >"$tmp/record"
+	recordcheck "$n" "$g" "$tmp/record"
 	# Every acceptance is signed by its from and names this Accord (setup-contract-15); its view's hash
 	# is kept for the view vectors.
 	na=$(jq '.acceptances // [] | length' "$f")
@@ -388,10 +560,31 @@ for f in "$V"/*/*.json; do
 		if everify "$tmp/sb" "$tmp/sig" "$(refof "$seed")"; then counted "$g"; else bad "$n: the signature does not verify"; fi
 		;;
 	verify-signature)
-		[ "$(jq -r .expect.valid "$f")" = true ] || continue
 		bytesof "$f" '.' input "$tmp/in"
-		jq . "$tmp/in" >"$tmp/obj" 2>/dev/null || { bad "$n: the input is not JSON"; continue; }
-		sigcheck "$n" "$g" "$tmp/obj" "$(jq -r .typeUri "$f")" "$(jq -r .reference "$f")"
+		if [ "$(jq -r .expect.valid "$f")" = true ]; then
+			jq . "$tmp/in" >"$tmp/obj" 2>/dev/null || { bad "$n: the input is not JSON"; continue; }
+			sigcheck "$n" "$g" "$tmp/obj" "$(jq -r .typeUri "$f")" "$(jq -r .reference "$f")"
+			continue
+		fi
+		# A signature the vector refuses: a reference or a sig not of its form, and a key signing-1
+		# refuses by its bytes, are the text's; any other must be refused by openssl.
+		reference=$(jq -r .reference "$f")
+		if ! jq . "$tmp/in" >"$tmp/obj" 2>/dev/null || ! pub "$reference" >/dev/null; then
+			hostile "$n" form
+		elif refusedkey "$reference"; then
+			hostile "$n" signing-1
+		elif ! jq -e '.sig | type == "string" and test("^[0-9a-f]{128}$")' "$tmp/obj" >/dev/null 2>&1; then
+			hostile "$n" form
+		elif rebuilt "$n" 'del(.sig)' "$tmp/obj" "$tmp/u"; then
+			pae "$(jq -r .typeUri "$f")" "$tmp/u" "$tmp/sb"
+			jq -r .sig "$tmp/obj" | hex2bin >"$tmp/sig"
+			if everify "$tmp/sb" "$tmp/sig" "$reference"; then
+				bad "$n: openssl verifies a signature the vector refuses"
+			else
+				counted "$g"
+				hostile "$n" openssl
+			fi
+		fi
 		;;
 	view)
 		# The view's typed hash, Accord and salt, the seals of the set's openings, and the acceptance of
@@ -415,6 +608,9 @@ for f in "$V"/*/*.json; do
 		# Every receipt, under the founding set's mediator, and, where the receipts conform, every
 		# answer call given, under the answer type URI by its from.
 		med=$(jq -r .founding.mediator.actor "$f")
+		jq .founding.mediator.keys "$f" >"$tmp/record"
+		recordcheck "$n" "$g" "$tmp/record"
+		mlkeys "$(jq -r '.founding.mediator.keys["ml-dsa-87"]' "$f")" || bad "$n: the key record's ML-DSA-87 key does not read under openssl"
 		nr=$(jq '.receipts | length' "$f")
 		i=0
 		while [ "$i" -lt "$nr" ]; do
@@ -451,6 +647,12 @@ for f in "$V"/*/*.json; do
 		rebuilt "$n: the card" '.card' "$tmp/set" "$tmp/card" || continue
 		card=sha256:$(sha "$tmp/card")
 		med=$(refof "$(jq -r '.keys[.mediator]' "$f")")
+		# The mediator's ML-DSA-87 seed makes the key its set's key record holds (signing-5).
+		mlhex=$(jq -r '.founding.mediator.keys["ml-dsa-87"]' "$f")
+		mlkeys "$mlhex" || bad "$n: the key record's ML-DSA-87 key does not read under openssl"
+		if [ "$ml" = yes ]; then
+			if [ "$(mlseed "$(jq -r '.mlDsaKeys[.mediator]' "$f")")" = "$mlhex" ]; then counted "$g"; else bad "$n: the mediator's ML-DSA-87 seed makes another key than its key record's"; fi
+		fi
 		# Every receipt written: its id, its signature, its Accord and card, and its prev. The
 		# escalates' re-computed ids, in the order written, less those a later resolution receipt
 		# closes, are the open questions: a resolution receipt belongs to the latest escalate before it
@@ -621,12 +823,17 @@ for f in "$V"/*/*.json; do
 		done
 		;;
 	verify | reconcile)
-		# The mediator's reference is its key record's actor; the record's two signatures, and each
-		# receipt's ML-DSA-87 one, need an OpenSSL that verifies ML-DSA-87, which this check does not ask
-		# for yet: it recomputes the Ed25519 half.
+		# The mediator's reference is its key record's actor, and the record's two signatures are
+		# checked before any receipt, as row 0 reads them.
 		ref=$(jq -r .mediatorKeys.actor "$f")
 		code=$(jq -r '.expect.code // ""' "$f")
-		[ "$code" = reference ] && continue
+		jq .mediatorKeys "$f" >"$tmp/record"
+		if [ "$code" = reference ]; then
+			refusedrecord "$n" "$g" "$tmp/record"
+			continue
+		fi
+		recordcheck "$n" "$g" "$tmp/record"
+		mlkeys "$(jq -r '.mediatorKeys["ml-dsa-87"]' "$f")" || bad "$n: the key record's ML-DSA-87 key does not read under openssl"
 		nr=$(jq '.receipts | length' "$f")
 		upto=$nr
 		case "$code" in "" | presented | kept) ;; *) upto=$(jq -r .expect.index "$f") ;; esac
@@ -651,6 +858,10 @@ for f in "$V"/*/*.json; do
 				fi
 			else
 				case "$code" in
+				signature) ;;
+				*) hostile "$n" text ;;
+				esac
+				case "$code" in
 				statement-type | mediator | chain) receiptcheck "$n: receipt $i" "$g" "$tmp/r" "$ref" ;;
 				# A receipt refused at row 7 passed row 6, its chain, so its prev is checked too.
 				release) receiptcheck "$n: receipt $i" "$g" "$tmp/r" "$ref" && chained "$n: receipt $i" "$g" "$tmp/chain" ;;
@@ -661,20 +872,39 @@ for f in "$V"/*/*.json; do
 					fi
 					;;
 				signature)
+					# A receipt whose form leaves only its signed bytes or its signers to be wrong must
+					# have one of its two signatures refused by openssl; any other is refused by the
+					# text's rules of form.
 					if sound "$tmp/r" "$ref"; then
 						cp "$tmp/sound-payload" "$tmp/statement"
 						cp "$tmp/sound-sig" "$tmp/rsig"
 						pae "$intoto" "$tmp/statement" "$tmp/rpae"
-						# A receipt refused for its ML-DSA-87 half alone has a good Ed25519 half: OpenSSL 3.0
-						# cannot judge the other half, so it is neither counted nor failed, but only for a
-						# vector named in mlonly whose ML-DSA-87 entry is sound in form (mlsound). Any
-						# other good Ed25519 half fails the check.
-						if everify "$tmp/rpae" "$tmp/rsig" "$ref"; then
+						if ! everify "$tmp/rpae" "$tmp/rsig" "$ref"; then
+							counted "$g"
+							hostile "$n" openssl
+						elif ! mlsound "$tmp/r" "$f"; then
+							hostile "$n" form
+						elif [ "$ml" = yes ]; then
+							if mlverify "$tmp/rpae" "$tmp/mlsig" "$mlkey"; then
+								bad "$n: receipt $i: openssl verifies both signatures of a receipt the vector refuses"
+							else
+								counted "$g"
+								counted ml-dsa-87
+								hostile "$n" openssl
+							fi
+						else
+							# An older openssl cannot judge the ML-DSA-87 half: a receipt refused for it
+							# alone is neither counted nor failed, but only for a vector named in mlonly.
 							case " $mlonly " in
-							*" $n "*) if mlsound "$tmp/r" "$f"; then echo "$n" >>"$tmp/mlonly-seen"; else bad "$n: receipt $i: its ML-DSA-87 entry is not the mediator's key's in form"; fi ;;
+							*" $n "*)
+								echo "$n" >>"$tmp/mlonly-seen"
+								hostile "$n" not-checked
+								;;
 							*) bad "$n: receipt $i: openssl verifies a signature the vector refuses" ;;
 							esac
-						else counted "$g"; fi
+						fi
+					else
+						hostile "$n" form
 					fi
 					;;
 				esac
@@ -704,9 +934,33 @@ for f in "$V"/*/*.json; do
 	esac
 done
 
-for v in $mlonly; do
-	grep -qxF "$v" "$tmp/mlonly-seen" || bad "$v: named as refused for its ML-DSA-87 half alone, but its receipt is not a good Ed25519 half beside a sound ML-DSA-87 entry"
+if [ "$ml" = no ]; then
+	for v in $mlonly; do
+		grep -qxF "$v" "$tmp/mlonly-seen" || bad "$v: named as refused for its ML-DSA-87 half alone, but its receipt is not a good Ed25519 half beside a sound ML-DSA-87 entry"
+	done
+fi
+# Every vector of the hostile set was read above once, and refused by openssl or by the text.
+hostiles=$(awk 'NF == 2 { print $2 ".json" }' "$V/hostile.txt" 2>/dev/null)
+[ -n "$hostiles" ] || bad "vectors/hostile.txt: no vector of the hostile set to read"
+for v in $hostiles; do
+	c=$(awk -v v="$v" '$1 == v' "$tmp/hostile" | wc -l | tr -d ' ')
+	[ "$c" -eq 1 ] || bad "$v: a vector of the hostile set read $c times, not once"
 done
+printf '%s\n' $hostiles >"$tmp/hostiles"
+awk 'FILENAME == ARGV[1] { in_set[$1] = 1; next } $1 in in_set' "$tmp/hostiles" "$tmp/hostile" >"$tmp/hostile-read"
+for how in openssl signing-1 form text not-checked; do
+	c=$(awk -v h="$how" '$2 == h' "$tmp/hostile-read" | wc -l | tr -d ' ')
+	case $how in
+	openssl) say "hostile set: $c vectors refused by openssl" ;;
+	signing-1) say "hostile set: $c vectors refused for a key signing-1 refuses by its bytes" ;;
+	form) say "hostile set: $c vectors refused for a member, signature or key not of its form" ;;
+	text) say "hostile set: $c vectors refused by a row of section 8 before or after the signatures" ;;
+	not-checked) [ "$c" -eq 0 ] || say "hostile set: $c vectors refused for their ML-DSA-87 half alone, not checked by this openssl" ;;
+	esac
+done
+c=$(grep -cxF ml-dsa-87 "$tmp/counts")
+say "ML-DSA-87: $c signatures checked"
+[ "$ml" = no ] || [ "$c" -gt 0 ] || { say "FAIL: ML-DSA-87: nothing checked"; failed=1; }
 for g in $groups; do
 	c=$(grep -cxF "$g" "$tmp/counts")
 	say "$g: $c hashes and signatures checked"
