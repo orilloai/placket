@@ -329,3 +329,51 @@ func TestReloadTakesNoSequenceFromAJudgmentReceipt(t *testing.T) {
 		t.Fatalf("the retried give is %s %s with %d judgments", again.Verdict, again.Reason, len(again.Judgments))
 	}
 }
+
+// TestASameSecondRetryLooksLikeTheCutAttempt holds receipt-13's scenario of a give given again in
+// the same second: a journal that kept a give's judgment receipts but lost its crossing receipt
+// reloads, and the same envelope is given again at the same time with the same calls. The pair's
+// chain then goes on from the cut attempt's judgment receipts, through the retry's, to the retry's
+// crossing receipt, every one at that time with that envelope, so neither the chain, the `at` nor
+// the envelope tells the cut attempt's judgment receipts from the retry's.
+func TestASameSecondRetryLooksLikeTheCutAttempt(t *testing.T) {
+	t.Parallel()
+	m := stackedMediator(t)
+	calls := []composition.Judgment{call("jev", none), call("kev", composition.Pass)}
+	out := giveKind(t, m, 1, "report", calls)
+	kept := m.Receipts()[:len(out.Judgments)]
+	set, foundedAt := ptesting.Founding(t, "stacked")
+	r, _, err := mediator.Reload(set, kept, nil, nil, foundedAt, ptesting.Pair(t, "mediator"), "2026-11-12T09:10:00Z")
+	if err != nil {
+		t.Fatalf("Reload: %v", err)
+	}
+	again := giveKind(t, r, 1, "report", calls)
+	st, err := verifyAll(ptesting.Record(t, "mediator"), r.Receipts())
+	if err != nil {
+		t.Fatalf("the receipts do not verify: %v", err)
+	}
+	want := []judged{
+		{"none", "decide", receipts.KindJudgment, "jev"}, {"pass", "decide", receipts.KindJudgment, "kev"},
+		{"none", "decide", receipts.KindJudgment, "jev"}, {"pass", "decide", receipts.KindJudgment, "kev"},
+		{"pass", "ok", receipts.KindCrossing, "kev"},
+	}
+	if len(st) != len(want) {
+		t.Fatalf("%d receipts, want %d", len(st), len(want))
+	}
+	if st[len(st)-1].ID != again.ReceiptID {
+		t.Fatal("the retry's crossing receipt is not the last")
+	}
+	first := st[0].Predicate
+	for i, s := range st {
+		p := s.Predicate
+		if got := (judged{p.Verdict, p.Reason, p.Kind, p.By.Judge}); got != want[i] {
+			t.Fatalf("receipt %d is %v, want %v", i, got, want[i])
+		}
+		if p.At != "2026-11-12T09:00:01Z" || p.Envelope != first.Envelope || p.From != first.From || p.To != first.To {
+			t.Fatalf("receipt %d is at %s with envelope %v from %s to %s, unlike the first", i, p.At, p.Envelope, p.From, p.To)
+		}
+		if i > 0 && p.Prev != st[i-1].ID {
+			t.Fatalf("receipt %d does not follow receipt %d in the pair's chain", i, i-1)
+		}
+	}
+}
