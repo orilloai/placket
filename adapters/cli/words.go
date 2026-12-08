@@ -179,6 +179,12 @@ const (
 	ClaimNobody        = "claim: nobody answered. The question closed for the reason shown."
 	ClaimClose         = "claim: the mediator closed this Accord. Each chain named here ends at the receipt named; each delivery named was not yet fetched."
 	ClaimVerified      = "claim: each receipt is this mediator's signed decision about one part under this Accord's terms."
+	// ClaimVerifiedJudged is ClaimVerified for a list that holds a judgment receipt, which decided
+	// nothing (receipt-13, commands-8).
+	ClaimVerifiedJudged = "claim: each crossing and resolution receipt is this mediator's signed decision about one part under this Accord's terms, and each judgment receipt its signed report of what it took a judge to say."
+	// ClaimJudged is a judgment receipt's (receipt-13): its verdict is the mediator's word for what the
+	// judge said, which the judge never signs.
+	ClaimJudged = "claim: the mediator asked this judge about this part under the use shown, and took it to say the verdict shown. The judge signed nothing, and this receipt decided and delivered nothing."
 	// ClaimSigned is verify's claim when it did not check every decision against the terms, or a
 	// receipt or a body does not conform (commands-8).
 	ClaimSigned        = "claim: each receipt and close is signed by this mediator."
@@ -206,6 +212,9 @@ func word(verdict string) string {
 
 // claim is the claim line show prints for a receipt, by its kind, verdict and reason.
 func claim(p receipts.Predicate) string {
+	if p.Kind == receipts.KindJudgment {
+		return ClaimJudged
+	}
 	if p.Kind == receipts.KindCrossing {
 		switch p.Verdict {
 		case string(composition.Pass):

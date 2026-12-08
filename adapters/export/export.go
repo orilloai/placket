@@ -385,8 +385,8 @@ func fits(c answer.Call, closing, q receipts.Statement, accord string) bool {
 	return c.Action == want && c.From == closing.Predicate.From && c.Digest == closing.Subject.Digest
 }
 
-// readKept reads one kept line and checks that a verified receipt covers it. It returns the id of
-// the receipt it names, when it names one.
+// readKept reads one kept line and checks that a verified crossing or resolution receipt covers
+// it. It returns the id of the receipt it names, when it names one.
 func readKept(line []byte, st []receipts.Statement, byID map[string]int) (keptPart, string, bool) {
 	if _, err := canonical.Form(line); err != nil {
 		return keptPart{}, "", false
@@ -406,6 +406,11 @@ func readKept(line []byte, st []receipts.Statement, byID map[string]int) (keptPa
 		return keptPart{}, id, false
 	}
 	s := st[i]
+	// A judgment receipt carries its give's envelope and subject, but let nothing cross, so it
+	// covers no kept part (receipt-13).
+	if s.Predicate.Kind == receipts.KindJudgment {
+		return keptPart{}, id, false
+	}
 	if given {
 		p, ok := readGiven(line)
 		var m64 string

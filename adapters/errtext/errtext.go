@@ -79,6 +79,7 @@ var table = map[key]string{
 	{FromError, "question"}:  "A reloaded open question does not match the receipts; restore the journal's questions file.",
 	{FromError, "closed"}:    "The Accord is closed already; nothing more can close it.",
 	{FromError, "close"}:     "The journal was cut inside a close; run placket window close to finish it.",
+	{FromError, "judged"}:    "An advise run names no give's receipt of this mediator, so no judgment receipt was written; this is a fault in the window, so report it.",
 	{FromError, "signer"}:    "The mediator's ML-DSA-87 signer failed, so no receipt was written and nothing changed; check the signer, then call again.",
 
 	// adapters/client.Code.

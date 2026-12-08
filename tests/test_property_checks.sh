@@ -67,7 +67,7 @@ P5	core/mediator/mediator.go	if !ok || seq <= m.highest[caller] {	if !ok || seq 
 P5	core/mediator/mediator.go	if eo["hash"] != any(h) {	if false {	core/conformance:TestVectors
 P6	core/mediator/mediator.go	return nil, &Rejection{Code: NotAMember}	return nil, nil	core/mediator:TestAStrangersBytesAreNotRead
 P6	core/mediator/questions.go	if !m.accord.Member(caller) {	if false {	core/mediator:TestAStrangersAnswerIsNotAMember
-P6	adapters/local/window.go	out, err := w.m.Give(c.Caller, c.Message, c.Envelope, judgment, at)	out, err := w.m.Give(c.Caller, c.Message, c.Envelope, judgment, at); if err != nil { _ = w.j.AddReceipts([][]byte{c.Envelope}) }	adapters/local:TestTheDoorPassesTheBytes
+P6	adapters/local/window.go	out, err := w.m.Give(c.Caller, c.Message, c.Envelope, judged, at)	out, err := w.m.Give(c.Caller, c.Message, c.Envelope, judged, at); if err != nil { _ = w.j.AddReceipts([][]byte{c.Envelope}) }	adapters/local:TestTheDoorPassesTheBytes
 P7	core/setup/setup.go	if !signing.Verify(b.bytes, signing.TypeBinding, b.principal) {	if false {	core/conformance:TestVectors
 P7	core/setup/setup.go	if b.mediator != mediator {	if false {	core/conformance:TestVectors
 P7	core/setup/setup.go	sum := sha256.Sum256(canon)	_ = canon; sum := sha256.Sum256(shape.Encode(top["declarations"]))	core/conformance:TestVectors
@@ -120,7 +120,7 @@ P14	adapters/local/call.go	len(*m.Nonce) != 32	len(*m.Nonce) < 2	adapters/local:
 P14	adapters/local/window.go	if d := t.Sub(now); d > StaleSeconds*time.Second	if _, seen := w.nonces[c.Nonce]; seen { return refuse(Replayed) }; if d := t.Sub(now); d > StaleSeconds*time.Second	adapters/local:TestASeenNonceIsTheLastCheck
 P14	adapters/local/window.go	if !c.Verified() {	if c.Accord != w.id { return refuse(WrongAccord) }; if !c.Verified() {	adapters/local:TestTheDoorChecksInOrder
 P14	adapters/local/local.go	const PayloadType = "application/vnd.placket.call+json"	const PayloadType = "application/vnd.placket.answer+json"	api:TestTheWireSchemasDescribeTheDoor
-P15	adapters/local/window.go	if err := w.j.AddReceipts([][]byte{out.Receipt}); err != nil {	if err := w.j.AddReceipts([][]byte{out.Receipt}); err != nil && len(out.Receipt) < 0 {	adapters/local:TestAJournalWriteThatFails
+P15	adapters/local/window.go	if err := w.j.AddReceipts(append(receiptsOf(out.Judgments), out.Receipt)); err != nil {	if err := w.j.AddReceipts(append(receiptsOf(out.Judgments), out.Receipt)); err != nil && len(out.Receipt) < 0 {	adapters/local:TestAJournalWriteThatFails
 P15	adapters/local/window.go	reply, err := w.handle(r)	reply, err := w.handle(r); err = nil	adapters/local:TestAJournalWriteThatFails
 P15	core/mediator/reload.go	verified, err := receipts.Verify(m.accord.Keys(), list)	verified, _ := receipts.Verify(m.accord.Keys(), list)	core/mediator:TestReloadRefusesEachFault
 P15	core/mediator/reload.go	for _, qi := range r.order {	for _, qi := range r.order[:0] {	core/mediator:TestReloadCarriesOn
@@ -159,7 +159,7 @@ P19	adapters/judge/judge.go	const MaxOutput = 64 << 10	const MaxOutput = 128 << 
 P19	adapters/judge/jev/jev.go	b, err := io.ReadAll(io.LimitReader(resp.Body, judge.MaxOutput+1))	b, err := io.ReadAll(resp.Body)	adapters/judge/jev:TestAReplyIsNotReadPastTheCap
 P19	adapters/judge/judge.go	if a.Score != nil && *a.Score < c.Config.Threshold {	if a.Score == nil || *a.Score < c.Config.Threshold {	adapters/judge:TestRunThreshold
 P19	adapters/judge/judge.go	if a.Score != nil && *a.Score < c.Config.Threshold {	if a.Score != nil && *a.Score < c.Config.Threshold || a.Score == nil && a.Verdict == outcomeBlock && 0 < c.Config.Threshold {	adapters/judge:TestRunThreshold
-P19	adapters/judge/judge.go	return nil, records	if len(records) > 0 { return &composition.Judgment{Name: records[0].Judge, Verdict: composition.Pass}, records }; return nil, records	adapters/local:TestAPassOrBlockIsFinal
+P19	adapters/local/window.go	out = append(out, composition.Judgment{Name: r.Judge, Verdict: composition.Verdict(r.Outcome)})	out = append(out, composition.Judgment{Name: r.Judge, Verdict: composition.Pass})	adapters/local:TestAPassOrBlockIsFinal
 P20	core/mediator/questions.go	d := composition.Decide(m.accord, composition.Crossing{From: q.asker, To: q.receiver, Kind: q.subject.Name})	d := composition.Decide(m.accord, composition.Crossing{From: q.asker, To: q.receiver, Kind: q.subject.Name, Judge: &composition.Judgment{Name: "jev", Verdict: composition.Block}})	core/mediator:TestReleaseNotJudged
 P20	core/composition/composition.go	if c.Formed {	if c.Formed && c.Judge == nil {	core/composition:TestFormedPartNeverJudged
 P20	adapters/local/window.go	ev.Outcomes = outs	for n := range w.judges { judge.Run(w.runs, w.stack([]setup.Judge{{Name: n, Use: setup.Decide}}), judge.Request{Kind: "report"}, w.cfg.Budget) }; ev.Outcomes = outs	adapters/local:TestNoJudgeAtRelease
@@ -217,6 +217,11 @@ P39	core/setup/setup.go	if !ok || !shape.Only(o, "commitment", "checker") {	if !
 P39	adapters/cli/bind.go	fmt.Fprintln(r.stderr, "opening "+path)	fmt.Fprintln(r.stderr, "opening "+path+" "+string(opening))	adapters/cli:TestBindNamesWhoTheActorIs
 P39	adapters/cli/bind.go	written := writeLine(r.stdout, signed)	written := writeLine(r.stdout, append(signed, opening...))	adapters/cli:TestBindNamesWhoTheActorIs
 P40	core/conform/conform.go	if p.Accord != c.e.Accord || p.Card != c.a.Card() {	if p.Card != c.a.Card() {	core/conform:TestAReceiptUnderAnotherPrincipalsAccord
+P41	core/mediator/mediator.go	if err := b.judgment(caller, g.to, subject, env, at, c, setup.Decide); err != nil {	if err := error(nil); err != nil && c.Name == "" {	core/mediator:TestGiveWritesAReceiptPerDecideCall
+P41	core/mediator/mediator.go	if err := b.judgment(p.From, p.To, give.Subject, p.Envelope, p.At, c, setup.Advise); err != nil {	if err := error(nil); err != nil && c.Name == "" {	core/mediator:TestAdvisedWritesAReceiptPerAdviseCall
+P41	adapters/local/window.go	if err := w.j.AddReceipts(append(receiptsOf(out.Judgments), out.Receipt)); err != nil {	if err := w.j.AddReceipts([][]byte{out.Receipt}); err != nil {	adapters/local:TestTheWindowJournalsEachJudgesCall
+P41	adapters/local/window.go	outs, err := w.m.Advised(res.receipt, calls(res.records))	outs, err := []mediator.Outcome(nil), error(nil)	adapters/local:TestTheWindowJournalsEachAdvisersCall
+P41	core/mediator/reload.go	if s.Predicate.Kind == receipts.KindJudgment {	if false {	core/mediator:TestReloadTakesNoSequenceFromAJudgmentReceipt
 A1	tools/guard/core.go	if !ok || upwardRE.MatchString(p) {	if !ok || upwardRE.MatchString(p) && false {	tools/guard:TestCoreChecks/imports-adapters
 A1	tools/guard/modules.go	if !ok || recipeUpwardRE.MatchString(p) {	if !ok || recipeUpwardRE.MatchString(p) && false {	tools/guard:TestChecks/recipes-adapters
 A1	tools/guard/modules.go	n == "go.work" || n == "go.work.sum"	n == "go.work.sum"	tools/guard:TestChecks/root-workspace

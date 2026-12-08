@@ -61,6 +61,7 @@ receipt-5
 receipt-9
 receipt-10
 receipt-11
+receipt-13
 crossing-5
 receipt-6
 receipt-12

@@ -19,17 +19,19 @@ A judge runs for a part only when both sides' matching terms would ask about it 
 
 The window asks the `decide` judges in order, within 20 seconds for them all. The first pass or block decides the part, and the receipt names the judge in `by`: a pass is `pass` `ok`, a block is `block` `judge:<name>`. A judge that errs, has no key, scores below its threshold, or is still running at 20 seconds says none, and when every judge says none the part is asked of a person as before. A pass or a block is final.
 
+Each judge asked leaves a judgment receipt of its own, written before the part's receipt: kind `judgment`, what the judge said, `pass`, `block` or `none`, the use, `decide`, and `by` the judge. Its verdict is what the window took the judge to say; the judge signs nothing. Its score, output and why it said none stay in `judged/` (receipt-13).
+
 Never list a judge to `decide` on an action that cannot be undone, such as a merge: a person answers every one.
 
 ## Advise: shadow mode
 
-An `advise` judge runs after the receipt is written, whatever decided the part, and its say goes in the journal's `judged/` directory, never in a receipt. The window prints one line per advice:
+An `advise` judge runs after the receipt is written, whatever decided the part. When it ends, the window writes its judgment receipt, `pass`, `block` or `none` with the use `advise`, and then its output and score in the journal's `judged/` directory, which no receipt holds. Once the Accord is closed, no judgment receipt is written. The window prints one line per advice:
 
 ```
 advise review pass sha256:...
 ```
 
-The person still answers every question. Compare the judge's advice with the person's answers for as long as it takes; once they match well enough, list the judge to `decide` in both sides' terms. That is a change of terms, so it founds a new Accord.
+The person still answers every question. Compare the judge's advice with the person's answers for as long as it takes, from the judgment receipts, which `placket verify` checks against the terms; once they match well enough, list the judge to `decide` in both sides' terms. That is a change of terms, so it founds a new Accord.
 
 ## Set one up
 

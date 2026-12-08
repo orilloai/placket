@@ -423,24 +423,57 @@ func main() {
 	// Judges (composition-7), under the judged Accord. Each give hands the decision jev's judgment; it
 	// decides only where both sides' every matching term is a maybe listing jev to decide.
 	judged := kit.Judged().Build()
-	judge := func(name, tests, kind string, judgment kit.Obj, verdict, reason string, by any) {
+	judge := func(name, tests, kind string, cs []kit.Call, verdict, reason string, by any) {
 		s := scene(judged)
-		s.GiveJudged(at(0), kit.Proposer, 1, of(judged, kind+"-1", kind), kit.Applier, judgment, verdict, reason, by)
+		s.GiveJudged(at(0), kit.Proposer, 1, of(judged, kind+"-1", kind), kit.Applier, cs, verdict, reason, by)
 		s.Get(kit.Applier)
 		add(name, tests, s, judged)
 	}
-	judge("judge-pass", "composition-7, receipt-11, conformance-vectors-3: both sides list jev to decide, and its pass is pass, ok, by the judge jev; the part is queued", "report",
-		kit.Judgment("jev", "pass"), "pass", "ok", kit.ByJudge("jev"))
-	judge("judge-block", "composition-7, receipt-4, receipt-11: both sides list jev to decide, and its block is block, judge:jev, by the judge jev; nothing is queued", "report",
-		kit.Judgment("jev", "block"), "block", "judge:jev", kit.ByJudge("jev"))
-	judge("judge-one-side", "composition-7: only the sender's maybe term lists jev, so its pass is no judgment and the part is asked, by the terms", "review",
-		kit.Judgment("jev", "pass"), "escalate", "maybe", kit.ByTerms)
-	judge("judges-differ", "composition-5, composition-7: the two sides list jev with uses that differ, so the part is asked and no judge is consulted", "survey",
-		kit.Judgment("jev", "pass"), "escalate", "maybe", kit.ByTerms)
-	judge("judge-advise", "composition-7: both sides list jev to advise, so its judgment decides nothing and the part is asked", "digest",
-		kit.Judgment("jev", "block"), "escalate", "maybe", kit.ByTerms)
-	judge("judge-beside-a-want", "composition-7: the sender's want term matches beside its maybe term, so not every matching term is a maybe and the part is asked", "ledger",
-		kit.Judgment("jev", "pass"), "escalate", "maybe", kit.ByTerms)
+	// call is one decide call; the mediator writes its receipt under use, or none when use is empty.
+	call := func(verdict, use string) []kit.Call { return []kit.Call{{Name: "jev", Verdict: verdict, Use: use}} }
+	judge("judge-pass", "composition-7, receipt-11, receipt-13, conformance-vectors-3: both sides list jev to decide, and its pass is pass, ok, by the judge jev, after jev's judgment receipt, pass, decide; the part is queued", "report",
+		call("pass", "decide"), "pass", "ok", kit.ByJudge("jev"))
+	judge("judge-block", "composition-7, receipt-4, receipt-11, receipt-13: both sides list jev to decide, and its block is block, judge:jev, by the judge jev, after jev's judgment receipt, block, decide; nothing is queued", "report",
+		call("block", "decide"), "block", "judge:jev", kit.ByJudge("jev"))
+	judge("judge-none", "composition-7, receipt-13: both sides list jev to decide, and it says none, so its judgment receipt is none, decide, and the part is asked, by the terms", "report",
+		call("none", "decide"), "escalate", "maybe", kit.ByTerms)
+	judge("judge-one-side", "composition-7, receipt-13: only the sender's maybe term lists jev, so its pass is no judgment, no judgment receipt is written, and the part is asked, by the terms", "review",
+		call("pass", ""), "escalate", "maybe", kit.ByTerms)
+	judge("judges-differ", "composition-5, composition-7, receipt-13: the two sides list jev with uses that differ, so the part is asked, no judge is consulted and no judgment receipt is written", "survey",
+		call("pass", ""), "escalate", "maybe", kit.ByTerms)
+	judge("judge-advise", "composition-7, receipt-13: both sides list jev to advise, so a decide call of jev decides nothing, is in no receipt, and the part is asked", "digest",
+		call("block", ""), "escalate", "maybe", kit.ByTerms)
+	judge("judge-beside-a-want", "composition-7, receipt-13: the sender's want term matches beside its maybe term, so not every matching term is a maybe, the part is asked and no judgment receipt is written", "ledger",
+		call("pass", ""), "escalate", "maybe", kit.ByTerms)
+	{
+		// An advise judge after the give's receipt (receipt-13): the digest is asked, and jev's advice,
+		// a block, is a judgment receipt at the give's time after the ask's; the question stays open.
+		s := scene(judged)
+		q := s.Give(at(0), kit.Proposer, 1, of(judged, "digest-1", "digest"), kit.Applier, "escalate", "maybe")
+		s.Advise(q, []kit.Call{{Name: "jev", Verdict: "block", Use: "advise"}})
+		s.Get(kit.Applier)
+		add("an-advise-judge-after-the-receipt", "receipt-13, conformance-vectors-3: both sides list jev to advise; the digest is asked, and jev's block, given for the ask's receipt, is a judgment receipt block, advise, at the give's time after it; the question stays open and nothing is queued", s, judged)
+	}
+	{
+		// A stack of judges (receipt-13), under the stacked Accord: a report's decide judges, jev then
+		// kev, and a memo's decide judge jev and advise judge kev.
+		stacked := kit.Stacked().Build()
+		s := scene(stacked)
+		s.GiveJudged(at(0), kit.Proposer, 1, of(stacked, "report-1", "report"), kit.Applier,
+			[]kit.Call{{Name: "jev", Verdict: "none", Use: "decide"}, {Name: "kev", Verdict: "pass", Use: "decide"}}, "pass", "ok", kit.ByJudge("kev"))
+		s.Get(kit.Applier)
+		add("two-decide-judges-the-first-says-none", "receipt-13, composition-7, conformance-vectors-3: both sides list jev and then kev to decide; jev says none and kev pass, so the mediator writes jev's judgment receipt none, decide, kev's pass, decide, and the give's pass, ok, by kev, chained in the pair; the part is queued", s, stacked)
+		s = scene(stacked)
+		s.GiveJudged(at(0), kit.Proposer, 1, of(stacked, "report-1", "report"), kit.Applier,
+			[]kit.Call{{Name: "jev", Verdict: "block", Use: "decide"}, {Name: "kev", Verdict: "pass"}}, "block", "judge:jev", kit.ByJudge("jev"))
+		add("a-call-after-the-judge-that-decided", "receipt-13: jev blocks first, so kev's pass after it is none and in no receipt; the give is block, judge:jev, by jev", s, stacked)
+		s = scene(stacked)
+		q := s.GiveJudged(at(0), kit.Proposer, 1, of(stacked, "memo-1", "memo"), kit.Applier,
+			[]kit.Call{{Name: "jev", Verdict: "none", Use: "decide"}, {Name: "kev", Verdict: "pass"}}, "escalate", "maybe", kit.ByTerms)
+		s.Give(at(1), kit.Proposer, 2, of(stacked, "report-2", "report"), kit.Applier, "escalate", "maybe")
+		s.Advise(q, []kit.Call{{Name: "jev", Verdict: "pass"}, {Name: "kev", Verdict: "pass", Use: "advise"}})
+		add("a-judged-give-and-its-advise-step", "receipt-13, conformance-vectors-3: the memo's rule lists jev to decide and kev to advise; jev says none, so the memo is asked after jev's receipt none, decide, and a decide call of kev, which only advises, is in no receipt; a report is asked after it; then kev's advice on the memo is a receipt pass, advise, at the memo's time, after the report's, and jev's call as advice, which jev does not give, is in none", s, stacked)
+	}
 	{
 		// A judged release (maybe-10): the asked report is accepted with release, decided again with no
 		// judgment, and passes by the answer, never by the judge.

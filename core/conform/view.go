@@ -37,6 +37,7 @@ type viewRow struct {
 	to      []string
 	timeout int64
 	decide  []string
+	advise  []string
 }
 
 // A view is a view row 0a has read: its viewer and its crossing rows, by counterpart, direction and
@@ -137,8 +138,11 @@ func crossingRow(x any) ([3]string, viewRow, bool) {
 			if !ok || !shape.Only(jo, "name", "use") || !shape.Label(name) {
 				return [3]string{}, viewRow{}, false
 			}
-			if jo["use"] == any(string(setup.Decide)) {
+			switch jo["use"] {
+			case any(string(setup.Decide)):
 				r.decide = append(r.decide, name)
+			case any(string(setup.Advise)):
+				r.advise = append(r.advise, name)
 			}
 		}
 	}
@@ -214,6 +218,14 @@ func (c *checker) viewed(i int, s receipts.Statement, place receipts.Place) (rea
 		if place.Role == receipts.RoleQuestion {
 			c.viewQuestions[i] = &viewQuestion{seen: seen, row: r, at: p.At, closing: -1}
 		}
+	case receipts.RoleJudgment:
+		var r viewRow
+		var side bool
+		seen, r, side = v.row(p.From, p.To, s.Subject.Name)
+		if !side {
+			return false, false
+		}
+		seen.Matches = judged(r, p)
 	case receipts.RoleClosing, receipts.RoleRelease:
 		q, ok := c.viewQuestions[place.Question]
 		if !ok {
@@ -259,6 +271,21 @@ func given(r viewRow, p receipts.Predicate) bool {
 			(p.Verdict == string(composition.Block) && p.Reason == composition.ReasonJudge(p.By.Judge))
 	}
 	return terms && p.Verdict == string(composition.Block) && p.Reason == composition.ReasonNoMatch
+}
+
+// judged reads a judgment receipt against the row of its give (verify-2, receipt-13): it matches
+// only an asked row that lists its judge with the use its reason names.
+func judged(r viewRow, p receipts.Predicate) bool {
+	if r.outcome != founding.Asked {
+		return false
+	}
+	switch p.Reason {
+	case string(setup.Decide):
+		return contains(r.decide, p.By.Judge)
+	case string(setup.Advise):
+		return contains(r.advise, p.By.Judge)
+	}
+	return false
 }
 
 // closing reads a question's closing against the asked row of its question, as verify-1's row 3

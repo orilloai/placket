@@ -190,7 +190,7 @@ func TestJudgesReadsAndWritesNothing(t *testing.T) {
 	if !ok || !reflect.DeepEqual(again, want) {
 		t.Fatal("Judges shares its result with the mediator")
 	}
-	out, err := v.m.Give(v.caller, v.message, v.envelope, &composition.Judgment{Name: "jev", Verdict: composition.Block}, v.at)
+	out, err := v.m.Give(v.caller, v.message, v.envelope, []composition.Judgment{{Name: "jev", Verdict: composition.Block}}, v.at)
 	if err != nil {
 		t.Fatal(err)
 	}

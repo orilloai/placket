@@ -1135,6 +1135,14 @@
         },
         "receipt": {
           "$ref": "receipt.json"
+        },
+        "judgments": {
+          "description": "The judgment receipts written before the give's own, in order, present exactly when one was written (receipt-13).",
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/judgmentOutcome"
+          }
         }
       },
       "required": [
@@ -1144,7 +1152,7 @@
         "receipt"
       ],
       "additionalProperties": false,
-      "description": "A give's outcome: its crossing receipt, whose verdict and reason pair as receipt-4 says, and whose reason is never one only a resolution receipt has.",
+      "description": "A give's outcome: its crossing receipt, whose verdict and reason pair as receipt-4 says, and whose reason is never one only a resolution receipt has; and the judgment receipts of its decide judges written before it.",
       "allOf": [
         {
           "$ref": "#/$defs/pairing"
@@ -1165,6 +1173,38 @@
           }
         }
       ]
+    },
+    "judgmentOutcome": {
+      "description": "A judgment receipt's outcome: what the judge said, pass, block or none, and the use it was asked under, decide or advise (receipt-4, receipt-13).",
+      "type": "object",
+      "properties": {
+        "verdict": {
+          "enum": [
+            "pass",
+            "block",
+            "none"
+          ]
+        },
+        "reason": {
+          "enum": [
+            "decide",
+            "advise"
+          ]
+        },
+        "receiptId": {
+          "$ref": "hash.json"
+        },
+        "receipt": {
+          "$ref": "receipt.json"
+        }
+      },
+      "required": [
+        "verdict",
+        "reason",
+        "receiptId",
+        "receipt"
+      ],
+      "additionalProperties": false
     },
     "tickOutcome": {
       "type": "object",
@@ -1230,6 +1270,7 @@
             "get",
             "resolve",
             "tick",
+            "advise",
             "close"
           ]
         }
@@ -1290,6 +1331,18 @@
           "if": {
             "properties": {
               "op": {
+                "const": "advise"
+              }
+            }
+          },
+          "then": {
+            "$ref": "#/$defs/advise"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "op": {
                 "const": "close"
               }
             }
@@ -1323,25 +1376,13 @@
         "envelopeHex": {
           "$ref": "#/$defs/hex"
         },
-        "judge": {
-          "description": "The judgment the give hands the decision: a judge's card name and its verdict (conformance-vectors-3, composition-7).",
-          "type": "object",
-          "properties": {
-            "name": {
-              "$ref": "term.json#/$defs/label"
-            },
-            "verdict": {
-              "enum": [
-                "pass",
-                "block"
-              ]
-            }
-          },
-          "required": [
-            "name",
-            "verdict"
-          ],
-          "additionalProperties": false
+        "judges": {
+          "description": "The calls of the give's decide judges, in the order they were asked (conformance-vectors-3, receipt-13).",
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/judgeCall"
+          }
         },
         "expect": {
           "oneOf": [
@@ -1587,6 +1628,64 @@
       "required": [
         "at",
         "expect"
+      ],
+      "additionalProperties": false
+    },
+    "advise": {
+      "description": "An advise step: the calls of a give's advise judges, for the give's crossing receipt by its id, and the judgment receipts written (conformance-vectors-3, receipt-13).",
+      "properties": {
+        "op": true,
+        "receiptId": {
+          "$ref": "hash.json"
+        },
+        "judges": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/judgeCall"
+          }
+        },
+        "expect": {
+          "type": "object",
+          "properties": {
+            "judgments": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/judgmentOutcome"
+              }
+            }
+          },
+          "required": [
+            "judgments"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "receiptId",
+        "judges",
+        "expect"
+      ],
+      "additionalProperties": false
+    },
+    "judgeCall": {
+      "description": "A judge's call: its card name and what it said, pass, block or none (receipt-13).",
+      "type": "object",
+      "properties": {
+        "name": {
+          "$ref": "term.json#/$defs/label"
+        },
+        "verdict": {
+          "enum": [
+            "pass",
+            "block",
+            "none"
+          ]
+        }
+      },
+      "required": [
+        "name",
+        "verdict"
       ],
       "additionalProperties": false
     },

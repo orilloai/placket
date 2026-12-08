@@ -166,6 +166,45 @@ func Judged() Set {
 	}
 }
 
+// Kev is the second judge StackedCard lists, as the card pins it.
+var Kev = Obj{"name": "kev", "version": "1.0.0", "hash": HashOf("placket vectors judge kev 1.0.0")}
+
+// StackedCard is Card with two judges, jev and kev, in its judges (setup-contract-4).
+func StackedCard() Obj {
+	c := Card()
+	c["judges"] = []any{Jev, Kev}
+	return c
+}
+
+// Stacked is the Accord of the stacked judge scenarios (receipt-13), under StackedCard. The proposer
+// gives each kind to the applier, asked about by the decider within 3600 seconds, and both sides'
+// maybe terms list the same judges:
+//
+//   - report: jev and then kev, both to decide.
+//   - memo: jev to decide, and kev to advise.
+func Stacked() Set {
+	report := Judges("jev", "decide", "kev", "decide")
+	memo := Judges("jev", "decide", "kev", "advise")
+	to := []string{"decider"}
+	return Set{
+		Mediator: Mediator, Operator: Operator, Principal: Principal, Card: StackedCard(),
+		Roles: []string{"proposer", "applier", "decider"},
+		Parties: []Party{
+			{Key: Proposer, Roles: []string{"proposer"}, Terms: []Obj{
+				JudgedMaybe("give", []string{"applier"}, []string{"report"}, to, 3600, report),
+				JudgedMaybe("give", []string{"applier"}, []string{"memo"}, to, 3600, memo),
+			}},
+			{Key: Applier, Roles: []string{"applier"}, Terms: []Obj{
+				JudgedMaybe("get", []string{"proposer"}, []string{"report"}, to, 3600, report),
+				JudgedMaybe("get", []string{"proposer"}, []string{"memo"}, to, 3600, memo),
+			}},
+			{Key: Decider, Roles: []string{"decider"}, Terms: []Obj{
+				Term("want", "give", []string{"proposer"}, []string{"answer"}),
+			}},
+		},
+	}
+}
+
 // Superseding is the ask-and-log Accord whose policy supersedes an earlier Accord, by its id and the
 // id of its close receipt (setup-contract-11).
 func Superseding() Set {

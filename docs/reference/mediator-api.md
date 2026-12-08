@@ -425,6 +425,7 @@ Every code `placket mcp` can return, by where it comes from: a code in a door re
 | `error` | `held` | A reloaded delivery is queued by no receipt; restore the journal's held files. |
 | `error` | `internal` | The mediator could not write a receipt or delivery; see the window's log and restart it. |
 | `error` | `journal` | A reloaded receipt does not verify or names another Accord; restore the journal or close the Accord. |
+| `error` | `judged` | An advise run names no give's receipt of this mediator, so no judgment receipt was written; this is a fault in the window, so report it. |
 | `error` | `question` | A reloaded open question does not match the receipts; restore the journal's questions file. |
 | `error` | `signer` | The mediator's ML-DSA-87 signer failed, so no receipt was written and nothing changed; check the signer, then call again. |
 | `error` | `unfounded` | The window's mediator is not founded; restart the window on its founding set. |

@@ -253,7 +253,7 @@ func main() {
 		add(of(pairSet, s, b).vector("a-blocked-row-blocked-maybe",
 			"verify-2, composition-5: A's plan, on whose rule the sides differ and which B's view shows blocked, blocked maybe, conforms: a blocked row gives no reason", conforms(0, 1)))
 		s = scene(pairSet)
-		s.GiveJudged(at(0), a, 1, message(pairSet, "note-1", "note", b), b, kit.Judgment("jev", "pass"), "pass", "ok", kit.ByJudge("jev"))
+		s.GiveJudged(at(0), a, 1, message(pairSet, "note-1", "note", b), b, []kit.Call{{Name: "jev", Verdict: "pass"}}, "pass", "ok", kit.ByJudge("jev"))
 		add(of(pairSet, s, b).vector("a-crossing-row-passed-by-a-judge",
 			"verify-2: A's note, which B's view shows crossing, passed by jev, is view-conformance: a crossing row is the terms' pass", fails("view-conformance", 0)))
 		s = scene(pairSet)
@@ -343,14 +343,26 @@ func main() {
 	{
 		// A judge's decision on an asked row that lists it to decide, and one on a row that does not.
 		s := scene(pairSet)
-		s.GiveJudged(at(0), a, 1, message(pairSet, "report-1", "report", b), b, kit.Judgment("jev", "pass"), "pass", "ok", kit.ByJudge("jev"))
-		s.GiveJudged(at(1), a, 2, message(pairSet, "report-2", "report", b), b, kit.Judgment("jev", "block"), "block", "judge:jev", kit.ByJudge("jev"))
+		s.GiveJudged(at(0), a, 1, message(pairSet, "report-1", "report", b), b, []kit.Call{{Name: "jev", Verdict: "pass"}}, "pass", "ok", kit.ByJudge("jev"))
+		s.GiveJudged(at(1), a, 2, message(pairSet, "report-2", "report", b), b, []kit.Call{{Name: "jev", Verdict: "block"}}, "block", "judge:jev", kit.ByJudge("jev"))
 		add(of(pairSet, s, b).vector("a-judges-pass-and-block-the-row-lists",
 			"verify-2, composition-7: jev's pass and jev's block of A's reports, which B's view shows asked with jev to decide, conform", conforms(0, 2)))
 		s = scene(pairSet)
-		s.GiveJudged(at(0), a, 1, message(pairSet, "proposal-1", "proposal", b), b, kit.Judgment("jev", "pass"), "pass", "ok", kit.ByJudge("jev"))
+		s.GiveJudged(at(0), a, 1, message(pairSet, "proposal-1", "proposal", b), b, []kit.Call{{Name: "jev", Verdict: "pass"}}, "pass", "ok", kit.ByJudge("jev"))
 		add(of(pairSet, s, b).vector("a-judges-pass-the-row-does-not-list",
 			"verify-2, composition-7: jev's pass of A's proposal, which B's view shows asked with no judge, is view-conformance", fails("view-conformance", 0)))
+	}
+	{
+		// Judgment receipts against B's view (verify-2, receipt-13): B's report row lists jev to decide.
+		s := scene(pairSet)
+		s.GiveJudged(at(0), a, 1, message(pairSet, "report-1", "report", b), b, []kit.Call{{Name: "jev", Verdict: "pass", Use: "decide"}}, "pass", "ok", kit.ByJudge("jev"))
+		add(of(pairSet, s, b).vector("a-judgment-receipt-the-row-lists",
+			"verify-2, receipt-13: jev's judgment receipt pass, decide, of A's report, and the report's pass by jev, which B's view shows asked with jev to decide, conform", conforms(0, 2)))
+		s = scene(pairSet)
+		q := s.Give(at(0), a, 1, message(pairSet, "report-1", "report", b), b, "escalate", "maybe")
+		s.Advise(q, []kit.Call{{Name: "jev", Verdict: "pass", Use: "advise"}})
+		add(of(pairSet, s, b).vector("a-judgment-receipt-under-a-use-the-row-does-not-grant",
+			"verify-2, receipt-13: jev's judgment receipt pass, advise, of A's report, which B's view shows asked with jev to decide only, is view-conformance at it", fails("view-conformance", 1)))
 	}
 
 	// A part the mediator formed from an answer, read by A, whose rows of answers and changed

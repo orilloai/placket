@@ -98,8 +98,9 @@ func Shaped(o shape.Object) (string, bool) {
 
 // Held reads a delivery for the party to, given back to the mediator after a restart, and returns
 // the index in st of the receipt that queued it: a delivery in canonical form with exactly a
-// delivery's members (crossing-3), whose receipt is one of the list, a pass addressed to to,
-// carried as that receipt's bytes, and whose kind, salt and body are the receipt's subject; with a
+// delivery's members (crossing-3), whose receipt is one of the list, a crossing or resolution
+// receipt's pass addressed to to, carried as that receipt's bytes, and whose kind, salt and body are
+// the receipt's subject; with a
 // mediaType of a media type's form; and with an answer exactly when the receipt names an answer as
 // its decider, the call whose typed hash it names (maybe-12, receipt-11). byID maps each receipt's
 // id to its index. It reads the receipts it is given; it decides nothing.
@@ -122,7 +123,8 @@ func Held(st []receipts.Statement, list [][]byte, byID map[string]int, to string
 		return -1, false
 	}
 	s := st[ri]
-	if s.Predicate.Verdict != string(composition.Pass) || s.Predicate.To != to {
+	// A judgment receipt queued nothing, whatever its verdict (receipt-13).
+	if s.Predicate.Kind == receipts.KindJudgment || s.Predicate.Verdict != string(composition.Pass) || s.Predicate.To != to {
 		return -1, false
 	}
 	kept, err := canonical.Form(list[ri])

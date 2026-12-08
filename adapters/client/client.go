@@ -464,6 +464,7 @@ func SaltBytes(s string) ([]byte, bool) {
 
 // about reports whether a delivery is what its receipt says it is, before anything of it is
 // recorded, printed or written: a receipt that decodes (receipts.Decode, which verifies nothing),
+// a crossing or resolution receipt, since a judgment receipt let nothing cross (receipt-13),
 // that passed, to this key under this Accord, of the id and kind the delivery names, whose digest
 // is that of the delivery's salt, of exactly SaltBytes, and its one body. So a delivery's kind is a
 // label and its receipt id a typed hash, whatever window sent it; reconcile and verify, under the
@@ -479,7 +480,7 @@ func (c *Client) about(d Delivery) bool {
 	answered := len(d.Answer) == 0 && p.By.Decider != receipts.ByAnswer ||
 		len(d.Answer) > 0 && p.By.Decider == receipts.ByAnswer && answer.ID(d.Answer) == p.By.Answer
 	return ok && answered && d.OneBody() && st.ID == d.ReceiptID && st.Subject.Name == d.Kind &&
-		p.Verdict == string(composition.Pass) && p.To == c.key.Reference() && p.Accord == c.m.Accord &&
+		(p.Kind == receipts.KindCrossing || p.Kind == receipts.KindResolution) && p.Verdict == string(composition.Pass) && p.To == c.key.Reference() && p.Accord == c.m.Accord &&
 		receipts.Digest(salt, d.Bytes()) == st.Subject.Digest
 }
 

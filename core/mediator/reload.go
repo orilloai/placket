@@ -205,6 +205,12 @@ func rebuild(in founding.Inputs, list [][]byte, open []Open, deliveries []Queued
 			continue
 		}
 		m.chains[[2]string{s.Predicate.From, s.Predicate.To}] = link{seq: s.Predicate.Seq, id: s.ID}
+		// A judgment receipt accepts no envelope. A give's judgment receipts are written before its
+		// own receipt, and a torn write can keep them without it, so only the give's own receipt
+		// raises the sender's seq (crossing-4, receipt-13).
+		if s.Predicate.Kind == receipts.KindJudgment {
+			continue
+		}
 		if e := s.Predicate.Envelope; e.Seq > m.highest[e.Sender] {
 			m.highest[e.Sender] = e.Seq
 		}

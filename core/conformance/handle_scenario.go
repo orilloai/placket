@@ -69,16 +69,23 @@ func runScenario(v Vector) []Part {
 			if !ok1 || !ok2 {
 				return append(parts, Part{Name: name, Failure: "the message or envelope does not decode"})
 			}
-			var judge *composition.Judgment
-			if s.has("judge") {
-				var j struct{ Name, Verdict string }
-				if json.Unmarshal(s["judge"], &j) != nil {
-					return append(parts, Part{Name: name, Failure: "the judge does not decode"})
-				}
-				judge = &composition.Judgment{Name: j.Name, Verdict: composition.Verdict(j.Verdict)}
+			calls, ok := callsOf(s)
+			if !ok {
+				return append(parts, Part{Name: name, Failure: "the judges do not decode"})
 			}
-			out, err := med.Give(ref(s.str("as")), msg, env, judge, s.str("at"))
+			out, err := med.Give(ref(s.str("as")), msg, env, calls, s.str("at"))
 			parts = append(parts, compare(name, outcome(out, err), s["expect"]))
+		case "advise":
+			calls, ok := callsOf(s)
+			if !ok {
+				return append(parts, Part{Name: name, Failure: "the judges do not decode"})
+			}
+			outs, err := med.Advised(s.str("receiptId"), calls)
+			got := outcome(mediator.Outcome{}, err)
+			if err == nil {
+				got = jsonOf(map[string]any{"judgments": outcomes(outs)})
+			}
+			parts = append(parts, compare(name, got, s["expect"]))
 		case "get":
 			d, err := med.Get(ref(s.str("as")))
 			var got []byte
@@ -109,11 +116,7 @@ func runScenario(v Vector) []Part {
 			if err != nil {
 				got = outcome(mediator.Outcome{}, err)
 			} else {
-				list := []any{}
-				for _, o := range outs {
-					list = append(list, json.RawMessage(outcome(o, nil)))
-				}
-				got = jsonOf(map[string]any{"receipts": list})
+				got = jsonOf(map[string]any{"receipts": outcomes(outs)})
 			}
 			parts = append(parts, compare(name, got, s["expect"]))
 		case "close":
@@ -198,11 +201,7 @@ func closeStep(med *mediator.Mediator, in founding.Inputs, key signing.Pair, fou
 	if err != nil {
 		return nil, outcome(mediator.Outcome{}, err)
 	}
-	receipts := []any{}
-	for _, o := range outs {
-		receipts = append(receipts, json.RawMessage(outcome(o, nil)))
-	}
-	return closed, jsonOf(map[string]any{"receipts": receipts, "close": closeOf(c)})
+	return closed, jsonOf(map[string]any{"receipts": outcomes(outs), "close": closeOf(c)})
 }
 
 // closeOf writes a close receipt and its id as a vector states it (close-2).
@@ -219,7 +218,38 @@ func outcome(o mediator.Outcome, err error) []byte {
 	case err != nil:
 		return jsonOf(map[string]any{"error": err.Error()})
 	}
-	return jsonOf(map[string]any{"verdict": o.Verdict, "reason": o.Reason, "receiptId": o.ReceiptID, "receipt": json.RawMessage(o.Receipt)})
+	w := map[string]any{"verdict": o.Verdict, "reason": o.Reason, "receiptId": o.ReceiptID, "receipt": json.RawMessage(o.Receipt)}
+	if len(o.Judgments) > 0 {
+		w["judgments"] = outcomes(o.Judgments)
+	}
+	return jsonOf(w)
+}
+
+// outcomes writes receipts' outcomes, in order, as a vector states them: an empty list when there
+// are none.
+func outcomes(outs []mediator.Outcome) []any {
+	list := []any{}
+	for _, o := range outs {
+		list = append(list, json.RawMessage(outcome(o, nil)))
+	}
+	return list
+}
+
+// callsOf reads a step's judges, the calls of a give's judges in the order they were asked, each a
+// card name and pass, block or none (receipt-13), or none when the step has no judges.
+func callsOf(s members) ([]composition.Judgment, bool) {
+	if !s.has("judges") {
+		return nil, true
+	}
+	var js []struct{ Name, Verdict string }
+	if json.Unmarshal(s["judges"], &js) != nil {
+		return nil, false
+	}
+	calls := make([]composition.Judgment, len(js))
+	for i, j := range js {
+		calls[i] = composition.Judgment{Name: j.Name, Verdict: composition.Verdict(j.Verdict)}
+	}
+	return calls, true
 }
 
 // resolveStep runs a resolve step (conformance-vectors-6): an answer step, the signed call given as

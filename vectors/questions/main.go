@@ -68,6 +68,19 @@ func main() {
 			"maybe-1: the proposer's proposal under a maybe term is escalate, maybe; its question is open, and the applier's fetch returns nothing", s, askAndLog)
 	}
 	{
+		// Rules-only (receipt-13): the ask-and-log Accord's card lists no judge and its maybe term
+		// lists none, so a decide call of jev is none and in no receipt; the proposal is asked, by the
+		// terms, and a person, the decider, accepts it with release.
+		s := scene()
+		q := s.GiveJudged(asked, kit.Proposer, 1, message("proposal-1", "proposal", "Rename total to amount_due."), kit.Applier,
+			[]kit.Call{{Name: "jev", Verdict: "pass"}}, "escalate", "maybe", kit.ByTerms)
+		s.Resolve(kit.Answer{At: "2026-11-12T09:05:00Z", Question: q, Action: "accepted", Text: "accepted", Salt: salt("rules only"),
+			By: decider, Verdict: passOK, Release: true, Released: &passOK})
+		s.Get(kit.Applier)
+		add("an-accord-whose-card-lists-no-judge",
+			"maybe-1, receipt-13: under a card that lists no judge, a decide call of jev is in no receipt; the proposal is asked by the terms, the decider accepts it with release, and the applier fetches it; no judgment receipt is written", s, askAndLog)
+	}
+	{
 		s := scene()
 		s.Give(asked, kit.Proposer, 1, message("proposal-1", "proposal", "First."), kit.Applier, "escalate", "maybe")
 		s.Give("2026-11-12T09:05:00Z", kit.Proposer, 2, message("note-1", "note", "Meanwhile."), kit.Applier, "pass", "ok")

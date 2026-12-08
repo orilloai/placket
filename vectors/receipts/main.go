@@ -318,6 +318,36 @@ func main() {
 		verify("a-time-with-second-60", "receipt-10: an at with second 60 fails statement-type", list(leap), failsAt("statement-type", 0)),
 	)
 
+	// Judgment receipts (receipt-4, receipt-11, receipt-13): a judge's call, by the judge.
+	judgment := func(verdict, reason string, by any) kit.Obj {
+		return resign(a, func(st kit.Obj) {
+			predicate(st)["kind"], predicate(st)["verdict"], predicate(st)["reason"], predicate(st)["by"] = "judgment", verdict, reason, by
+		})
+	}
+	judgmentOtherSender := resign(judgment("none", "advise", kit.ByJudge("jev")), func(st kit.Obj) {
+		predicate(st)["envelope"].(kit.Obj)["sender"] = kit.Decider.Ref
+	})
+	vs = append(vs,
+		verify("a-judgment-receipt", "receipt-4, receipt-11, receipt-13: a judgment receipt, none, advise, by the judge jev, verifies", list(judgment("none", "advise", kit.ByJudge("jev"))), verified(1)),
+		verify("a-judgment-receipt-with-reason-ok", "receipt-4: a judgment receipt with reason ok fails statement-type: its reason is decide or advise", list(judgment("pass", "ok", kit.ByJudge("jev"))), failsAt("statement-type", 0)),
+		verify("a-judgment-receipt-that-escalates", "receipt-4: a judgment receipt with verdict escalate fails statement-type", list(judgment("escalate", "decide", kit.ByJudge("jev"))), failsAt("statement-type", 0)),
+		verify("a-judgment-receipt-by-the-terms", "receipt-11, receipt-13: a judgment receipt whose by is the terms fails statement-type", list(judgment("pass", "decide", kit.ByTerms)), failsAt("statement-type", 0)),
+		verify("a-crossing-receipt-with-verdict-none", "receipt-4: the verdict none is a judgment receipt's only, and a crossing receipt with it fails statement-type", list(resign(a, func(st kit.Obj) { predicate(st)["verdict"] = "none" })), failsAt("statement-type", 0)),
+		verify("a-crossing-receipt-with-reason-decide", "receipt-4: the reason decide is a judgment receipt's only, and a crossing pass with it fails statement-type", list(resign(a, func(st kit.Obj) { predicate(st)["reason"] = "decide" })), failsAt("statement-type", 0)),
+		verify("a-judgment-receipt-of-another-members-envelope", "receipt-3, receipt-13: a judgment receipt from the proposer whose envelope's sender is the decider fails statement-type", list(judgmentOtherSender), failsAt("statement-type", 0)),
+	)
+	{
+		// An advise judge's receipt after an ask, with the ask's envelope, belongs to no question, so
+		// the decline after it is the question's closing (receipt-6, receipt-13).
+		k := newJournal(askAndLog)
+		qe := env(kit.Proposer, 1, "advised")
+		asked := part("proposal", "advised")
+		ask := k.crossing(kit.Proposer, kit.Applier, asked, qe, "escalate", "maybe")
+		advice, _ := k.s.Write("judgment", kit.Proposer, kit.Applier, asked.name, asked.digest, at(0), kit.Proposer, qe.seq, qe.hash, "block", "advise", kit.ByJudge("jev"))
+		decline := k.resolution(kit.Decider, kit.Proposer, asked, qe, "block", "declined")
+		vs = append(vs, verify("an-advise-receipt-between-an-ask-and-its-closing", "receipt-6, receipt-13: an advise judge's receipt that carries the ask's envelope, between the ask and its decline, belongs to no question, and the list verifies", list(ask, advice, decline), verified(3)))
+	}
+
 	// Row 6: chains.
 	firstWithPrev := resign(a, func(st kit.Obj) { predicate(st)["prev"] = idOf(c) })
 	startsAt2 := resign(a, func(st kit.Obj) { predicate(st)["seq"] = 2; predicate(st)["prev"] = idOf(c) })
@@ -590,6 +620,25 @@ func reconcile() []kit.Vector {
 				"receipts": list(r1), "kept": kit.Obj{"applier": keptOf(nil)}, "expect": kit.Obj{"code": "reference"},
 			}},
 	)
+
+	// A judged give whose crossing receipt was cut: jev's judgment receipt, a pass, carries the give's
+	// envelope but echoes none, so the give is missing; it queued nothing, so it is not unrecorded
+	// (receipt-7, receipt-13, crossing-5).
+	{
+		k := newJournal(askAndLog)
+		je := env(kit.Proposer, 1, "judged")
+		sub := part("note", "judged")
+		passed, _ := k.s.Write("judgment", kit.Proposer, kit.Applier, sub.name, sub.digest, at(0), kit.Proposer, je.seq, je.hash, "pass", "decide", kit.ByJudge("jev"))
+		vs = append(vs, reconcileVector("a-judgment-receipt-is-no-echo",
+			"receipt-7, receipt-13, crossing-5: a journal of a judge's pass, its give's receipt cut, leaves the give missing for the proposer and nothing unrecorded for the applier",
+			list(passed), kit.Obj{"proposer": keptOf([]any{kenv(1, je.hash)}), "applier": keptOf(nil)},
+			lists(nil, nil, []any{kit.Obj{"actor": "proposer", "seq": 1}}), accord, card))
+		// The same pass, kept by the applier as a delivery it fetched: a judgment receipt is the receipt
+		// of no delivery, so it fails kept.
+		vs = append(vs, reconcileVector("a-kept-judgment-receipt",
+			"section 9 row 3, receipt-13: a judgment receipt that says pass to the applier, kept as a delivery, fails kept",
+			list(passed), kit.Obj{"applier": keptOf(nil, passed)}, kit.Obj{"code": "kept", "actor": "applier", "index": 0}, accord, card))
+	}
 
 	// A change released to the applier: the release receipt is addressed to the applier and echoes the
 	// proposer's envelope, so it counts as an echo for the proposer only.

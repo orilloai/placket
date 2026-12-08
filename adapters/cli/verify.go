@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/orilloai/placket/adapters/internal/strict"
@@ -125,7 +126,8 @@ func closeOf(list []receipts.Verified) (string, string) {
 // questions and releases; each chain a subset starts late; one line per receipt the terms did not
 // decide, with a founding set; the count of the others and of the calls matching no receipt; and the
 // valid, conforms and complete lines, the body line, the claim and the scope line. The claim is
-// ClaimVerified only when the conforms line is LineConforms, and ClaimSigned otherwise. A validity
+// ClaimVerified when the conforms line is LineConforms and the list holds no judgment receipt,
+// ClaimVerifiedJudged when it is and the list holds one, and ClaimSigned otherwise. A validity
 // failure prints its code and line and none of these, and so does a delivery that is not one by its
 // format, read before its body, tool error delivery. A log that does not conform, and a body that is not the
 // part its receipt names, exit 1 with every line, the body line printed whether the log conforms or
@@ -377,7 +379,9 @@ func verifyCommand(r *run, args []string) int {
 	n := map[string]int{}
 	closed, released, blocked := 0, 0, 0
 	for i, s := range st {
-		if s.ID == "" {
+		// A close is no decision, and a judgment receipt states what a judge said, which its give's
+		// receipt decided on (receipt-13): neither is counted.
+		if s.ID == "" || s.Predicate.Kind == receipts.KindJudgment {
 			continue
 		}
 		n[s.Predicate.Verdict]++
@@ -471,11 +475,14 @@ func verifyCommand(r *run, args []string) int {
 		fmt.Fprintln(r.stderr, bodyLine)
 		r.put("body", bodyLine)
 	}
-	// The claim says what this run checked: every decision against the terms, or the signatures alone
-	// (commands-8).
+	// The claim says what this run checked: every decision against the terms, or the signatures alone;
+	// a judgment receipt is a report of what a judge said, not a decision (commands-8, receipt-13).
 	claim := ClaimSigned
 	if conforms == LineConforms {
 		claim = ClaimVerified
+		if slices.ContainsFunc(st, func(s receipts.Statement) bool { return s.Predicate.Kind == receipts.KindJudgment }) {
+			claim = ClaimVerifiedJudged
+		}
 	}
 	fmt.Fprintln(r.stderr, claim)
 	fmt.Fprintln(r.stderr, Scope)
