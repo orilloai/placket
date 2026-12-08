@@ -51,7 +51,8 @@ func IdentityName(actor string) string {
 // actor reference, is tool error usage. An ID that cannot be read, or that is not such an object, is
 // tool error file identity; an opening that cannot be written, tool error file opening. A binding
 // that cannot be written to standard output, or an object that cannot, is tool error file binding,
-// and the opening written for it is removed. Each refusal prints no binding and leaves no opening.
+// and the opening written for it is removed, though part of the binding may have been written.
+// Every other refusal prints no binding, and none leaves an opening.
 func bindCommand(r *run, args []string) int {
 	fs := newFlags("bind")
 	keyPath, actor := fs.text("key"), fs.text("actor")
