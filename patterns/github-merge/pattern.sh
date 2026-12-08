@@ -60,7 +60,7 @@ found() {
 		placket declare --key "$a.key" --terms "$n/$a.terms" >"$n/$a.declaration"
 		placket seal --key "$a.key" --declaration "$n/$a.declaration" --out "$n/openings" >"$n/$a.seal" 2>/dev/null
 		placket bind --key principal.key --actor "$(ref "$a")" --role "$a" --mediator "$(ref mediator)" \
-			--until 2099-01-01T00:00:00Z --policy "$n/policy.json" >"$n/$a.binding"
+			--until 2099-01-01T00:00:00Z --policy "$n/policy.json" --custody "$(ref principal)" >"$n/$a.binding"
 		set_args="$set_args --seal $n/$a.seal --binding $n/$a.binding"
 	done
 	echo "{\"actor\":\"$(ref mediator)\",\"keys\":$(placket key record --key mediator.key),\"operator\":\"$(ref operator)\",\"runs\":\"process\"}" >"$n/mediator.json"

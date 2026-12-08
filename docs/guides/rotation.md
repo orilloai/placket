@@ -36,7 +36,7 @@ A binding names its mediator and its policy, so each party's principal binds it 
 ```sh
 for a in proposer applier decider; do
 	placket bind --key principal.key --actor "$(cat "$a.ref")" --role "$a" --mediator "$(cat successor/mediator.ref)" --until 2099-01-01T00:00:00Z \
-		--policy successor/policy.json >"successor/$a.binding"
+		--policy successor/policy.json --custody "$(cat principal.ref)" >"successor/$a.binding"
 done
 placket founding --policy successor/policy.json --mediator successor/mediator.json --card card.json \
 	--seal proposer.seal --seal applier.seal --seal decider.seal \

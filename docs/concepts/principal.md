@@ -8,7 +8,7 @@ A binding is a principal's signed statement that one actor holds a list of roles
 
 ```sh
 placket bind --key principal.key --actor "$(cat applier.ref)" --role applier --mediator "$(cat mediator.ref)" \
-	--until 2099-01-01T00:00:00Z --policy policy.json
+	--until 2099-01-01T00:00:00Z --policy policy.json --custody "$(cat principal.ref)"
 ```
 
 It names the policy by the typed hash of its canonical bytes, so the binding counts only under the policy its principal signed for. The terms name roles, never keys: a term `with` `role:decider` reaches whichever key a binding makes the decider.

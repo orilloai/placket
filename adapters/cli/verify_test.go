@@ -393,7 +393,7 @@ func TestVerifyNamesWhatThePolicySupersedes(t *testing.T) {
 	args := []string{"founding", "--policy", pp, "--mediator", filepath.Join(a.dir, "mediator.json"), "--card", filepath.Join(a.dir, "card.json")}
 	for _, p := range []string{"p1", "p2"} {
 		bind := must(t, "bind", "--key", a.key("principal"), "--actor", a.refs[p], "--role", "peer", "--mediator", a.refs["mediator"],
-			"--until", "2099-01-01T00:00:00Z", "--policy", pp).stdout
+			"--until", "2099-01-01T00:00:00Z", "--policy", pp, "--custody", a.refs["principal"]).stdout
 		bp := filepath.Join(a.dir, p+".superseding.binding")
 		if err := os.WriteFile(bp, []byte(bind), 0o600); err != nil {
 			t.Fatal(err)

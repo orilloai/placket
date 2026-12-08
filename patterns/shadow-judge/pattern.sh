@@ -86,7 +86,7 @@ for a in proposer approver receiver; do
 	placket declare --key "$a.key" --terms "$a.terms" >"$a.declaration"
 	placket seal --key "$a.key" --declaration "$a.declaration" --out openings >"$a.seal" 2>/dev/null
 	placket bind --key principal.key --actor "$(ref "$a")" --role "$a" --mediator "$(ref mediator)" \
-		--until 2099-01-01T00:00:00Z --policy policy.json >"$a.binding"
+		--until 2099-01-01T00:00:00Z --policy policy.json --custody "$(ref principal)" >"$a.binding"
 done
 echo "{\"actor\":\"$(ref mediator)\",\"keys\":$(placket key record --key mediator.key),\"operator\":\"$(ref operator)\",\"runs\":\"process\"}" >mediator.json
 # The card lists the judge by its name, its adapter's version and the hash of its config.

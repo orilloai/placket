@@ -91,7 +91,7 @@ func buildSet(t testing.TB, roles []string, parties ...party) []byte {
 			decl:  signed(t, map[string]any{"actor": k.Reference(), "terms": terms}, signing.TypeDeclaration, k),
 			bind: signed(t, map[string]any{
 				"actor": k.Reference(), "principal": pr.Reference(), "roles": p.roles, "policy": policyHash,
-				"mediator": med.Reference(), "until": "2027-11-12T00:00:00Z",
+				"mediator": med.Reference(), "until": "2027-11-12T00:00:00Z", "custody": pr.Reference(),
 			}, signing.TypeBinding, pr),
 		})
 	}

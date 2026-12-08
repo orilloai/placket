@@ -122,7 +122,7 @@ for a in agent applier decider; do
 	placket declare --key "$a.key" --terms "$a.terms" >"$a.declaration"
 	placket seal --key "$a.key" --declaration "$a.declaration" --out openings >"$a.seal"
 	placket bind --key principal.key --actor "$(cat "$a.ref")" --role "$a" --mediator "$(cat mediator.ref)" \
-		--until 2099-01-01T00:00:00Z --policy policy.json >"$a.binding"
+		--until 2099-01-01T00:00:00Z --policy policy.json --custody "$(cat principal.ref)" >"$a.binding"
 done
 echo "{\"actor\":\"$(cat mediator.ref)\",\"keys\":$(placket key record --key mediator.key),\"operator\":\"$(cat operator.ref)\",\"runs\":\"process\"}" >mediator.json
 placket card --default >card.json

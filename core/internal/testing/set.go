@@ -55,7 +55,8 @@ func strs(l []string) []any {
 }
 
 // ClearSet writes a founding set with its declarations in the clear, for Sealed: one principal, the
-// vectors' key principal, may grant every role and binds every party until 2099; the mediator is the
+// vectors' key principal, may grant every role, binds every party until 2099 and holds every party's
+// key; the mediator is the
 // vectors' mediator, run by operator; the card lists the judges given, each a name pinned at a
 // version and hash, and the policy requires no role.
 func ClearSet(t testing.TB, parties []Party, judges ...string) []byte {
@@ -92,7 +93,7 @@ func ClearSet(t testing.TB, parties []Party, judges ...string) []byte {
 		ps = append(ps, pair{
 			signedObject(t, shape.Object{"actor": k.Reference(), "terms": terms}, signing.TypeDeclaration, k),
 			signedObject(t, shape.Object{"actor": k.Reference(), "principal": pr.Reference(), "roles": strs(p.Roles),
-				"policy": policyHash, "mediator": med.Reference(), "until": "2099-01-01T00:00:00Z"}, signing.TypeBinding, pr),
+				"policy": policyHash, "mediator": med.Reference(), "until": "2099-01-01T00:00:00Z", "custody": pr.Reference()}, signing.TypeBinding, pr),
 		})
 	}
 	sort.Slice(ps, func(i, j int) bool { return canonical.Less(ps[i].decl["actor"].(string), ps[j].decl["actor"].(string)) })

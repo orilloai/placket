@@ -56,7 +56,7 @@ for a in proposer applier decider; do
 	placket declare --key "$a.key" --terms "$a.terms" >"$a.declaration" || fail "declare $a"
 	placket seal --key "$a.key" --declaration "$a.declaration" --out openings >"$a.seal" 2>/dev/null || fail "seal $a"
 	placket bind --key principal.key --actor "$(cat "$a.ref")" --role "$a" --mediator "$(cat mediator.ref)" --until 2099-01-01T00:00:00Z \
-		--policy policy.json >"$a.binding" || fail "bind $a"
+		--policy policy.json --custody "$(cat principal.ref)" >"$a.binding" || fail "bind $a"
 done
 echo "{\"actor\":\"$(cat mediator.ref)\",\"keys\":$(placket key record --key mediator.key),\"operator\":\"$(cat operator.ref)\",\"runs\":\"process\"}" >mediator.json
 placket card --default >card.json 2>/dev/null

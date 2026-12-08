@@ -1,6 +1,6 @@
 # 0006. Founding: a principal per party, sealed terms and signed views
 
-Status: accepted. Date: 2026-11-23.
+Status: accepted. Date: 2026-11-23. Changed by record 0021.
 
 ## Context
 

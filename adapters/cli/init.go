@@ -378,8 +378,10 @@ func (w *initWriter) found(x example, label, cfgDir string) ([]foundAccord, int)
 			}
 			openings[k.Reference()] = opening
 			seals = append(seals, seal)
+			// One person holds every key init writes, the principal's among them, so each binding
+			// says the principal holds its actor's key (setup-contract-17).
 			b := map[string]any{"actor": k.Reference(), "principal": keys["principal"].Reference(), "roles": []string{p.role},
-				"policy": policyHash, "mediator": keys["mediator"].Reference(), "until": bindUntil}
+				"policy": policyHash, "mediator": keys["mediator"].Reference(), "until": bindUntil, "custody": keys["principal"].Reference()}
 			sig, err := signing.Sign(canonicalJSON(b), signing.TypeBinding, keys["principal"])
 			if err != nil {
 				return nil, r.tool(codeInternal)

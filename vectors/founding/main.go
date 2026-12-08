@@ -80,17 +80,13 @@ func keys() map[string]kit.Key {
 }
 
 // rebind signs every binding of set again, by its principal, for the set's policy as it now is, so a
-// change to the policy leaves every binding good.
+// change to the policy leaves every binding good; its other members, custody and identity among them,
+// are kept.
 func rebind(set kit.Obj) kit.Obj {
 	k := keys()
 	var l []kit.Obj
 	for _, b := range list(set, "bindings") {
-		var roles []string
-		for _, r := range b["roles"].([]any) {
-			roles = append(roles, r.(string))
-		}
-		l = append(l, kit.Binding(k[b["actor"].(string)], k[b["principal"].(string)], k[b["mediator"].(string)],
-			kit.HashOf(set["policy"]), b["until"].(string), roles...))
+		l = append(l, kit.Rebound(b, k[b["principal"].(string)], kit.Obj{"policy": kit.HashOf(set["policy"])}))
 	}
 	return put(set, "bindings", l, true)
 }
@@ -268,6 +264,28 @@ func main() {
 	bindingNoPolicy := replace(base(), "bindings", kit.Proposer, kit.Signed(noPolicy, kit.TypeBinding, kit.Principal))
 	policyNotHash := replace(base(), "bindings", kit.Proposer,
 		kit.Binding(kit.Proposer, kit.Principal, kit.Mediator, kit.Hash(kit.Canon(base()["policy"]))[len("sha256:"):], kit.Until, "proposer"))
+
+	// Defects in custody and identity (setup-contract-17), each binding signed after the defect so
+	// only the defect is wrong. The decider's binding names its identity.
+	deciderBinding := func() kit.Obj {
+		for _, b := range list(base(), "bindings") {
+			if b["actor"] == kit.Decider.Ref {
+				return b
+			}
+		}
+		panic("founding: no decider binding")
+	}
+	commitment := kit.DeciderIdentity.Named(kit.Decider)["commitment"]
+	resignDecider := func(members kit.Obj) kit.Obj {
+		return replace(base(), "bindings", kit.Decider, kit.Rebound(deciderBinding(), kit.Principal, members))
+	}
+	noCustody := resignDecider(kit.Obj{"custody": nil})
+	custodyNotRef := resignDecider(kit.Obj{"custody": "operator"})
+	identityClear := resignDecider(kit.Obj{"identity": kit.Obj{"issuer": kit.DeciderIdentity.Issuer, "subject": kit.DeciderIdentity.Subject, "checker": kit.Operator.Ref}})
+	identityAlso := resignDecider(kit.Obj{"identity": kit.Obj{"commitment": commitment, "checker": kit.Operator.Ref,
+		"issuer": kit.DeciderIdentity.Issuer, "subject": kit.DeciderIdentity.Subject}})
+	identityNoChecker := resignDecider(kit.Obj{"identity": kit.Obj{"commitment": commitment}})
+	identityNotHash := resignDecider(kit.Obj{"identity": kit.Obj{"commitment": commitment.(string)[len("sha256:"):], "checker": kit.Operator.Ref}})
 
 	// Defects in terms, each declaration signed after the defect so only the defect is wrong.
 	selector := kit.Term("want", "give", []string{"applier"}, []string{"note"})
@@ -451,6 +469,12 @@ func main() {
 		refused("entry-unlisted-member", "setup-contract-9: a policy entry with a member other than principal and roles is invalid-shape", entryExtra, "invalid-shape"),
 		refused("binding-without-policy", "setup-contract-9: a binding with no policy, signed so, is invalid-shape", bindingNoPolicy, "invalid-shape"),
 		refused("binding-policy-not-a-hash", "setup-contract-9: a binding whose policy is not a typed hash is invalid-shape", policyNotHash, "invalid-shape"),
+		refused("binding-without-custody", "setup-contract-17, setup-contract-9: a binding that does not say who holds its actor's key, signed so, is invalid-shape", noCustody, "invalid-shape"),
+		refused("binding-custody-not-a-reference", "setup-contract-9, setup-contract-17: a binding whose custody is not an actor reference is invalid-shape", custodyNotRef, "invalid-shape"),
+		refused("identity-in-the-clear", "setup-contract-17: a binding whose identity holds its issuer and subject in place of the commitment, signed so, is invalid-shape", identityClear, "invalid-shape"),
+		refused("identity-also-in-the-clear", "setup-contract-17: a binding whose identity holds its issuer and subject beside the commitment, signed so, is invalid-shape", identityAlso, "invalid-shape"),
+		refused("identity-commitment-not-a-hash", "setup-contract-17: a binding whose identity's commitment is not a typed hash is invalid-shape", identityNotHash, "invalid-shape"),
+		refused("identity-without-checker", "setup-contract-9, setup-contract-17: a binding whose identity has no checker is invalid-shape", identityNoChecker, "invalid-shape"),
 
 		refused("selector-not-a-role", "setup-contract-1: a with selector that is not role:<label> is term-invalid", withProposerTerms(selector), "term-invalid"),
 		refused("maybe-without-resolve", "setup-contract-1: a maybe term with no resolve is maybe-without-resolve", withProposerTerms(maybeBare), "maybe-without-resolve"),

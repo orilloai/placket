@@ -85,7 +85,8 @@ for a in proposer approver receiver; do
 	placket declare --key "$a.key" --terms "$a.terms" >"$a.declaration"
 	placket seal --key "$a.key" --declaration "$a.declaration" --out openings >"$a.seal" 2>/dev/null
 	placket bind --key "$(principal_of "$a")" --actor "$(ref "$a")" --role "$a" --mediator "$(ref mediator)" \
-		--until 2099-01-01T00:00:00Z --policy policy.json >"$a.binding" # CHANGE: how long each binding holds
+		--until 2099-01-01T00:00:00Z --policy policy.json \
+		--custody "$(placket key ref --key "$(principal_of "$a")")" >"$a.binding" # CHANGE: how long each binding holds, and who holds each key
 done
 echo "{\"actor\":\"$(ref mediator)\",\"keys\":$(placket key record --key mediator.key),\"operator\":\"$(ref operator)\",\"runs\":\"process\"}" >mediator.json
 placket key record --key mediator.key >mediator.keys.json

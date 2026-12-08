@@ -1,8 +1,9 @@
 // Package setup founds an Accord from a founding set, or refuses the set with the first code of
 // founding's check table, and holds what the founded Accord says: its id and card hash, its members,
-// the roles their bindings give them, the principals that signed those bindings, and their terms.
+// the roles their bindings give them, the principals that signed those bindings, who holds their
+// keys and who they are as their bindings say, and their terms.
 //
-// It implements setup-contract-1 to setup-contract-13 and setup-contract-16: declarations and terms, a maybe term's judges
+// It implements setup-contract-1 to setup-contract-13, setup-contract-16 and setup-contract-17: declarations and terms, a maybe term's judges
 // among them (setup-contract-1), bindings and roles (setup-contract-2, setup-contract-3), the card
 // and its judges (setup-contract-4), the Accord id
 // (setup-contract-5), a principal per party and the roles the policy lets it grant
@@ -10,7 +11,8 @@
 // (setup-contract-7), the refusal order (setup-contract-8), the shape of a set (setup-contract-9) and
 // the order of its lists (setup-contract-10), the earlier Accord a policy supersedes
 // (setup-contract-11), the seal of each declaration and its opening (setup-contract-12,
-// setup-contract-13), and founding without the openings (setup-contract-16). It runs rows 1 to 17 of
+// setup-contract-13), founding without the openings (setup-contract-16), and the custody and the
+// identity a binding names, with the identity's commitment and its opening (setup-contract-17). It runs rows 1 to 17 of
 // founding's table; rows 18 to 21, which read the acceptances and the views, are core/founding's,
 // since a view is composition's (docs/adr/0006-founding.md).
 package setup
@@ -19,6 +21,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"sort"
+	"unicode/utf8"
 
 	"github.com/orilloai/placket/core/canonical"
 	"github.com/orilloai/placket/core/internal/shape"
@@ -86,6 +89,11 @@ type Openings struct {
 
 // CodeAt is not a founding code: the founding time its caller gave does not keep the timestamp rule.
 const CodeAt Code = "at"
+
+// CodeIdentity is not a founding code: an issuer, a subject or a salt that CommitIdentity does not
+// commit to, or an identity's opening that does not read or does not open its commitment
+// (setup-contract-17).
+const CodeIdentity Code = "identity"
 
 // CodeViewer is not a founding code: a view was asked of an actor that is not a member, or of an
 // Accord whose seals were not all opened, so its view cannot be built (setup-contract-14).
@@ -166,6 +174,10 @@ type Accord struct {
 	member     map[string]bool
 	roles      map[string][]string
 	principals map[string]string
+	// custody holds the reference of the holder of each member's key, and identities each identity a
+	// member's binding names (setup-contract-17).
+	custody    map[string]string
+	identities map[string]Identity
 	terms      map[string][]Term
 	// salts holds each opened member's opening salt; a member not opened has none.
 	salts map[string][]byte
@@ -334,6 +346,26 @@ func (a *Accord) Principal(actor string) string {
 	return a.principals[actor]
 }
 
+// Custody returns the reference of the party that holds actor's key, as its binding says, or "" when
+// actor is not a member (setup-contract-17).
+func (a *Accord) Custody(actor string) string {
+	if a == nil {
+		return ""
+	}
+	return a.custody[actor]
+}
+
+// Identity returns what actor's binding names of who it is, and whether it names anything: none, for
+// a member whose binding leaves identity out or for an actor that is not a member
+// (setup-contract-17).
+func (a *Accord) Identity(actor string) (Identity, bool) {
+	if a == nil {
+		return Identity{}, false
+	}
+	id, ok := a.identities[actor]
+	return id, ok
+}
+
 // Terms returns actor's terms, in its declaration's order, or nil when its seal was not opened
 // (setup-contract-1, setup-contract-16).
 func (a *Accord) Terms(actor string) []Term {
@@ -356,9 +388,18 @@ func (a *Accord) Terms(actor string) []Term {
 }
 
 type binding struct {
-	actor, principal, policy, mediator, until string
-	roles                                     []string
-	bytes                                     []byte
+	actor, principal, policy, mediator, until, custody string
+	identity                                           *Identity
+	roles                                              []string
+	bytes                                              []byte
+}
+
+// An Identity is what a binding names of who its actor is (setup-contract-17): Commitment, the
+// salted commitment to the actor's issuer and subject, and Checker, the reference of the party that
+// checked them. The issuer and the subject are never in a binding; OpenIdentity reads them from the
+// identity's opening.
+type Identity struct {
+	Commitment, Checker string
 }
 
 // An entry is a seal entry of the set's declarations: its actor, as read, and its seal
@@ -436,7 +477,7 @@ func Found(set []byte, openings Openings, at string) (*Accord, error) {
 	}
 
 	a := &Accord{mediator: mediator, operator: operator, keys: k.Record(), supersedes: supersedes, judges: judges, member: map[string]bool{},
-		roles: map[string][]string{}, principals: map[string]string{}, terms: map[string][]Term{}, salts: map[string][]byte{}}
+		roles: map[string][]string{}, principals: map[string]string{}, custody: map[string]string{}, identities: map[string]Identity{}, terms: map[string][]Term{}, salts: map[string][]byte{}}
 	every := openings.ByActor != nil && !openings.Some
 	// Rows 4 to 15, each declaration's in actor-reference order.
 	for _, d := range decls {
@@ -514,6 +555,10 @@ func Found(set []byte, openings Openings, at string) (*Accord, error) {
 		}
 		a.roles[actor] = b.roles
 		a.principals[actor] = b.principal
+		a.custody[actor] = b.custody
+		if b.identity != nil {
+			a.identities[actor] = *b.identity
+		}
 	}
 	// Row 16: a binding with no declaration.
 	for _, b := range binds {
@@ -812,7 +857,7 @@ func bindings(v any) ([]binding, bool) {
 	var out []binding
 	for i, x := range l {
 		o, ok := x.(shape.Object)
-		if !ok || !shape.Only(o, "actor", "principal", "roles", "policy", "mediator", "until", "sig") {
+		if !ok || !shape.Only(o, "actor", "principal", "roles", "policy", "mediator", "until", "custody", "sig", "", "identity") {
 			return nil, false
 		}
 		var b binding
@@ -831,6 +876,16 @@ func bindings(v any) ([]binding, bool) {
 		if b.roles, ok = shape.Strings(o["roles"], shape.Label); !ok {
 			return nil, false
 		}
+		// Who holds the actor's key, and who the actor is, held only as a commitment
+		// (setup-contract-17).
+		if b.custody, ok = reference(o["custody"]); !ok {
+			return nil, false
+		}
+		if v, has := o["identity"]; has {
+			if b.identity, ok = identityOf(v); !ok {
+				return nil, false
+			}
+		}
 		until, ok := o["until"].(string)
 		if !ok || !shape.Timestamp(until) {
 			return nil, false
@@ -847,6 +902,87 @@ func bindings(v any) ([]binding, bool) {
 		out = append(out, b)
 	}
 	return out, true
+}
+
+// identityOf reads a binding's identity: an object of exactly a commitment, a typed hash, and a
+// checker, an actor reference (setup-contract-17). An issuer, a subject or any other member is a member
+// the identity does not list.
+func identityOf(v any) (*Identity, bool) {
+	o, ok := v.(shape.Object)
+	if !ok || !shape.Only(o, "commitment", "checker") {
+		return nil, false
+	}
+	c, ok := o["commitment"].(string)
+	if !ok || !shape.Hash(c) {
+		return nil, false
+	}
+	checker, ok := reference(o["checker"])
+	if !ok {
+		return nil, false
+	}
+	return &Identity{Commitment: c, Checker: checker}, true
+}
+
+// CommitIdentity commits to an actor's identity, its issuer and subject, under a salt its principal
+// minted (setup-contract-17): it returns the commitment, sha256: and the hex SHA-256 of the salt and
+// then the canonical bytes of {"issuer","subject"}, and the canonical bytes of the identity's opening,
+// {"identity":{"issuer","subject"},"salt"}, the salt in lowercase hex. The issuer and the subject must
+// be non-empty strings the canonical form accepts, and the salt SaltBytes long. A refusal is a *Error
+// of CodeIdentity and carries nothing of the identity.
+func CommitIdentity(issuer, subject string, salt []byte) (commitment string, opening []byte, err error) {
+	refuse := func() (string, []byte, error) { return "", nil, &Error{Code: CodeIdentity} }
+	// A string that is not UTF-8 would be written with its bytes replaced, committing to another
+	// string than the one given, so it commits to nothing.
+	if issuer == "" || subject == "" || len(salt) != SaltBytes || !utf8.ValidString(issuer) || !utf8.ValidString(subject) {
+		return refuse()
+	}
+	id := shape.Object{"issuer": issuer, "subject": subject}
+	o := shape.Encode(shape.Object{"identity": id, "salt": hex.EncodeToString(salt)})
+	// The opening is read back as OpenIdentity reads it, so a string the canonical form refuses, such
+	// as one that is not UTF-8, commits to nothing.
+	if o == nil {
+		return refuse()
+	}
+	if _, _, derr := shape.Decode(o); derr != nil {
+		return refuse()
+	}
+	return sealOf(shape.Encode(id), salt), o, nil
+}
+
+// OpenIdentity checks an identity's opening against a binding's commitment (setup-contract-17) and
+// returns the issuer and the subject it opens. The opening's bytes must be accepted by the canonical
+// form and hold exactly identity, an object of exactly a non-empty issuer and a non-empty subject,
+// and salt, SaltBytes in lowercase hex; the salted digest of the identity's canonical bytes under the
+// salt must be the commitment. A refusal is a *Error of CodeIdentity and carries nothing of the
+// opening.
+func OpenIdentity(opening []byte, commitment string) (issuer, subject string, err error) {
+	refuse := func() (string, string, error) { return "", "", &Error{Code: CodeIdentity} }
+	v, _, derr := shape.Decode(opening)
+	o, ok := v.(shape.Object)
+	if derr != nil || !ok || !shape.Only(o, "identity", "salt") {
+		return refuse()
+	}
+	hexSalt, ok := o["salt"].(string)
+	if !ok || len(hexSalt) != 2*SaltBytes || !shape.LowerHex(hexSalt) {
+		return refuse()
+	}
+	salt, herr := hex.DecodeString(hexSalt)
+	if herr != nil {
+		return refuse()
+	}
+	id, ok := o["identity"].(shape.Object)
+	if !ok || !shape.Only(id, "issuer", "subject") {
+		return refuse()
+	}
+	issuer, iok := id["issuer"].(string)
+	subject, sok := id["subject"].(string)
+	if !iok || !sok || issuer == "" || subject == "" {
+		return refuse()
+	}
+	if c := sealOf(shape.Encode(id), salt); c == "" || c != commitment {
+		return refuse()
+	}
+	return issuer, subject, nil
 }
 
 // terms reads a declaration's terms (setup-contract-1): a non-empty list of terms, each with exactly

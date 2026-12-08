@@ -91,12 +91,61 @@ func Declaration(actor Key, terms ...Obj) Obj {
 }
 
 // Binding builds a principal's binding of an actor to roles under a mediator and the policy whose
-// typed hash it names, until a time (setup-contract-2).
+// typed hash it names, until a time, saying that the principal holds the actor's key
+// (setup-contract-2, setup-contract-17).
 func Binding(actor, principal, mediator Key, policy, until string, roles ...string) Obj {
+	return BindingHeld(actor, principal, principal, mediator, policy, until, roles...)
+}
+
+// BindingHeld is Binding with custody, the key that holds the actor's key, given (setup-contract-17).
+func BindingHeld(actor, principal, custody, mediator Key, policy, until string, roles ...string) Obj {
 	return Signed(Obj{
 		"actor": actor.Ref, "principal": principal.Ref, "roles": strs(roles), "policy": policy,
-		"mediator": mediator.Ref, "until": until,
+		"mediator": mediator.Ref, "until": until, "custody": custody.Ref,
 	}, TypeBinding, principal)
+}
+
+// Rebound returns a binding with members set or, for a nil value, removed, signed again by principal
+// (setup-contract-2).
+func Rebound(binding Obj, principal Key, members Obj) Obj {
+	b := Unsigned(binding)
+	for k, v := range members {
+		if v == nil {
+			delete(b, k)
+		} else {
+			b[k] = v
+		}
+	}
+	return Signed(b, TypeBinding, principal)
+}
+
+// An Identity is an actor's identity as a binding names it (setup-contract-17): the issuer and the
+// subject it commits to, and the key that checked them.
+type Identity struct {
+	Issuer, Subject string
+	Checker         Key
+}
+
+// Of is the identity's committed object, {issuer, subject}.
+func (i Identity) Of() Obj { return Obj{"issuer": i.Issuer, "subject": i.Subject} }
+
+// IdentitySalt is the salt a principal commits to an actor's identity under: 32 bytes from a label
+// naming the actor.
+func IdentitySalt(actor string) string { return Salt("identity "+actor, 32) }
+
+// Commitment is the commitment to an identity's object under a salt in hex: sha256: and the hex
+// SHA-256 of the salt's bytes and then the object's canonical bytes (setup-contract-17).
+func Commitment(identity Obj, salt string) string {
+	return "sha256:" + Sum(FromHex(salt), Canon(identity))
+}
+
+// IdentityOpening is the opening of an identity's commitment under a salt in hex (setup-contract-17).
+func IdentityOpening(identity Obj, salt string) Obj { return Obj{"identity": identity, "salt": salt} }
+
+// Named is a binding's identity member for an actor: the commitment under the actor's IdentitySalt
+// and the checker (setup-contract-17).
+func (i Identity) Named(actor Key) Obj {
+	return Obj{"commitment": Commitment(i.Of(), IdentitySalt(actor.Ref)), "checker": i.Checker.Ref}
 }
 
 // A Grant is an entry of a policy: a principal and the roles it may grant (setup-contract-9).
@@ -114,13 +163,17 @@ func Policy(roles []string, grants ...Grant) Obj {
 	return Obj{"roles": strs(roles), "principals": ps}
 }
 
-// A Party is a member of a set: its key, the roles its binding gives it, its terms, and the principal
-// that signs its binding, the set's Principal when By is the zero Key.
+// A Party is a member of a set: its key, the roles its binding gives it, its terms, the principal
+// that signs its binding, the set's Principal when By is the zero Key, the key that holds its key,
+// that principal when Custody is the zero Key, and its identity, none when Identity is nil
+// (setup-contract-17).
 type Party struct {
-	Key   Key
-	Roles []string
-	Terms []Obj
-	By    Key
+	Key      Key
+	Roles    []string
+	Terms    []Obj
+	By       Key
+	Custody  Key
+	Identity *Identity
 }
 
 // A Set is a founding set as a generator describes it. Grants is the policy's entries; when it is
@@ -188,8 +241,16 @@ func (s Set) Open() Obj {
 		if by.Ref == "" {
 			by = s.Principal
 		}
+		held := p.Custody
+		if held.Ref == "" {
+			held = by
+		}
 		decls = append(decls, Declaration(p.Key, p.Terms...))
-		binds = append(binds, Binding(p.Key, by, s.Mediator, HashOf(policy), Until, p.Roles...))
+		b := BindingHeld(p.Key, by, held, s.Mediator, HashOf(policy), Until, p.Roles...)
+		if p.Identity != nil {
+			b = Rebound(b, by, Obj{"identity": p.Identity.Named(p.Key)})
+		}
+		binds = append(binds, b)
 	}
 	card := s.Card
 	if card == nil {

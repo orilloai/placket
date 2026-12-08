@@ -14,17 +14,23 @@ var (
 	Stranger       = NewKey("stranger")
 )
 
+// DeciderIdentity is the decider's identity in the ask-and-log Accord: an issuer, a subject, and the
+// operator, which checked them (setup-contract-17).
+var DeciderIdentity = Identity{Issuer: "https://accounts.example", Subject: "decider-4471", Checker: Operator}
+
 // AskAndLog is the ask-and-log Accord of the protocol's scenarios. The proposer may give a proposal
 // to the applier, asked about by the decider within 3600 seconds; it gives a note to the applier
 // without asking; it gets the decider's answers and changed versions. The applier gets proposals and
 // notes from the proposer and changed versions from the decider. The decider gives answers and
-// changed versions to the proposer and the applier. No term names the kind tests.
+// changed versions to the proposer and the applier. No term names the kind tests. The operator holds
+// the proposer's and the decider's keys, as an operator that runs the mediator for others may, and the principal the applier's;
+// the decider's binding names its identity, which the operator checked (setup-contract-17).
 func AskAndLog() Set {
 	return Set{
 		Mediator: Mediator, Operator: Operator, Principal: Principal,
 		Roles: []string{"proposer", "applier", "decider"},
 		Parties: []Party{
-			{Key: Proposer, Roles: []string{"proposer"}, Terms: []Obj{
+			{Key: Proposer, Roles: []string{"proposer"}, Custody: Operator, Terms: []Obj{
 				Maybe("give", []string{"applier"}, []string{"proposal"}, []string{"decider"}, 3600),
 				Term("want", "give", []string{"applier"}, []string{"note"}),
 				Term("want", "get", []string{"decider"}, []string{"answer", "changed-version"}),
@@ -33,7 +39,7 @@ func AskAndLog() Set {
 				Term("want", "get", []string{"proposer"}, []string{"proposal", "note"}),
 				Term("want", "get", []string{"decider"}, []string{"changed-version"}),
 			}},
-			{Key: Decider, Roles: []string{"decider"}, Terms: []Obj{
+			{Key: Decider, Roles: []string{"decider"}, Custody: Operator, Identity: &DeciderIdentity, Terms: []Obj{
 				Term("want", "give", []string{"proposer", "applier"}, []string{"answer", "changed-version"}),
 			}},
 		},

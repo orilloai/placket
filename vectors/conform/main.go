@@ -159,6 +159,15 @@ func main() {
 		s = scene(askAndLog)
 		s.Give(at(0), kit.Stranger, 1, message(askAndLog, "note-1", "note", kit.Applier), kit.Applier, "pass", "ok")
 		add(of(askAndLog, s).vector("a-stranger-gives", "verify-2 row 2: a receipt from a key that is no member is party", fails("party", 0)))
+		// The ask-and-log Accord under another principal, run by the same mediator with the same
+		// members and terms: one mediator, two accounts. A receipt of it, checked with the ask-and-log
+		// Accord's id and set, is valid and fails row 1 (verify-2).
+		under := kit.AskAndLog()
+		under.Principal = kit.OtherPrincipal
+		otherPrincipals := under.Build()
+		s = scene(otherPrincipals)
+		s.Give(at(0), kit.Proposer, 1, message(otherPrincipals, "note-1", "note", kit.Applier), kit.Applier, "pass", "ok")
+		add(of(askAndLog, s).vector("a-receipt-under-another-principal", "verify-2 row 1: a receipt of the ask-and-log Accord under another principal, by the same mediator, with the same members and terms, checked with the ask-and-log Accord's id and set, is accord", fails("accord", 0)))
 	}
 	{
 		s := scene(askAndLog)

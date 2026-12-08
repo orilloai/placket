@@ -246,7 +246,8 @@ func newAccordWith(t testing.TB, by map[string]string, more map[string][]string,
 		for _, extra := range more[p] {
 			bindArgs = append(bindArgs, "--role", extra)
 		}
-		bind := must(t, append(bindArgs, "--mediator", a.refs["mediator"], "--until", "2099-01-01T00:00:00Z", "--policy", policy)...).stdout
+		bind := must(t, append(bindArgs, "--mediator", a.refs["mediator"], "--until", "2099-01-01T00:00:00Z", "--policy", policy,
+			"--custody", a.refs[principalOf(p)])...).stdout
 		args = append(args, "--seal", write(p+".seal", entry), "--binding", write(p+".binding", bind))
 	}
 	args = append(args,

@@ -1,0 +1,7 @@
+{
+  "identity": {
+    "issuer": "https://accounts.example",
+    "subject": "12345"
+  },
+  "salt": "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd"
+}

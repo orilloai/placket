@@ -89,7 +89,7 @@ func newJudgedAccordOf(t *testing.T, use string) *judgedAccord {
 		decl := must(t, "declare", "--key", a.key(p), "--terms", write(p+".terms", judgedTerms(use)[p])).stdout
 		entry := must(t, "seal", "--key", a.key(p), "--declaration", write(p+".declaration", decl), "--out", a.openings()).stdout
 		bind := must(t, "bind", "--key", a.key("principal"), "--actor", a.refs[p], "--role", p, "--mediator", a.refs["mediator"],
-			"--until", "2099-01-01T00:00:00Z", "--policy", policy).stdout
+			"--until", "2099-01-01T00:00:00Z", "--policy", policy, "--custody", a.refs["principal"]).stdout
 		args = append(args, "--seal", write(p+".seal", entry), "--binding", write(p+".binding", bind))
 	}
 	args = append(args, "--policy", policy,

@@ -223,7 +223,7 @@ func clearAskAndLog(t testing.TB, mediatorName string, judges []any, more map[st
 		es = append(es, entry{k.Reference(),
 			signed(t, map[string]any{"actor": k.Reference(), "terms": terms}, signing.TypeDeclaration, k),
 			signed(t, map[string]any{"actor": k.Reference(), "principal": pr.Reference(), "roles": []string{p.name},
-				"policy": policyHash, "mediator": med.Reference(), "until": "2099-01-01T00:00:00Z"}, signing.TypeBinding, pr)})
+				"policy": policyHash, "mediator": med.Reference(), "until": "2099-01-01T00:00:00Z", "custody": pr.Reference()}, signing.TypeBinding, pr)})
 	}
 	sort.Slice(es, func(i, j int) bool { return canonical.Less(es[i].actor, es[j].actor) })
 	var decls, binds []any

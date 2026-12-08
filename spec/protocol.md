@@ -336,7 +336,7 @@ Founding reads a founding set, the openings its founder holds, the members' acce
 | # | Check | Reads | Code |
 |---|---|---|---|
 | 1 | Canonical form | The set's bytes (canonical-1) | `not-canonical` |
-| 2 | Shape | The whole set but what rows 2a and 4 read: the top level; `policy`, `mediator` and `card` in full, but `mediator.keys` as an object only; `declarations` and `bindings` as non-empty arrays of objects; each seal entry's members, exactly `actor`, a string, and `seal`, a typed hash in the form `hash.json` reads (setup-contract-12); each binding in full, `until` by the timestamp rule included; the order of both lists (setup-contract-9, setup-contract-10) | `invalid-shape` |
+| 2 | Shape | The whole set but what rows 2a and 4 read: the top level; `policy`, `mediator` and `card` in full, but `mediator.keys` as an object only; `declarations` and `bindings` as non-empty arrays of objects; each seal entry's members, exactly `actor`, a string, and `seal`, a typed hash in the form `hash.json` reads (setup-contract-12); each binding in full, `until` by the timestamp rule, `custody` and `identity` included (setup-contract-17); the order of both lists (setup-contract-9, setup-contract-10) | `invalid-shape` |
 | 2a | Mediator keys | `mediator.keys`, as the mediator's key record (signing-5): it reads, both its signatures verifying, and its `actor` is `mediator.actor` (setup-contract-7) | `mediator-keys` |
 | 3 | One binding per actor | The bindings' `actor` members | `binding-duplicate` |
 | 4 | Actor | The seal entry's `actor`, as an actor reference (signing-1) | `actor-reference` |
@@ -403,7 +403,7 @@ A declaration is an actor's own terms, signed by that actor (`declaration.json`,
 
 ### setup-contract-2 Bindings and roles
 
-An actor holds a role only by a binding: a principal's signed statement that the actor holds a list of roles under one mediator and one policy until a time (`binding.json`). A binding has the `actor`, the `principal` that signs it, `roles`, a non-empty list of distinct labels, `policy`, the typed hash of the canonical bytes of the founding set's `policy` object it was signed for (canonical-3), the `mediator`'s reference, `until`, a timestamp, and `sig`, the principal's signature under `https://placket.tech/binding/0.2`. Roles come from nowhere else: not from a declaration, a policy or a message. The policy says which roles each principal may grant; a binding gives an actor only roles its principal's entry lists. The principal that signs an actor's binding is that party's principal, and one principal may stand behind several parties of an Accord, or all of them. The policy does not list actors: founding checks that a binding's principal has an entry, may grant the roles the binding gives and signed for this policy, and never which actor a principal may bind. Who stands behind each actor is read from the founding set (commands-4, `verify --founding`). A binding's `until` must be later than the founding time; a binding is checked against the clock at founding only. One binding may name several roles, and one actor may then hold them all.
+An actor holds a role only by a binding: a principal's signed statement that the actor holds a list of roles under one mediator and one policy until a time (`binding.json`). A binding has the `actor`, the `principal` that signs it, `roles`, a non-empty list of distinct labels, `policy`, the typed hash of the canonical bytes of the founding set's `policy` object it was signed for (canonical-3), the `mediator`'s reference, `until`, a timestamp, `custody`, the reference of the party that holds the actor's key, optionally `identity`, the actor's identity held as a salted commitment with who checked it (setup-contract-17), and `sig`, the principal's signature under `https://placket.tech/binding/0.2`. Roles come from nowhere else: not from a declaration, a policy or a message. The policy says which roles each principal may grant; a binding gives an actor only roles its principal's entry lists. The principal that signs an actor's binding is that party's principal, and one principal may stand behind several parties of an Accord, or all of them. The policy does not list actors: founding checks that a binding's principal has an entry, may grant the roles the binding gives and signed for this policy, and never which actor a principal may bind. Who stands behind each actor is read from the founding set (commands-4, `verify --founding`). A binding's `until` must be later than the founding time; a binding is checked against the clock at founding only. One binding may name several roles, and one actor may then hold them all.
 
 #### Scenario: two principals
 
@@ -621,7 +621,7 @@ A founding set is an object with exactly `policy`, `mediator`, `card`, `declarat
 
 #### Scenario: a policy entry or a binding of the wrong shape
 
-- Given sets, each with nothing else wrong, with: an empty `principals`; an entry whose `roles` is empty; an entry whose `roles` repeats a label; an entry with a role that is not a label; an entry whose `principal` is not an actor reference; two entries for one principal; an entry with a member other than `principal` and `roles`; a binding with no `policy`; and a binding whose `policy` is not a typed hash
+- Given sets, each with nothing else wrong, with: an empty `principals`; an entry whose `roles` is empty; an entry whose `roles` repeats a label; an entry with a role that is not a label; an entry whose `principal` is not an actor reference; two entries for one principal; an entry with a member other than `principal` and `roles`; a binding with no `policy`; a binding whose `policy` is not a typed hash; a binding whose `custody` is not an actor reference; and a binding whose `identity` has no `checker`
 - When each is founded
 - Then each is refused with `invalid-shape`
 
@@ -801,6 +801,36 @@ A founder that holds no opening, as every party but the window's operator, and e
 - Given, with no opening, a set whose binding expires at the founding time, and separately an acceptance signed by another key
 - When each is founded
 - Then they are refused with `binding-expired` and `acceptance-signature`
+
+### setup-contract-17 Identity and custody
+
+A binding says who holds its actor's key: `custody`, the actor reference of the party that holds the actor's private key, whether the actor itself, its principal, the mediator's operator or any other party. A binding with no `custody` is `invalid-shape`, as row 2 reads each binding in full. A binding may also name who its actor is: `identity`, an object of exactly `commitment` and `checker`. The identity is an object of exactly `issuer`, the authority that names the actor, and `subject`, the actor's name under that issuer, each a non-empty string. `commitment` is `sha256:` followed by the 64 lowercase hex digits of the SHA-256 of a salt of exactly 32 bytes and then the identity's canonical bytes, crossing-3's salted digest written in the form `hash.json` reads; the principal mints the salt. `checker` is the reference of the party that checked the identity before the principal signed. A binding with no identity to name leaves `identity` out. A record holds a named identity only as its commitment: a binding whose `identity` holds a member other than the two, its `issuer` or `subject` among them, is `invalid-shape`. Custody and identity are the principal's signed statements, hashed into the Accord id with the rest of the set; founding reads their form, and cannot see who holds a key or who an actor is.
+
+The identity's opening is an object of exactly `identity`, the identity, and `salt`, its 32 bytes in lowercase hex (`identity.json`). Its principal keeps it. Anyone given it checks it against a binding's commitment: it opens the commitment when its bytes are accepted by the canonical form, it has exactly this shape, its issuer and subject are non-empty strings, and the salted digest of the identity's canonical bytes under the salt is the commitment. No founding set, receipt or other record holds an opening, and no member of an Accord needs one.
+
+#### Scenario: a binding that does not say who holds its actor's key
+
+- Given a set whose binding has no `custody`, correctly signed, and nothing else wrong
+- When it is founded
+- Then it is refused with `invalid-shape`
+
+#### Scenario: an identity in the clear
+
+- Given sets, each with nothing else wrong and each binding correctly signed, whose binding's `identity` also holds `issuer` and `subject`; holds `issuer` and `subject` in place of `commitment`; and has a `commitment` that is not a typed hash
+- When each is founded
+- Then each is refused with `invalid-shape`
+
+#### Scenario: who acted, without anyone's database
+
+- Given the ask-and-log set, in which the operator holds the proposer's and the decider's keys, the principal the applier's, and the decider's binding names its identity, checked by the operator
+- When it is founded
+- Then the Accord founds, the founding set holds the commitment and no byte of the identity's issuer or subject, and the decider's identity's opening opens that commitment
+
+#### Scenario: an opening that does not open its commitment
+
+- Given the opening of an identity's commitment, the same opening with another salt, with another subject, with a salt of 31 bytes, and with an empty `issuer`
+- When each is checked against the commitment
+- Then only the first opens it
 
 ## 4. Giving and getting a part at the door
 
@@ -1716,6 +1746,12 @@ The first receipt that does not match is `view-conformance`, at its index, and e
 - When each journal is checked for conformance
 - Then each fails `decision` at the receipt's index
 
+#### Scenario: a receipt under another principal's Accord
+
+- Given two Accords that one mediator runs, alike but for their principal, who signs every binding of its own Accord, and a receipt of the first
+- When the receipt is checked for conformance with the second Accord's id and founding set
+- Then it is valid, and fails `accord` at index 0
+
 #### Scenario: decisions the sealed terms hide
 
 - Given a `pass` `ok` of a kind the terms block, from the proposer to the applier
@@ -2033,7 +2069,7 @@ A command that is refused, or fails, has the members of its refusal beside what 
 | `key record` | `actor`, the key's actor reference, and `keys`, the key record of the mediator's pair the key file holds (signing-5) |
 | `declare` | `declaration`, the signed declaration |
 | `seal` | `seal`, the seal entry; `opening`, the path of the file the opening was written to, never the opening |
-| `bind` | `binding`, the signed binding |
+| `bind` | `binding`, the signed binding; `opening`, the path of the file the identity's opening was written to, never the opening, when the binding names an identity |
 | `founding` | `founding`, the founding set; `accord`, its Accord id; `card`, its card hash |
 | `window` | Printed when the window stops. Once it started: `accord`, `card`, `operator`, and `started`, `founded`, `reloaded`, `closed` or `proposed`, and `founded` once every member of a proposed Accord accepted; on a closed Accord, `close`, the close receipt's id |
 | `view` | `view`, the member's own view; `hash`, its typed hash; `lines`, the lines it prints for a person |
@@ -2121,7 +2157,7 @@ A give, an answer, a change, a decline, a cancel and a result say in their objec
 
 ### commands-3 What a command makes or fetches
 
-The commands that make a key, a declaration, a seal, a binding or a founding set put what they made in the object, as they print it without `--json`, and the ids they print on standard error beside it; a seal's object names the file its opening was written to, and never holds the opening. A member's view and its acceptance go in the objects of the commands that show and sign them, and the acceptance's object says whether the Accord is founded. A binding is made for one policy: the command reads the policy's file and writes the typed hash of its canonical bytes into the binding's `policy`; whether the policy lets the principal grant the binding's roles is founding's to judge. A fetch puts the delivery in the object; an empty queue leaves it out. A fetch of every delivery waiting puts every delivery it fetched in one list, in the order it fetched them, each as a fetch of one puts it, and with the path of its file when it writes each body to a file; on an empty queue the list is empty. A window prints its object when it stops.
+The commands that make a key, a declaration, a seal, a binding or a founding set put what they made in the object, as they print it without `--json`, and the ids they print on standard error beside it; a seal's object names the file its opening was written to, and never holds the opening. A member's view and its acceptance go in the objects of the commands that show and sign them, and the acceptance's object says whether the Accord is founded. A binding is made for one policy: the command reads the policy's file and writes the typed hash of its canonical bytes into the binding's `policy`; whether the policy lets the principal grant the binding's roles is founding's to judge. A binding names who holds its actor's key, given to the command as an actor reference, and the actor's identity only when the command is given a file holding its issuer and its subject, and the actor reference of who checked it, both: the command then mints the identity's salt, writes the commitment and the checker into the binding (setup-contract-17), and writes the identity's opening to a file of its own, of mode 0600, replacing no file; its object names that file, and nothing the command prints holds the opening, the issuer, the subject or the salt. A binding the command cannot write leaves no opening behind. A fetch puts the delivery in the object; an empty queue leaves it out. A fetch of every delivery waiting puts every delivery it fetched in one list, in the order it fetched them, each as a fetch of one puts it, and with the path of its file when it writes each body to a file; on an empty queue the list is empty. A window prints its object when it stops.
 
 #### Scenario: a founding
 
@@ -2135,6 +2171,14 @@ The commands that make a key, a declaration, a seal, a binding or a founding set
 - When `bind` runs with it and `--json`
 - Then the object's binding names the typed hash of the policy's canonical bytes as its `policy`, and the binding founds in a set with that policy
 - And a policy file the canonical form refuses is the command's error `file` with the detail `policy`, and no binding is printed
+
+#### Scenario: a binding that names who the actor is
+
+- Given a principal's key, an actor, the reference that holds the actor's key, a file holding an issuer and a subject, and the reference that checked them
+- When `bind` runs with them, once without `--json` and once with it
+- Then each binding's `custody` is that reference, its `identity` holds the commitment and the checker, standard error and the object name the identity's opening, a file of mode 0600 that opens the commitment, the two commitments differ, and neither standard output, standard error nor the object holds the issuer, the subject or the salt
+- And the identity's file given without the checker's reference, or the reference without the file, whether or not either value is empty, a custody or a checker that is not an actor reference, or, with an identity, an actor that is not one, is the command's error `usage`; a file that cannot be read, or that is not one object the canonical form takes of exactly a non-empty issuer and a non-empty subject, is the command's error `file` with the detail `identity`; an opening already in the directory is the command's error `file` with the detail `opening`, and is not replaced; and no binding or opening is written
+- And a binding the command cannot write to standard output is the command's error `file` with the detail `binding`, and the opening written for it is removed
 
 #### Scenario: an empty queue and a delivery
 
