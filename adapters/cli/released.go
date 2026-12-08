@@ -169,7 +169,8 @@ type crossed struct {
 }
 
 // passedToKey are the receipts of delivered.jsonl that passed and are addressed to the directory's
-// key, read and in fetch order.
+// key, read and in fetch order. A judgment receipt let nothing cross, so it is never one
+// (receipt-13).
 func passedToKey(d *state.Dir) ([]crossed, error) {
 	delivered, err := d.Delivered()
 	if err != nil {
@@ -178,7 +179,7 @@ func passedToKey(d *state.Dir) ([]crossed, error) {
 	var out []crossed
 	for _, rc := range delivered {
 		st, err := receipts.Decode(rc)
-		if err == nil && st.Predicate.Verdict == string(composition.Pass) && st.Predicate.To == d.Actor() {
+		if err == nil && st.Predicate.Kind != receipts.KindJudgment && st.Predicate.Verdict == string(composition.Pass) && st.Predicate.To == d.Actor() {
 			out = append(out, crossed{st: st, rc: rc})
 		}
 	}

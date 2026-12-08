@@ -174,6 +174,7 @@ Each receipt states one decision about one part, under one Accord: the part's sa
 - A decline or a cancel: `claim: the question closed without a yes. The receipt names the first holder of the answering role.`
 - A timeout or an undeliverable question: `claim: nobody answered. The question closed for the reason shown.`
 - A verified journal whose every decision was checked against the terms: `claim: each receipt is this mediator's signed decision about one part under this Accord's terms.`
+- The same, for a journal that holds a judgment receipt: `claim: each crossing and resolution receipt is this mediator's signed decision about one part under this Accord's terms, and each judgment receipt its signed report of what it took a judge to say.`
 - A verified journal whose decisions were not all checked against the terms, or that does not conform: `claim: each receipt and close is signed by this mediator.`
 
 Every claim line is followed by the scope line, which says what no receipt claims:
