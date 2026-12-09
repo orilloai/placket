@@ -47,8 +47,10 @@
 #   expects version, its statement in canonical bytes and of another version of placket's; one that
 #   expects mediator, both its signatures verifying and its statement naming another mediator.
 # - Positive controls: a vector that names one defect has nothing else wrong that this check can see.
-#   Each signature of a refused receipt or key record that is of its form, and that the vector does not
-#   name as refused, verifies. A key record refused for its key alone has its ML-DSA-87 signature and
+#   Each signature of a refused receipt or key record that is of its length, and that the vector does
+#   not name as refused, verifies, whatever keyid it names, but in the two receipts bothrefused names,
+#   refused for their signed bytes or their signer. A verify-signature vector refused for the case of
+#   its reference or its sig verifies in lowercase. A key record refused for its key alone has its ML-DSA-87 signature and
 #   every receipt under it verifying. An ML-DSA-87 signature refused for how it was made verifies when
 #   made so (mlcontrol): with no context, under 0.1's, over the payload alone, as HashML-DSA-87 with
 #   SHA-512, with one bit of its c-tilde flipped back, or with its hint's unused bytes set to 0.
@@ -381,6 +383,8 @@ refusedrecord() {
 	fi
 	_a=$(jq -r .actor "$3")
 	if ! pub "$_a" >/dev/null; then
+		recordhalf "$1" "$2" "$3" ml-dsa-87
+		[ $? -eq 1 ] && return 0
 		counted "$2"
 		refusedhow=openssl
 		hostile "$1" openssl
@@ -575,15 +579,18 @@ sound() {
 	[ "$(wc -c <"$tmp/sound-sig" | tr -d ' ')" = 64 ]
 }
 
-# entrycontrols <what> <group> <receipt JSON file> <reference>: the positive control of a receipt a
-# vector refuses for its form, its bytes or its version: each signature entry naming the mediator's key
-# of its scheme, the reference for Ed25519 and, when ml is yes, mlid for ML-DSA-87, whose sig is in
-# base64 as b64 reads it and of its scheme's length, verifies over the pre-authentication encoding of
-# the receipt's payload type and payload, when the payload is in base64 as b64 reads it. Sets controls
+# entrycontrols <what> <group> <receipt JSON file> <reference> [<entry>]: the positive control of a
+# receipt a vector refuses: each signature entry but the one given, whose sig is in base64 as b64 reads
+# it and of a scheme's length, 64 bytes for Ed25519 and 4,627 for ML-DSA-87, verifies over the
+# pre-authentication encoding of the receipt's payload type and payload, when the payload is in base64
+# as b64 reads it: by the reference, or, when ml is yes, by mlkey, whatever keyid it names, so that a
+# keyid or an order the vector refuses does not hide a broken signature. A vector bothrefused names is
+# refused for its signed bytes or its signer, which no control can undo, and is left out. Sets controls
 # to how many verified, each counted; one that does not verify fails the check.
 controls=0
 entrycontrols() {
 	controls=0
+	case " $bothrefused " in *" ${1%%:*} "*) return 0 ;; esac
 	b64 "$3" .payload "$tmp/ec-st" || return 0
 	jq -e '.payloadType | type == "string"' "$3" >/dev/null 2>&1 || return 0
 	jq -e '.signatures | type == "array"' "$3" >/dev/null 2>&1 || return 0
@@ -591,24 +598,30 @@ entrycontrols() {
 	_n=$(jq '.signatures | length' "$3")
 	_j=0
 	while [ "$_j" -lt "$_n" ]; do
-		_kid=$(jq -r ".signatures[$_j] | objects | .keyid | strings" "$3" 2>/dev/null)
-		if [ -n "$_kid" ] && b64 "$3" ".signatures[$_j].sig" "$tmp/ec-sig"; then
+		if [ "$_j" != "${5:-}" ] && jq -e ".signatures[$_j] | objects | .sig | strings" "$3" >/dev/null 2>&1 &&
+			b64 "$3" ".signatures[$_j].sig" "$tmp/ec-sig"; then
 			_len=$(wc -c <"$tmp/ec-sig" | tr -d ' ')
-			if [ "$_kid" = "$4" ] && [ "$_len" = 64 ]; then
+			if [ "$_len" = 64 ]; then
 				if everify "$tmp/ec-pae" "$tmp/ec-sig" "$4"; then
 					counted "$2"
 					controls=$((controls + 1))
-				else bad "$1: signature $_j, the mediator's Ed25519 one in its form, does not verify under openssl: the receipt is refused for more than the vector names"; fi
-			elif [ "$ml" = yes ] && [ -n "$mlkey" ] && [ "$_kid" = "$mlid" ] && [ "$_len" = 4627 ]; then
+				else bad "$1: signature $_j, an Ed25519 one in its form, does not verify under openssl: the receipt is refused for more than the vector names"; fi
+			elif [ "$ml" = yes ] && [ -n "$mlkey" ] && [ "$_len" = 4627 ]; then
 				if mlverify "$tmp/ec-pae" "$tmp/ec-sig" "$mlkey"; then
 					counted "$2"
 					counted ml-dsa-87
 					controls=$((controls + 1))
-				else bad "$1: signature $_j, the mediator's ML-DSA-87 one in its form, does not verify under openssl: the receipt is refused for more than the vector names"; fi
+				else bad "$1: signature $_j, an ML-DSA-87 one in its form, does not verify under openssl: the receipt is refused for more than the vector names"; fi
 			fi
 		fi
 		_j=$((_j + 1))
 	done
+}
+
+# iscanonical <bytes file>: the bytes are proved their own canonical form: canon proves jq's sorted,
+# compact output of them canonical, and it is the same bytes.
+iscanonical() {
+	canon . "$1" "$tmp/ic" && cmp -s "$tmp/ic" "$1"
 }
 
 # noncanonical <bytes file>: the bytes are not their own canonical form, shown from the bytes alone:
@@ -617,7 +630,7 @@ entrycontrols() {
 # literal and no plain integer of the safe range, which the canonical form refuses or writes
 # otherwise. Fails when they are canonical, or cannot be shown either way.
 noncanonical() {
-	jq -e . "$1" >/dev/null 2>&1 || return 0
+	jq . "$1" >/dev/null 2>&1 || return 0
 	if LC_ALL=C grep -q '[^ -~]' "$1" || grep -q '\\' "$1"; then return 1; fi
 	canon . "$1" "$tmp/nc"
 	case $? in
@@ -639,6 +652,11 @@ mlonly="$mlonly signatures/receipt-ml-dsa-signature-with-one-bit-flipped.json si
 mlonly="$mlonly signatures/receipt-ml-dsa-signature-by-the-pre-hash-variant.json close/a-close-with-its-ml-dsa-signature-one-bit-flipped.json"
 mlonly="$mlonly signatures/receipt-under-a-key-record-of-another-ml-dsa-key.json founding/a-key-record-signed-by-another-ml-dsa-key.json"
 : >"$tmp/mlonly-seen"
+
+# The verify vectors whose receipt is refused for its signed bytes or its signer, named by hand from
+# the text: each signature is over other bytes or by another key, so no other signature of the receipt
+# verifies and entrycontrols leaves them out.
+bothrefused="receipts/an-edited-receipt.json receipts/signed-again-by-another-key.json"
 
 # mlsound <receipt JSON file> <vector file>: the receipt's second entry is the ML-DSA-87 one in form,
 # so that only its signature's bytes can be wrong: exactly keyid and sig; keyid ml-dsa-87: and the
@@ -814,8 +832,18 @@ for f in "$V"/*/*.json; do
 		reference=$(jq -r .reference "$f")
 		if ! jq . "$tmp/in" >"$tmp/obj" 2>/dev/null || ! pub "$reference" >/dev/null; then
 			hostile "$n" form
+			# A reference refused for its case alone verifies its signature in lowercase.
+			low=$(printf '%s' "$reference" | tr A-F a-f)
+			if [ "$low" != "$reference" ] && pub "$low" >/dev/null; then
+				sigcheck "$n: its reference in lowercase" "$g" "$tmp/obj" "$(jq -r .typeUri "$f")" "$low"
+			fi
 		elif ! jq -e '.sig | type == "string" and test("^[0-9a-f]{128}$")' "$tmp/obj" >/dev/null 2>&1; then
 			hostile "$n" form
+			# A sig refused for its case alone verifies in lowercase.
+			if jq -e '.sig | type == "string" and test("^[0-9a-fA-F]{128}$")' "$tmp/obj" >/dev/null 2>&1; then
+				jq '.sig |= ascii_downcase' "$tmp/obj" >"$tmp/lowobj"
+				sigcheck "$n: its sig in lowercase" "$g" "$tmp/lowobj" "$(jq -r .typeUri "$f")" "$reference"
+			fi
 		elif rebuilt "$n" 'del(.sig)' "$tmp/obj" "$tmp/u"; then
 			pae "$(jq -r .typeUri "$f")" "$tmp/u" "$tmp/sb"
 			jq -r .sig "$tmp/obj" | hex2bin >"$tmp/sig"
@@ -1124,6 +1152,7 @@ for f in "$V"/*/*.json; do
 		nr=$(jq '.receipts | length' "$f")
 		upto=$nr
 		case "$code" in "" | presented | kept) ;; *) upto=$(jq -r .expect.index "$f") ;; esac
+		case "$upto" in "" | *[!0-9]*) bad "$n: the vector expects $code at no index of its list"; continue ;; esac
 		: >"$tmp/presented-ids"
 		: >"$tmp/chain"
 		i=0
@@ -1171,7 +1200,7 @@ for f in "$V"/*/*.json; do
 				version)
 					# Row 2a: rows 1 and 2 pass, and the statement's predicateType is placket's and of
 					# another version; and each signature in its form verifies.
-					if b64 "$tmp/r" .payload "$tmp/vst" && ! noncanonical "$tmp/vst" && [ "$(jq -r .payloadType "$tmp/r")" = "$intoto" ] &&
+					if b64 "$tmp/r" .payload "$tmp/vst" && iscanonical "$tmp/vst" && [ "$(jq -r .payloadType "$tmp/r")" = "$intoto" ] &&
 						jq -e '.predicateType | type == "string" and startswith("https://placket.tech/")
 							and . != "https://placket.tech/receipt/0.2" and . != "https://placket.tech/close/0.2"' "$tmp/vst" >/dev/null 2>&1; then
 						counted "$g"
@@ -1185,7 +1214,7 @@ for f in "$V"/*/*.json; do
 					# Row 5: rows 1 to 3 pass, both signatures verifying, and the predicate's mediator is
 					# not the key record's actor.
 					if receiptcheck "$n: receipt $i" "$g" "$tmp/r" "$ref"; then
-						if ! noncanonical "$tmp/statement" && [ "$(jq -r '.predicate.mediator' "$tmp/statement")" != "$ref" ]; then
+						if iscanonical "$tmp/statement" && [ "$(jq -r '.predicate.mediator' "$tmp/statement")" != "$ref" ]; then
 							counted "$g"
 							hostile "$n" mediator
 						else bad "$n: receipt $i: its statement names the key record's actor as its mediator, and the vector expects mediator"; fi
@@ -1211,7 +1240,10 @@ for f in "$V"/*/*.json; do
 						if ! everify "$tmp/rpae" "$tmp/rsig" "$ref"; then
 							counted "$g"
 							hostile "$n" openssl
+							# Every other signature verifies, so the Ed25519 one is what is refused.
+							entrycontrols "$n: receipt $i" "$g" "$tmp/r" "$ref" 0
 						elif ! mlsound "$tmp/r" "$f"; then
+							entrycontrols "$n: receipt $i" "$g" "$tmp/r" "$ref"
 							hostile "$n" form
 						elif [ "$ml" = yes ]; then
 							if mlverify "$tmp/rpae" "$tmp/mlsig" "$mlkey"; then
