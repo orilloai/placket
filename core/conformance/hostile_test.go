@@ -3,20 +3,113 @@ package conformance
 import (
 	"os"
 	"reflect"
+	"strings"
 	"testing"
 	"testing/fstest"
 )
 
+// hostileMembers is the hostile set as this repository publishes it: each class and the vectors it
+// holds, in the order vectors/hostile.txt lists them. A vector moved to another class, added or
+// removed changes the list and this together, so a reviewer sees both.
+var hostileMembers = map[string][]string{
+	"stripped": {
+		"signatures/receipt-without-its-ml-dsa-signature",
+		"signatures/receipt-without-its-ed25519-signature",
+		"signatures/receipt-with-no-signature",
+		"close/a-close-without-its-ml-dsa-signature",
+		"close/a-close-without-its-ed25519-signature",
+		"signatures/receipt-under-a-key-record-short-of-a-signature",
+		"signatures/receipt-under-a-key-record-without-its-ed25519-signature",
+		"signatures/sig-missing",
+	},
+	"altered": {
+		"receipts/an-edited-receipt",
+		"receipts/signed-again-by-another-key",
+		"receipts/a-keyid-of-another-mediator",
+		"receipts/a-receipt-that-names-another-mediator",
+		"receipts/a-receipt-of-version-0-1",
+		"close/a-close-of-version-0-1",
+		"signatures/receipt-ed25519-signature-with-one-bit-flipped",
+		"signatures/receipt-ml-dsa-signature-with-one-bit-flipped",
+		"close/a-close-with-its-ml-dsa-signature-one-bit-flipped",
+		"signatures/receipt-ml-dsa-signature-by-another-key",
+		"signatures/receipt-ml-dsa-signature-of-the-payload-alone",
+		"signatures/receipt-ml-dsa-signature-under-the-context-of-0-1",
+		"signatures/receipt-ml-dsa-signature-with-no-context",
+		"signatures/receipt-ml-dsa-signature-by-the-pre-hash-variant",
+		"signatures/receipt-signatures-in-the-other-order",
+		"signatures/receipt-under-a-key-record-of-another-ml-dsa-key",
+		"signatures/edited-after-signing",
+		"signatures/envelope-by-another-key",
+		"signatures/type-uri-of-the-operation",
+	},
+	"small-order": {
+		"signatures/receipt-under-a-key-record-of-a-small-order-key",
+		"signatures/small-order-key",
+	},
+	"non-canonical": {
+		"receipts/payload-bytes-not-canonical",
+		"receipts/receipt-bytes-not-canonical",
+		"receipts/a-payload-with-a-space-added",
+		"receipts/a-payload-with-its-members-reordered",
+		"receipts/a-payload-with-seq-written-1-0",
+		"close/a-close-payload-with-a-space-added",
+		"signatures/receipt-malleated-signature",
+		"signatures/malleated-signature",
+		"signatures/receipt-ml-dsa-signature-with-a-hint-not-in-its-one-encoding",
+		"signatures/receipt-ed25519-signature-in-another-base64-spelling",
+		"signatures/receipt-under-a-key-record-of-a-non-canonical-key",
+		"signatures/sig-uppercase",
+	},
+	"malformed": {
+		"receipts/a-signature-of-63-bytes",
+		"receipts/payload-not-in-base64",
+		"receipts/a-member-the-receipt-does-not-list",
+		"receipts/an-ed25519-signature-twice",
+		"receipts/a-mediator-that-is-not-a-reference",
+		"signatures/receipt-with-a-third-signature-not-reserved",
+		"signatures/receipt-ml-dsa-signature-of-4626-bytes",
+		"signatures/receipt-ml-dsa-keyid-in-uppercase",
+		"signatures/receipt-under-a-key-record-of-a-short-ml-dsa-key",
+		"signatures/reference-short",
+		"signatures/reference-uppercase",
+		"signatures/reference-other-prefix",
+	},
+}
+
 // TestTheHostileSet runs the repository's vectors and reads its hostile list (conformance-vectors-12):
-// the list is there, each class names the vectors it names in vectors/hostile.txt, and every vector
-// it names is refused, by the verifier, with the code and at the index the vector expects.
+// the list is there, each class holds exactly the vectors hostileMembers names, the run counts each
+// class so, and every vector it names is refused, by the verifier, with the code and at the index
+// the vector expects.
 func TestTheHostileSet(t *testing.T) {
 	t.Parallel()
+	b, err := os.ReadFile(repoVectors + "/hostile.txt")
+	if err != nil {
+		t.Fatalf("the hostile set: %v", err)
+	}
+	members := map[string][]string{}
+	for _, l := range strings.Split(strings.TrimSuffix(string(b), "\n"), "\n") {
+		class, name, _ := strings.Cut(l, " ")
+		members[class] = append(members[class], name)
+	}
+	if !reflect.DeepEqual(members, hostileMembers) {
+		for _, c := range hostileClasses {
+			if !reflect.DeepEqual(members[c], hostileMembers[c]) {
+				t.Errorf("the hostile set's class %s: %q, want %q", c, members[c], hostileMembers[c])
+			}
+		}
+		if len(members) != len(hostileMembers) {
+			t.Errorf("the hostile set: %d classes, want %d", len(members), len(hostileMembers))
+		}
+	}
 	r := Run(os.DirFS(repoSpec), os.DirFS(repoVectors), Default())
 	if len(r.Hostile) != len(hostileClasses) {
 		t.Fatalf("the hostile set: %d classes, want %d: vectors/hostile.txt is missing or unread", len(r.Hostile), len(hostileClasses))
 	}
-	want := []Class{{"stripped", 8}, {"altered", 19}, {"small-order", 2}, {"non-canonical", 12}, {"malformed", 12}}
+	var want []Class
+	for _, c := range hostileClasses {
+		want = append(want, Class{c, len(hostileMembers[c])})
+	}
 	if !reflect.DeepEqual(r.Hostile, want) {
 		t.Errorf("the hostile set's classes: %v, want %v", r.Hostile, want)
 	}
