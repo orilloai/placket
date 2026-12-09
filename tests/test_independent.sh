@@ -46,12 +46,15 @@
 #   not-canonical has its bytes or its payload's shown not canonical from the bytes alone; one that
 #   expects version, its statement in canonical bytes and of another version of placket's; one that
 #   expects mediator, both its signatures verifying and its statement naming another mediator.
-# - Positive controls: a vector that names one defect has nothing else wrong that this check can see.
+# - Positive controls: a vector that names one defect has no broken signature beside it.
 #   Each signature of a refused receipt or key record that is of its length, and that the vector does
-#   not name as refused, verifies, whatever keyid it names, but in the two receipts bothrefused names,
-#   refused for their signed bytes or their signer. A verify-signature vector refused for the case of
-#   its reference or its sig verifies in lowercase. A key record refused for its key alone has its ML-DSA-87 signature and
-#   every receipt under it verifying. An ML-DSA-87 signature refused for how it was made verifies when
+#   not name as refused, verifies, whatever keyid it names, but in the receipt bothrefused names,
+#   refused for its signed bytes, whose ML-DSA-87 signature openssl must refuse too.
+#   A receipt whose Ed25519 signature openssl refuses must hold its ML-DSA-87 entry in its form and,
+#   with OpenSSL 3.5, verifying. A second defect of form beside one is not looked for. A
+#   verify-signature vector refused for the case of its reference or its sig verifies in lowercase. A
+#   key record refused for its key alone has its ML-DSA-87 signature and every receipt under it
+#   verifying. An ML-DSA-87 signature refused for how it was made verifies when
 #   made so (mlcontrol): with no context, under 0.1's, over the payload alone, as HashML-DSA-87 with
 #   SHA-512, with one bit of its c-tilde flipped back, or with its hint's unused bytes set to 0.
 # - The hostile set (conformance-vectors-12): each vector vectors/hostile.txt names is counted once
@@ -254,7 +257,8 @@ flipbit() {
 # mlcontrol <vector> <PAE file> <statement file> <signature file> <PEM> <public key hex>: the positive
 # control of an ML-DSA-87 signature a vector refuses for that signature alone: the signature verifies
 # when made as the vector's name says it was. 0 when it does, 1 when it does not, and 2 for a vector
-# whose name gives no way to make it so (one by another key, whose key the vector does not hold).
+# whose name gives no way to make it so (one by another key, whose key the vector does not hold); 3
+# for any other name, which fails the check.
 # - with no context: verifies under none; under the context of 0.1: under placket/0.1;
 # - of the payload alone: over the statement's bytes, not their pre-authentication encoding;
 # - by the pre-hash variant: as HashML-DSA-87 with SHA-512 (mlprehash);
@@ -291,7 +295,8 @@ mlcontrol() {
 		} | tr -d '\n' | hex2bin >"$tmp/mlzero"
 		mlverify "$2" "$tmp/mlzero" "$5"
 		;;
-	*) return 2 ;;
+	*-by-another-key.json) return 2 ;;
+	*) return 3 ;;
 	esac
 }
 
@@ -584,8 +589,8 @@ sound() {
 # it and of a scheme's length, 64 bytes for Ed25519 and 4,627 for ML-DSA-87, verifies over the
 # pre-authentication encoding of the receipt's payload type and payload, when the payload is in base64
 # as b64 reads it: by the reference, or, when ml is yes, by mlkey, whatever keyid it names, so that a
-# keyid or an order the vector refuses does not hide a broken signature. A vector bothrefused names is
-# refused for its signed bytes or its signer, which no control can undo, and is left out. Sets controls
+# keyid or an order the vector refuses does not hide a broken signature. The vector bothrefused names is
+# refused for its signed bytes, which no control can undo, and is left out. Sets controls
 # to how many verified, each counted; one that does not verify fails the check.
 controls=0
 entrycontrols() {
@@ -653,10 +658,10 @@ mlonly="$mlonly signatures/receipt-ml-dsa-signature-by-the-pre-hash-variant.json
 mlonly="$mlonly signatures/receipt-under-a-key-record-of-another-ml-dsa-key.json founding/a-key-record-signed-by-another-ml-dsa-key.json"
 : >"$tmp/mlonly-seen"
 
-# The verify vectors whose receipt is refused for its signed bytes or its signer, named by hand from
-# the text: each signature is over other bytes or by another key, so no other signature of the receipt
-# verifies and entrycontrols leaves them out.
-bothrefused="receipts/an-edited-receipt.json receipts/signed-again-by-another-key.json"
+# The verify vectors whose receipt is refused for its signed bytes, named by hand from the text: its
+# payload was replaced after both its signatures were made, so neither verifies, entrycontrols leaves
+# it out, and openssl must refuse its ML-DSA-87 signature too.
+bothrefused="receipts/an-edited-receipt.json"
 
 # mlsound <receipt JSON file> <vector file>: the receipt's second entry is the ML-DSA-87 one in form,
 # so that only its signature's bytes can be wrong: exactly keyid and sig; keyid ml-dsa-87: and the
@@ -1240,8 +1245,21 @@ for f in "$V"/*/*.json; do
 						if ! everify "$tmp/rpae" "$tmp/rsig" "$ref"; then
 							counted "$g"
 							hostile "$n" openssl
-							# Every other signature verifies, so the Ed25519 one is what is refused.
-							entrycontrols "$n: receipt $i" "$g" "$tmp/r" "$ref" 0
+							# The ML-DSA-87 entry is in its form, and, when ml is yes, its signature verifies,
+							# so the Ed25519 one is what is refused; but in a vector bothrefused names, whose
+							# ML-DSA-87 signature openssl must refuse too.
+							mlsound "$tmp/r" "$f" || bad "$n: receipt $i: its ML-DSA-87 entry is not in its form beside the Ed25519 signature the vector refuses"
+							case " $bothrefused " in
+							*" $n "*)
+								if [ "$ml" = yes ] && mlverify "$tmp/rpae" "$tmp/mlsig" "$mlkey"; then
+									bad "$n: receipt $i: openssl verifies the ML-DSA-87 signature of a receipt named as refused for both"
+								fi
+								;;
+							*)
+								entrycontrols "$n: receipt $i" "$g" "$tmp/r" "$ref" 0
+								[ "$ml" = no ] || [ "$controls" -gt 0 ] || bad "$n: receipt $i: no other signature verifies beside the Ed25519 one the vector refuses"
+								;;
+							esac
 						elif ! mlsound "$tmp/r" "$f"; then
 							entrycontrols "$n: receipt $i" "$g" "$tmp/r" "$ref"
 							hostile "$n" form
@@ -1258,6 +1276,7 @@ for f in "$V"/*/*.json; do
 								case $? in
 								0) counted "$g"; counted ml-dsa-87 ;;
 								1) bad "$n: receipt $i: its ML-DSA-87 signature does not verify made as the vector's name says it was" ;;
+								3) bad "$n: receipt $i: its name says no way its ML-DSA-87 signature was made: give it a control in mlcontrol" ;;
 								esac
 							fi
 						else
