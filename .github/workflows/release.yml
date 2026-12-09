@@ -1,10 +1,11 @@
 # Placket's releases (docs/release.md). Landed and changed only by the maintainer's merge.
 #
 # release  (pushes to main): when the push is a release PR's merge, `scripts/release-detect.sh` says so.
-#          The job runs `make ci`, tags the commit vX.Y.Z, builds and signs with GoReleaser into a
-#          draft release, adds GitHub's build provenance, and publishes the draft. Any other push ends
-#          after the detect step. A run that failed partway is re-run as it stands and resumes at the
-#          build: the tag is there and the release is missing or a draft.
+#          The job builds the pinned OpenSSL, runs `make ci` with it, tags the commit vX.Y.Z, builds
+#          and signs with GoReleaser into a draft release, adds GitHub's build provenance, and
+#          publishes the draft. Any other push ends after the detect step. A run that failed partway
+#          is re-run as it stands and resumes at the build: the tag is there and the release is
+#          missing or a draft.
 # dry-run  (pull requests): builds a snapshot twice without signing, checks that the archives are the
 #          same bytes, and runs `scripts/release-check.sh --snapshot` on it. Not a required check.
 #
@@ -16,7 +17,9 @@
 #
 # Pins: every action by its full commit, and GoReleaser, cosign and syft by version. A change to any of
 # them may change the archives' bytes, so it lands in a pull request of its own. Go comes from go.mod's
-# toolchain line, which must change together with loom.yml's GO_VERSION.
+# toolchain line, which must change together with loom.yml's GO_VERSION. OpenSSL, which make ci checks
+# the vectors' signatures with, is pinned by version and checksum in .github/openssl.sh, which
+# loom.yml's ci job reads too; it changes no archive's bytes.
 name: release
 on:
   push:
@@ -87,8 +90,19 @@ jobs:
           go-version-file: go.mod
           # No build cache: a release is built from nothing but the tree and the pinned tools.
           cache: false
+      # The OpenSSL make ci checks the vectors' ML-DSA-87 signatures with, built from the release
+      # tarball .github/openssl.sh pins by version and SHA-256, the same pin loom.yml's ci job builds.
+      # No cache, like the rest of a release.
+      - name: Build the pinned OpenSSL
+        if: steps.detect.outputs.kind == 'release'
+        run: sh .github/openssl.sh build "$RUNNER_TEMP/openssl"
+      # With it, a vector whose ML-DSA-87 signature the independent check disagrees on fails make ci,
+      # and the commit is not tagged.
       - name: make ci at the commit
         if: steps.detect.outputs.kind == 'release'
+        env:
+          PLACKET_OPENSSL: ${{ runner.temp }}/openssl/bin/openssl
+          PLACKET_INDEPENDENT_ML_DSA: required
         run: make ci
       - name: Tag the commit
         if: steps.detect.outputs.kind == 'release'

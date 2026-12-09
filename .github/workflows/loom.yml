@@ -5,7 +5,9 @@
 #       changes fails at the merge base with main and passes at the head, and no test is removed or
 #       skipped unexplained (docs/adr/0004-how-a-change-is-checked.md). It runs
 #       tools/redgreen built from main's copy, never the branch's.
-# ci   (pull requests, drafts included, and pushes to main): `make ci` passes at the head. Required on main.
+# ci   (pull requests, drafts included, and pushes to main): `make ci` passes at the head, with the
+#       OpenSSL .github/openssl.sh pins, so the independent check verifies both signatures of every
+#       vector. Required on main.
 name: loom
 on:
   push:
@@ -98,7 +100,30 @@ jobs:
           path: ${{ env.GO_CACHE_PATHS }}
           key: go-${{ runner.os }}-${{ env.GO_VERSION }}-${{ github.sha }}
           restore-keys: go-${{ runner.os }}-${{ env.GO_VERSION }}-
+      # The OpenSSL make ci checks the vectors' ML-DSA-87 signatures with, built from the release
+      # tarball .github/openssl.sh pins by version and SHA-256. Its cache is keyed on that pin and on
+      # the script, so a pull request builds it only on a miss. As with Go's, only a push to main saves
+      # one, right after the build, so a make ci that fails still leaves it for the next run.
+      - id: openssl
+        run: echo "pin=$(sh .github/openssl.sh pin)" >>"$GITHUB_OUTPUT"
+      - id: openssl-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/openssl
+          key: openssl-${{ runner.os }}-${{ runner.arch }}-${{ steps.openssl.outputs.pin }}-${{ hashFiles('.github/openssl.sh') }}
+      - if: steps.openssl-cache.outputs.cache-hit != 'true'
+        run: sh .github/openssl.sh build "$RUNNER_TEMP/openssl"
+      - if: github.event_name == 'push' && steps.openssl-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/openssl
+          key: openssl-${{ runner.os }}-${{ runner.arch }}-${{ steps.openssl.outputs.pin }}-${{ hashFiles('.github/openssl.sh') }}
+      # With that OpenSSL, tests/test_independent.sh checks both signatures of every vector, and an
+      # OpenSSL that cannot verify ML-DSA-87 fails it instead of leaving that half unchecked.
       - run: make ci
+        env:
+          PLACKET_OPENSSL: ${{ runner.temp }}/openssl/bin/openssl
+          PLACKET_INDEPENDENT_ML_DSA: required
       - if: github.event_name == 'push' && !cancelled()
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
