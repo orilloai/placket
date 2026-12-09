@@ -34,7 +34,8 @@ jobs:
   release:
     if: github.event_name == 'push'
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    # make ci, the OpenSSL build with no cache, and the build and signing of the archives.
+    timeout-minutes: 45
     # The release environment admits main alone, so the job's OIDC token, which signs and attests,
     # comes only from a run on main. It asks for no approval: the job runs on every push to main, and
     # approving the release pull request is the decision to release.
@@ -92,9 +93,12 @@ jobs:
           cache: false
       # The OpenSSL make ci checks the vectors' ML-DSA-87 signatures with, built from the release
       # tarball .github/openssl.sh pins by version and SHA-256, the same pin loom.yml's ci job builds.
-      # No cache, like the rest of a release.
+      # No cache, like the rest of a release. GH_TOKEN is emptied for it, though the job's other
+      # credentials stay in reach; the pinned checksum is what keeps the build the reviewed release.
       - name: Build the pinned OpenSSL
         if: steps.detect.outputs.kind == 'release'
+        env:
+          GH_TOKEN: ""
         run: sh .github/openssl.sh build "$RUNNER_TEMP/openssl"
       # With it, a vector whose ML-DSA-87 signature the independent check disagrees on fails make ci,
       # and the commit is not tagged.

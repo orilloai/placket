@@ -2,7 +2,8 @@
 # The OpenSSL that make ci checks the vectors' ML-DSA-87 signatures with (tests/test_independent.sh),
 # in loom.yml's ci job and release.yml's release job. Ubuntu's own is 3.0, which cannot verify
 # ML-DSA-87, so both jobs build this one and run make ci with PLACKET_OPENSSL naming it and
-# PLACKET_INDEPENDENT_ML_DSA=required.
+# PLACKET_INDEPENDENT_ML_DSA=required. It sits with the workflows, which are the maintainer's, and
+# has no test in tests/: every run of the ci job builds or checks with it.
 #
 # The version and the SHA-256 of its release tarball are pinned here, and only here: both jobs read
 # them from this file. Nothing fetches the newest release at build time. A bump is a reviewed change
@@ -13,6 +14,9 @@
 #   sh .github/openssl.sh build <prefix>   downloads the release tarball, refuses it unless its
 #                                          SHA-256 is the pinned one, builds it, and installs it
 #                                          under <prefix>, an absolute path: <prefix>/bin/openssl
+#   sh .github/openssl.sh check <prefix>   fails unless <prefix>/bin/openssl is the pinned version
+#                                          and lists ML-DSA-87; build runs it, and loom.yml runs
+#                                          it on a build restored from the cache
 set -eu
 
 version=4.1.1
@@ -21,6 +25,22 @@ sha256=cb6a1080edd2f71fd0cf785d57df479fe67998aa166151f407cb50e50db8fc62
 die() {
 	echo "openssl.sh: $*" >&2
 	exit 1
+}
+
+# check <prefix>: the build says it is the pinned release and lists ML-DSA-87, or it is refused.
+check() {
+	[ -x "$1/bin/openssl" ] || die "no openssl at $1/bin/openssl"
+	built=$("$1/bin/openssl" version) || die "$1/bin/openssl does not run"
+	case $built in
+	"OpenSSL $version "*) ;;
+	*) die "$1/bin/openssl says it is $built, not OpenSSL $version" ;;
+	esac
+	algorithms=$("$1/bin/openssl" list -signature-algorithms) || die "$1/bin/openssl cannot list its signature algorithms"
+	case $algorithms in
+	*ML-DSA-87*) ;;
+	*) die "$1/bin/openssl, OpenSSL $version, does not list ML-DSA-87" ;;
+	esac
+	echo "$built: $1/bin/openssl"
 }
 
 case ${1:-} in
@@ -51,17 +71,13 @@ build)
 		make -j"$(nproc)" >/dev/null
 		make install_sw >/dev/null
 	)
-	# The build is the pinned release and verifies ML-DSA-87, or it is refused.
-	built=$("$prefix/bin/openssl" version)
-	case $built in
-	"OpenSSL $version "*) ;;
-	*) die "the build says it is $built, not OpenSSL $version" ;;
-	esac
-	"$prefix/bin/openssl" list -signature-algorithms | grep -q ML-DSA-87 ||
-		die "the build of OpenSSL $version does not list ML-DSA-87"
-	echo "$built: $prefix/bin/openssl"
+	check "$prefix"
+	;;
+check)
+	[ $# -eq 2 ] || die "usage: openssl.sh check <prefix>"
+	check "$2"
 	;;
 *)
-	die "usage: openssl.sh pin | openssl.sh build <prefix>"
+	die "usage: openssl.sh pin | openssl.sh build <prefix> | openssl.sh check <prefix>"
 	;;
 esac

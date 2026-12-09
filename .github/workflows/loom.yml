@@ -81,7 +81,9 @@ jobs:
     # make ci runs its steps, its modules' tests and its shell tests side by side, so it needs four
     # processors: a standard runner has four in a public repository, and two in a private one.
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    # A push to main mutates the whole core, which already took 25 to 30 minutes, and a cache miss
+    # adds the OpenSSL build: 45 leaves room for both.
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -105,7 +107,9 @@ jobs:
       # the script, so a pull request builds it only on a miss. As with Go's, only a push to main saves
       # one, right after the build, so a make ci that fails still leaves it for the next run.
       - id: openssl
-        run: echo "pin=$(sh .github/openssl.sh pin)" >>"$GITHUB_OUTPUT"
+        run: |
+          pin=$(sh .github/openssl.sh pin)
+          echo "pin=$pin" >>"$GITHUB_OUTPUT"
       - id: openssl-cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -113,6 +117,8 @@ jobs:
           key: openssl-${{ runner.os }}-${{ runner.arch }}-${{ steps.openssl.outputs.pin }}-${{ hashFiles('.github/openssl.sh') }}
       - if: steps.openssl-cache.outputs.cache-hit != 'true'
         run: sh .github/openssl.sh build "$RUNNER_TEMP/openssl"
+      - if: steps.openssl-cache.outputs.cache-hit == 'true'
+        run: sh .github/openssl.sh check "$RUNNER_TEMP/openssl"
       - if: github.event_name == 'push' && steps.openssl-cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
