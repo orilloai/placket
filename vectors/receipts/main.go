@@ -118,10 +118,12 @@ func verify(name, tests string, receipts []any, expect kit.Obj) kit.Vector {
 func failsAt(code string, i int) kit.Obj { return kit.Obj{"code": code, "index": i} }
 
 // notAReference is the mediator's key record with its actor the word mediator, which names no actor:
-// row 0 refuses it (signing-5).
+// row 0 refuses it (signing-5). Both the mediator's keys sign the record as it is, so that its actor
+// is all that is refused.
 func notAReference() kit.Obj {
-	r := kit.Copy(kit.Mediator.Record()).(kit.Obj)
-	r["actor"] = "mediator"
+	r := kit.Obj{"actor": "mediator", "ml-dsa-87": kit.HexOf(kit.Mediator.MLPublic())}
+	m := kit.PAE(kit.TypeKeys, kit.Canon(r))
+	r["sig"] = kit.Obj{"ed25519": kit.HexOf(kit.Mediator.Sign(m)), "ml-dsa-87": kit.HexOf(kit.Mediator.MLSign(m))}
 	return r
 }
 
@@ -225,8 +227,8 @@ func main() {
 	short["signatures"].([]any)[0].(kit.Obj)["sig"] = kit.B64(kit.FromB64(short["signatures"].([]any)[0].(kit.Obj)["sig"].(string))[:63])
 	notB64 := kit.Copy(a).(kit.Obj)
 	notB64["payload"] = "!" + notB64["payload"].(string)[1:]
-	dupPayload := kit.Copy(a).(kit.Obj)
-	dupPayload["payload"] = kit.B64([]byte(`{"a":1,"a":2}`))
+	// Signed as it is, so that its bytes are all that is refused.
+	dupPayload, _ := kit.Receipt([]byte(`{"a":1,"a":2}`), kit.Mediator)
 	dupText := strings.Replace(string(kit.Canon(a)), `"payloadType":`, `"payloadType":"x","payloadType":`, 1)
 	vs = append(vs,
 		verify("receipt-bytes-not-canonical", "section 8 row 1: receipt bytes with a repeated name are not-canonical", []any{kit.Obj{"receiptText": dupText}}, failsAt("not-canonical", 0)),
