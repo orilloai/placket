@@ -27,29 +27,37 @@
 # - Receipts' signatures (section 8, row 3): every receipt a scenario writes, delivers, or expects of a
 #   give, resolve, tick or close step or of a fetch after a close, a resolve step's release and a give's
 #   or an advise step's judgment receipts included; every receipt of a conform vector, its delivery's
-#   included; and every receipt a verify or reconcile vector expects to pass that row: both its
-#   signatures (signing-5), the Ed25519 one by the key record's actor and the ML-DSA-87 one, as pure
+#   included; and every receipt a verify or reconcile vector expects to pass that row, holds after the
+#   receipt it expects to fail, or a party kept, whatever the reconciliation is expected to find: both
+#   its signatures (signing-5), the Ed25519 one by the key record's actor and the ML-DSA-87 one, as pure
 #   ML-DSA-87 under the context placket/0.2, by the key record's ML-DSA-87 key, its keyid that key's
-#   re-computed key id. Every receipt a scenario or a conform vector holds, wherever it is, must have
-#   been read so, byte for byte, or the check fails. A receipt expected to fail signature whose form is
-#   sound, so that only its signed bytes or its signers can be wrong, must have at least one of its two
-#   signatures refused by openssl.
-# - Key records (signing-5): the mediator's key record of every accepted set, scenario, conform vector,
-#   and verify or reconcile vector that does not expect reference: both its signatures, over its
-#   signing bytes under the key record's type URI. A scenario's mediator's ML-DSA-87 seed, in
-#   mlDsaKeys, makes the record's ML-DSA-87 key. A verify vector that expects reference, or a found
-#   vector that expects mediator-keys, with a record sound in form must have one of its record's
-#   signatures refused by openssl, or its actor's key be one signing-1 refuses by its bytes: a point of
-#   small order or one not canonically encoded; a found vector's record may instead name another actor
-#   than its set's mediator, both its signatures verifying.
+#   re-computed key id. Every receipt a scenario or a conform vector holds, the value of each member
+#   named receipt, receiptHex or receiptText but inside a delivered part's data, must have been read
+#   so, byte for byte, or the check fails. A verify or reconcile vector holds its receipts only in its
+#   list and in what a party kept, and each is read there: before the failing one, as above; the
+#   failing one, as its code says below; after it, as above, but for a receipt notjson names. A receipt
+#   expected to fail signature whose form is sound, so that only its signed bytes or its signers can be
+#   wrong, must have at least one of its two signatures refused by openssl.
+# - Key records (signing-5): the mediator's key record of every set of a found or view vector, accepted
+#   or refused, but one founding refuses for its record, and of every scenario, conform vector, and
+#   verify or reconcile vector that does not expect reference: both its signatures, over its signing
+#   bytes under the key record's type URI. A scenario's mediator's ML-DSA-87 seed, in mlDsaKeys, makes
+#   the record's ML-DSA-87 key. A verify vector that expects reference, or a found vector that expects
+#   mediator-keys, with a record sound in form must have one of its record's signatures refused by
+#   openssl, or its actor's key be one signing-1 refuses by its bytes: a point of small order or one not
+#   canonically encoded; a found vector's record may instead name another actor than its set's mediator,
+#   both its signatures verifying. Every receipt under a record a verify vector refuses is read under
+#   the keys the record names (underrefused).
 # - Refusals derived from the vector (section 8): a receipt a verify vector expects to fail
 #   not-canonical has its bytes or its payload's shown not canonical from the bytes alone; one that
 #   expects version, its statement in canonical bytes and of another version of placket's; one that
 #   expects mediator, both its signatures verifying and its statement naming another mediator.
 # - Positive controls: a vector that names one defect has no broken signature beside it.
 #   Each signature of a refused receipt or key record that is of its length, and that the vector does
-#   not name as refused, verifies, whatever keyid it names, but in the receipt bothrefused names,
-#   refused for its signed bytes, whose ML-DSA-87 signature openssl must refuse too.
+#   not name as refused, verifies, whatever keyid it names and in whichever spelling of base64 basenc
+#   reads, but in the receipt bothrefused names, refused for its signed bytes, whose ML-DSA-87
+#   signature openssl must refuse too. A receipt refused for its payload type verifies over the payload
+#   type it was signed under, its own or the receipt payload type.
 #   A receipt whose Ed25519 signature openssl refuses must hold its ML-DSA-87 entry in its form and,
 #   with OpenSSL 3.5, verifying. A second defect of form beside one is not looked for. A
 #   verify-signature vector refused for the case of its reference or its sig verifies in lowercase. A
@@ -505,11 +513,19 @@ receiptcheck() {
 	fi
 }
 
-# allread <what> <vector file>: every receipt the vector holds, each object with payload and
-# signatures wherever it is, a copy in a step as well as one in the final list, was read whole by
-# receiptcheck since $tmp/read was emptied: a signed receipt no branch above reads fails the check.
+# heldreceipts: jq's definition of the receipts a vector holds, as the conformance runner finds them:
+# the value of each member named receipt, receiptHex or receiptText, at any depth, but none inside a
+# member named data, a delivered part's body, which is application data whatever members it has.
+heldreceipts='def held: if type == "object" then to_entries[] | select(.key != "data")
+	| if .key == "receipt" or .key == "receiptHex" or .key == "receiptText" then {(.key): .value} else .value | held end
+	elif type == "array" then .[] | held else empty end;'
+
+# allread <what> <vector file>: every receipt the vector holds (heldreceipts), a copy in a step as well
+# as one in the final list, was read whole by receiptcheck since $tmp/read was emptied: a receipt no
+# branch above reads fails the check, and so does one the vector gives as hex or text, which no branch
+# reads.
 allread() {
-	jq -cS '.. | objects | select(has("payload") and has("signatures"))' "$2" >"$tmp/held"
+	jq -cS "$heldreceipts"' held | .receipt // {(keys[0]): "as hex or text"}' "$2" >"$tmp/held"
 	_left=$(awk 'FILENAME == ARGV[1] { r[$0] = 1; next } !($0 in r) { n++ } END { print n + 0 }' "$tmp/read" "$tmp/held")
 	[ "$_left" -eq 0 ] || bad "$1: $_left of its receipts not read by this check"
 }
@@ -584,39 +600,61 @@ sound() {
 	[ "$(wc -c <"$tmp/sound-sig" | tr -d ' ')" = 64 ]
 }
 
-# entrycontrols <what> <group> <receipt JSON file> <reference> [<entry>]: the positive control of a
-# receipt a vector refuses: each signature entry but the one given, whose sig is in base64 as b64 reads
-# it and of a scheme's length, 64 bytes for Ed25519 and 4,627 for ML-DSA-87, verifies over the
-# pre-authentication encoding of the receipt's payload type and payload, when the payload is in base64
-# as b64 reads it: by the reference, or, when ml is yes, by mlkey, whatever keyid it names, so that a
-# keyid or an order the vector refuses does not hide a broken signature. The vector bothrefused names is
-# refused for its signed bytes, which no control can undo, and is left out. Sets controls
-# to how many verified, each counted; one that does not verify fails the check.
+# b64loose <JSON file> <jq path to a string> <out>: write to out the bytes the string encodes in padded
+# standard base64, read as basenc reads any of its spellings, the one encoding or another, such as one
+# whose unused bits are not zero. Fails for a string basenc refuses. Sets respelled to yes when the
+# string is not the one encoding of those bytes, and to no when it is.
+respelled=no
+b64loose() {
+	respelled=no
+	b64 "$1" "$2" "$3" && return 0
+	jq -j "$2" "$1" >"$3.text" 2>/dev/null || return 1
+	basenc --base64 -d <"$3.text" >"$3" 2>/dev/null || return 1
+	respelled=yes
+}
+
+# entrycontrols <what> <group> <receipt JSON file> <reference> [<entry> [<payload type>]]: the positive
+# control of a receipt a vector refuses: each signature entry but the one given, whose sig is in base64
+# as b64loose reads it and of a scheme's length, 64 bytes for Ed25519 and 4,627 for ML-DSA-87, verifies
+# over the pre-authentication encoding of the payload type given, or else the receipt's, and its
+# payload, when the payload is in base64
+# as b64 reads it: by the reference, when it reads, or, when ml is yes, by mlkey, whatever keyid it
+# names, so that a keyid, an order or a spelling of its base64 the vector refuses does not hide a
+# broken signature. The vector bothrefused names is refused for its signed bytes, which no control can
+# undo, and is left out. Sets controls to how many verified, each counted, and respellings to how many
+# of those are in another spelling than the one encoding; one that does not verify fails the check.
 controls=0
+respellings=0
 entrycontrols() {
 	controls=0
+	respellings=0
 	case " $bothrefused " in *" ${1%%:*} "*) return 0 ;; esac
 	b64 "$3" .payload "$tmp/ec-st" || return 0
 	jq -e '.payloadType | type == "string"' "$3" >/dev/null 2>&1 || return 0
 	jq -e '.signatures | type == "array"' "$3" >/dev/null 2>&1 || return 0
-	pae "$(jq -r .payloadType "$3")" "$tmp/ec-st" "$tmp/ec-pae"
+	pae "${6:-$(jq -r .payloadType "$3")}" "$tmp/ec-st" "$tmp/ec-pae"
 	_n=$(jq '.signatures | length' "$3")
 	_j=0
 	while [ "$_j" -lt "$_n" ]; do
 		if [ "$_j" != "${5:-}" ] && jq -e ".signatures[$_j] | objects | .sig | strings" "$3" >/dev/null 2>&1 &&
-			b64 "$3" ".signatures[$_j].sig" "$tmp/ec-sig"; then
+			b64loose "$3" ".signatures[$_j].sig" "$tmp/ec-sig"; then
 			_len=$(wc -c <"$tmp/ec-sig" | tr -d ' ')
-			if [ "$_len" = 64 ]; then
+			_ok=
+			if [ "$_len" = 64 ] && pub "$4" >/dev/null; then
 				if everify "$tmp/ec-pae" "$tmp/ec-sig" "$4"; then
 					counted "$2"
-					controls=$((controls + 1))
+					_ok=yes
 				else bad "$1: signature $_j, an Ed25519 one in its form, does not verify under openssl: the receipt is refused for more than the vector names"; fi
 			elif [ "$ml" = yes ] && [ -n "$mlkey" ] && [ "$_len" = 4627 ]; then
 				if mlverify "$tmp/ec-pae" "$tmp/ec-sig" "$mlkey"; then
 					counted "$2"
 					counted ml-dsa-87
-					controls=$((controls + 1))
+					_ok=yes
 				else bad "$1: signature $_j, an ML-DSA-87 one in its form, does not verify under openssl: the receipt is refused for more than the vector names"; fi
+			fi
+			if [ -n "$_ok" ]; then
+				controls=$((controls + 1))
+				[ "$respelled" = no ] || respellings=$((respellings + 1))
 			fi
 		fi
 		_j=$((_j + 1))
@@ -677,6 +715,103 @@ mlsound() {
 	b64 "$1" '.signatures[1].sig' "$tmp/mlsig" || return 1
 	[ "$(wc -c <"$tmp/mlsig" | tr -d ' ')" = 4627 ] || return 1
 	jq -e '.predicate.algorithms == ["ed25519","ml-dsa-87"]' "$tmp/statement" >/dev/null 2>&1
+}
+
+# placed <what> <vector file>: every receipt a verify or reconcile vector holds, each member named
+# receipt, receiptHex or receiptText but inside a member named data, is one of its list or one a party
+# kept, the two places this check reads receipts from: one anywhere else fails the check.
+placed() {
+	_stray=$(jq '[paths | select((.[-1] | IN("receipt", "receiptHex", "receiptText")) and (any(.[]; . == "data") | not))
+		| select(((length == 3 and .[0] == "receipts" and (.[1] | type) == "number")
+			or (length == 5 and .[0] == "kept" and .[2] == "delivered" and (.[3] | type) == "number")) | not)] | length' "$2")
+	[ "$_stray" = 0 ] || bad "$1: $_stray of its receipts where this check reads none"
+}
+
+# The receipts a vector holds as bytes that are not JSON where no verifier reads them, after the
+# failing one or under a refused key record, named by hand from the text as <vector>:<index>: each a
+# second defect, placed to show that the first refusal is the one reported. Each must not be JSON,
+# and every other receipt in those places must be, both its signatures read.
+notjson="receipts/the-first-failure-of-the-first-failing-receipt.json:3 receipts/a-mediator-that-is-not-a-reference.json:1"
+: >"$tmp/notjson-seen"
+
+# isnotjson <vector> <index> <receipt bytes file>: 0 for a receipt notjson names whose bytes jq does
+# not read, noted as seen; 1 for any other, failing the check for one notjson names that jq reads.
+isnotjson() {
+	case " $notjson " in
+	*" $1:$2 "*)
+		echo "$1:$2" >>"$tmp/notjson-seen"
+		jq . "$3" >/dev/null 2>&1 || return 0
+		bad "$1: receipt $2 is JSON, and is named by hand as bytes that are not"
+		;;
+	esac
+	return 1
+}
+
+# afterfailing <vector> <index> <group> <receipt bytes file> <reference>: a receipt after the one a
+# verify or reconcile vector expects to fail, which a verifier never reaches: it is JSON and both its
+# signatures verify, with their keyids (receiptcheck), so that no broken signature hides behind an
+# earlier refusal; or it is one notjson names.
+afterfailing() {
+	isnotjson "$1" "$2" "$4" && return 0
+	if jq . "$4" >"$tmp/r" 2>/dev/null; then
+		receiptcheck "$1: receipt $2, after the failing one" "$3" "$tmp/r" "$5"
+	else bad "$1: receipt $2, after the failing one, is not JSON"; fi
+}
+
+# The verify vectors whose refused key record names another ML-DSA-87 key than the mediator's, named
+# by hand from the text: its receipts are the mediator's, their ML-DSA-87 signatures by its own key,
+# which the vector does not hold. Under it, a receipt's Ed25519 signature verifies by the record's
+# actor; its ML-DSA-87 entry names another key id than the record's key, and, when ml is yes, openssl
+# refuses its signature under the record's key; that signature is not otherwise checked.
+swappedml="signatures/receipt-under-a-key-record-of-another-ml-dsa-key.json"
+: >"$tmp/swappedml-seen"
+
+# underrefused <what> <group> <vector file> <reference>: every receipt of a vector whose key record is
+# refused, read under the keys the record names. Under a record refused for its key alone, signing-1's,
+# each receipt is checked whole (receiptcheck), both its signatures and their keyids, so the key is all
+# that is refused. Under a record swappedml names, as that list says. Under any other, each signature of
+# each receipt in its form is checked by entrycontrols under the record's key of its scheme, when that
+# key reads: the actor's Ed25519 key, and the record's ML-DSA-87 key when ml is yes; one must verify for
+# each key that reads, so that a broken signature hides behind no refusal of its record. A record with
+# neither key that reads leaves nothing to check a receipt with.
+underrefused() {
+	_nr=$(jq '.receipts | length' "$3")
+	[ "$_nr" -gt 0 ] || bad "$1: a key record the vector refuses, with no receipt under it"
+	mlkeys "$(jq -r '.mediatorKeys["ml-dsa-87"] | strings' "$3")" || mlkey=
+	_want=0
+	pub "$4" >/dev/null && _want=1
+	[ -z "$mlkey" ] || _want=$((_want + 1))
+	_i=0
+	while [ "$_i" -lt "$_nr" ]; do
+		bytesof "$3" ".receipts[$_i]" receipt "$tmp/urb"
+		if isnotjson "$1" "$_i" "$tmp/urb"; then
+			:
+		elif ! jq . "$tmp/urb" >"$tmp/r" 2>/dev/null; then
+			bad "$1: receipt $_i under the refused record is not JSON"
+		elif [ "$refusedhow" = signing-1 ]; then
+			receiptcheck "$1: receipt $_i under the refused key" "$2" "$tmp/r" "$4"
+		elif case " $swappedml " in *" $1 "*) true ;; *) false ;; esac; then
+			echo "$1" >>"$tmp/swappedml-seen"
+			entrycontrols "$1: receipt $_i under the refused record" "$2" "$tmp/r" "$4" 1
+			[ "$controls" -eq 1 ] || bad "$1: receipt $_i: its Ed25519 signature does not verify under its record's actor"
+			_kid=$(jq -r '.signatures[1].keyid | strings' "$tmp/r")
+			printf '%s' "$(jq -r '.mediatorKeys["ml-dsa-87"] | strings' "$3")" | hex2bin >"$tmp/urml"
+			[ "$_kid" != "ml-dsa-87:$(sha "$tmp/urml")" ] && case "$_kid" in ml-dsa-87:*) true ;; *) false ;; esac ||
+				bad "$1: receipt $_i: its ML-DSA-87 entry does not name another key than its record's"
+			if [ "$ml" = yes ]; then
+				if b64 "$tmp/r" '.signatures[1].sig' "$tmp/ursig" && b64 "$tmp/r" .payload "$tmp/urst"; then
+					pae "$(jq -r .payloadType "$tmp/r")" "$tmp/urst" "$tmp/urpae"
+					if [ -n "$mlkey" ] && mlverify "$tmp/urpae" "$tmp/ursig" "$mlkey"; then
+						bad "$1: receipt $_i: openssl verifies its ML-DSA-87 signature under its record's key, which the vector names as another"
+					else counted "$2"; fi
+				else bad "$1: receipt $_i: its ML-DSA-87 entry is not in base64 as b64 reads it"; fi
+			fi
+		else
+			entrycontrols "$1: receipt $_i under the refused record" "$2" "$tmp/r" "$4"
+			[ "$controls" -eq "$_want" ] || bad "$1: receipt $_i: $controls of its signatures verify under the $_want keys of its refused record that read"
+		fi
+		_i=$((_i + 1))
+	done
 }
 
 # digestcheck <what> <group> <part or delivery JSON file> <statement file>: the salted digest of the
@@ -761,7 +896,16 @@ for f in "$V"/*/*.json; do
 		fi
 		continue
 	fi
-	jq -e '.expect | has("accord")' "$f" >/dev/null || continue
+	# A set refused for anything else: its mediator's key record, where the set reads as JSON and holds
+	# one, both its signatures checked (signing-5), so no broken record hides behind another refusal.
+	if ! jq -e '.expect | has("accord")' "$f" >/dev/null; then
+		bytesof "$f" . input "$tmp/set"
+		if jq -e '.mediator.keys | type == "object"' "$tmp/set" >/dev/null 2>&1; then
+			jq '.mediator.keys' "$tmp/set" >"$tmp/record"
+			recordcheck "$n" "$g" "$tmp/record"
+		fi
+		continue
+	fi
 	jq -e 'has("inputHex")' "$f" >/dev/null || { bad "$n: an accepted set not given as inputHex"; continue; }
 	jq -r .inputHex "$f" | hex2bin >"$tmp/set"
 	a=sha256:$(sha "$tmp/set")
@@ -864,9 +1008,13 @@ for f in "$V"/*/*.json; do
 		;;
 	view)
 		# The view's typed hash, Accord and salt, the seals of the set's openings, and the acceptance of
-		# a found vector of the same Accord by the viewer.
-		jq -e '.expect | has("view")' "$f" >/dev/null || continue
+		# a found vector of the same Accord by the viewer. Every view vector's set holds the mediator's
+		# key record, both its signatures checked (signing-5), whatever the vector expects.
 		jq -r .inputHex "$f" | hex2bin >"$tmp/set"
+		if jq .mediator.keys "$tmp/set" >"$tmp/record" 2>/dev/null; then
+			recordcheck "$n" "$g" "$tmp/record"
+		else bad "$n: the set holds no key record that reads"; fi
+		jq -e '.expect | has("view")' "$f" >/dev/null || continue
 		a=sha256:$(sha "$tmp/set")
 		sealcheck "$n" "$g" "$f" "$tmp/set"
 		rebuilt "$n: the view" '.expect.view' "$f" "$tmp/view" || continue
@@ -1134,22 +1282,10 @@ for f in "$V"/*/*.json; do
 		ref=$(jq -r .mediatorKeys.actor "$f")
 		code=$(jq -r '.expect.code // ""' "$f")
 		jq .mediatorKeys "$f" >"$tmp/record"
+		placed "$n" "$f"
 		if [ "$code" = reference ]; then
 			refusedrecord "$n" "$g" "$tmp/record"
-			# A record refused for its key alone: every receipt verifies under it, both its signatures,
-			# so the key is all that is refused.
-			if [ "$refusedhow" = signing-1 ]; then
-				mlkeys "$(jq -r '.mediatorKeys["ml-dsa-87"]' "$f")" || bad "$n: the key record's ML-DSA-87 key does not read under openssl"
-				nr=$(jq '.receipts | length' "$f")
-				[ "$nr" -gt 0 ] || bad "$n: a key record refused for its key alone, with no receipt under it"
-				i=0
-				while [ "$i" -lt "$nr" ]; do
-					bytesof "$f" ".receipts[$i]" receipt "$tmp/rb"
-					jq . "$tmp/rb" >"$tmp/r" 2>/dev/null || bad "$n: receipt $i is not JSON"
-					receiptcheck "$n: receipt $i under the refused key" "$g" "$tmp/r" "$ref"
-					i=$((i + 1))
-				done
-			fi
+			underrefused "$n" "$g" "$f" "$ref"
 			continue
 		fi
 		recordcheck "$n" "$g" "$tmp/record"
@@ -1161,10 +1297,17 @@ for f in "$V"/*/*.json; do
 		: >"$tmp/presented-ids"
 		: >"$tmp/chain"
 		i=0
-		while [ "$i" -le "$upto" ] && [ "$i" -lt "$nr" ]; do
+		while [ "$i" -lt "$nr" ]; do
 			bytesof "$f" ".receipts[$i]" receipt "$tmp/rb"
+			# A receipt after the failing one is read for its signatures alone (afterfailing).
+			if [ "$i" -gt "$upto" ]; then
+				afterfailing "$n" "$i" "$g" "$tmp/rb" "$ref"
+				i=$((i + 1))
+				continue
+			fi
 			if ! jq . "$tmp/rb" >"$tmp/r" 2>/dev/null; then
 				[ "$i" -lt "$upto" ] && bad "$n: receipt $i before the failing one is not JSON"
+				[ "$i" -eq "$upto" ] && [ "$code" != not-canonical ] && bad "$n: receipt $i is not JSON, and the vector expects $code"
 				# Bytes that are not JSON the canonical form refuses, at row 1.
 				if [ "$i" -eq "$upto" ] && [ "$code" = not-canonical ]; then
 					counted "$g"
@@ -1296,21 +1439,50 @@ for f in "$V"/*/*.json; do
 						hostile "$n" form
 					fi
 					;;
+				payload-type)
+					# Row 2: the receipt's payload type is not the receipt payload type. Each signature in
+					# its form verifies, and one must: over the payload under its own payload type, or, for
+					# a receipt whose payload type was changed after it was signed, under the receipt
+					# payload type, whichever its first signature verifies under.
+					pt=$(jq -r '.payloadType | strings' "$tmp/r")
+					if [ "$pt" = "$intoto" ]; then
+						bad "$n: receipt $i: its payload type is the receipt's, and the vector expects payload-type"
+					else
+						if ! { b64 "$tmp/r" .payload "$tmp/ptst" && b64loose "$tmp/r" '.signatures[0].sig' "$tmp/ptsig" &&
+							pae "$pt" "$tmp/ptst" "$tmp/ptpae" && everify "$tmp/ptpae" "$tmp/ptsig" "$ref"; }; then
+							pt=$intoto
+						fi
+						entrycontrols "$n: receipt $i" "$g" "$tmp/r" "$ref" "" "$pt"
+						[ "$controls" -gt 0 ] || bad "$n: receipt $i: no signature verifies beside the payload type the vector refuses"
+					fi
+					;;
+				# Any other row: each signature in its form verifies, and one must, so no broken
+				# signature hides behind the row; the row itself is the text's hand derivation, left to
+				# the runner.
+				*)
+					entrycontrols "$n: receipt $i" "$g" "$tmp/r" "$ref"
+					[ "$controls" -gt 0 ] || bad "$n: receipt $i: no signature verifies beside the $code the vector expects"
+					;;
 				esac
 			fi
 			i=$((i + 1))
 		done
-		if [ "$op" = reconcile ] && [ -z "$code" ]; then
-			for who in $(jq -r '.kept | keys[]' "$f"); do
+		# Every receipt a party kept, both its signatures, whatever the vector expects of the
+		# reconciliation; and, where it expects nothing to fail, the ids it names as removed and
+		# unrecorded.
+		if [ "$op" = reconcile ]; then
+			for who in $(jq -r '.kept // {} | keys[]' "$f"); do
 				nd=$(jq --arg w "$who" '.kept[$w].delivered | length' "$f")
 				: >"$tmp/kept-ids"
 				i=0
 				while [ "$i" -lt "$nd" ]; do
 					bytesof "$f" ".kept[\"$who\"].delivered[$i]" receipt "$tmp/rb"
-					jq . "$tmp/rb" >"$tmp/r"
-					receiptcheck "$n: $who's kept receipt $i" "$g" "$tmp/r" "$ref" && echo "sha256:$(sha "$tmp/statement")" >>"$tmp/kept-ids"
+					if jq . "$tmp/rb" >"$tmp/r" 2>/dev/null; then
+						receiptcheck "$n: $who's kept receipt $i" "$g" "$tmp/r" "$ref" && echo "sha256:$(sha "$tmp/statement")" >>"$tmp/kept-ids"
+					else bad "$n: $who's kept receipt $i is not JSON"; fi
 					i=$((i + 1))
 				done
+				[ -z "$code" ] || continue
 				for id in $(jq -r --arg w "$who" '.expect.removed[] | select(.actor == $w) | .receiptId' "$f"); do
 					if grep -qxF "$id" "$tmp/kept-ids"; then counted "$g"; else bad "$n: a removed id that is no kept receipt's of $who"; fi
 				done
@@ -1323,6 +1495,12 @@ for f in "$V"/*/*.json; do
 	esac
 done
 
+for v in $swappedml; do
+	grep -qxF "$v" "$tmp/swappedml-seen" || bad "$v: named as a key record of another ML-DSA-87 key, but no receipt was read under it"
+done
+for v in $notjson; do
+	grep -qxF "$v" "$tmp/notjson-seen" || bad "${v%:*}: receipt ${v##*:}, named by hand as bytes that are not JSON, is not where this check reads it"
+done
 if [ "$ml" = no ]; then
 	for v in $mlonly; do
 		grep -qxF "$v" "$tmp/mlonly-seen" || bad "$v: named as refused for its ML-DSA-87 half alone, but its receipt or key record is not a good Ed25519 half beside a sound ML-DSA-87 one"
