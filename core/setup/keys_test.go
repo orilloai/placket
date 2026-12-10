@@ -11,7 +11,8 @@ import (
 // the one that differs from it only in its mediator's key record, naming another ML-DSA-87 key, and
 // the one that differs in its mediator's Ed25519 key, each founded as its vector gives it, found to
 // three distinct Accord ids. It compares the ids with each other and never with a pinned one, so it
-// fails only when one of the two keys no longer reaches the id (setup-contract-7, signing-5).
+// fails when the ML-DSA-87 key no longer reaches the id, or when the Ed25519 key reaches it neither
+// through the key record nor through the bindings that name it (setup-contract-7, signing-5).
 func TestEitherMediatorKeyChangesTheID(t *testing.T) {
 	t.Parallel()
 	vs := vectors(t)
