@@ -28,11 +28,13 @@ bad() { say "FAIL: $*"; failed=1; }
 # The planted faults, one a line: the package, the file, the text and its replacement, separated by
 # tabs. Each is a change of logic that compiles and that some vector of every group testing the
 # package notices. A package may have more than one; the mediator has one in Give and one in Resolve,
-# and composition one in its decision and one in the view's rows.
+# composition one in its decision and one in the view's rows, signing one in the Ed25519 half's
+# signing bytes and one in the ML-DSA-87 half's context.
 # The answer call's reader has one, and the conformance check two: one in its Accord row, and one in
 # the list lookup its decision row and its view rows share, which every group testing it notices.
 faults='canonical	core/canonical/canonical.go	return a[i] < b[i]	return a[i] > b[i]
 signing	core/signing/signing.go	b.WriteString("DSSEv1 ")	b.WriteString("DSSEv2 ")
+signing	core/signing/pair.go	const MLDSAContext = "placket/0.2"	const MLDSAContext = "placket/0.1"
 setup	core/setup/setup.go	return until <= at	return until < at
 composition	core/composition/composition.go	if sent == 0 || got == 0 {	if sent == 0 && got == 0 {
 composition	core/composition/view.go	if t.Dir == setup.DirGet {	if t.Dir == setup.DirGive {

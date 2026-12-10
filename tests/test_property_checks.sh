@@ -211,6 +211,16 @@ P29	adapters/internal/lines/lines.go	fi.Mode().Perm()&0o077 == 0	fi.Mode().Perm(
 P29	adapters/internal/lines/lines.go	int64(st.Uid) == int64(uid)	int64(st.Uid) >= 0	adapters/keyfile:TestReadRefusesAKeyAnotherUserOwns
 P29	adapters/keyfile/keyfile.go	tmp := f.Name()	tmp := f.Name(); _ = os.Chmod(tmp, 0o644)	adapters/keyfile:TestNewWritesASeedFile
 P29	adapters/keyfile/keyfile.go	if err := private(opened); err != nil {	if err := private(opened); err != nil && func() bool { fi, e := os.Lstat(path); return e != nil || fi.Mode()&fs.ModeSymlink == 0 }() {	adapters/keyfile:TestReadFollowsALinkAndChecksItsTarget
+P30	core/setup/setup.go	sum := sha256.Sum256(canon)	delete(keys, "ml-dsa-87"); delete(keys, "sig"); _ = canon; sum := sha256.Sum256(shape.Encode(top))	core/setup:TestEitherMediatorKeyChangesTheID
+P31	core/signing/pair.go	return equation(k.ed, message, ed) && verifyMLDSA(k.ml, message, ml)	return equation(k.ed, message, ed) || verifyMLDSA(k.ml, message, ml)	core/receipts:TestAReceiptShortOfASignatureFails
+P32	core/signing/pair.go	return equation(k.ed, message, ed) && verifyMLDSA(k.ml, message, ml)	return equation(k.ed, message, ed) && verifyMLDSA(k.ml, payload, ml)	core/signing:TestBothSignaturesCoverTheSameBytes
+P32	core/receipts/receipts.go	"mediator", "seq", "prev") || !algorithmsHold(p["algorithms"]) {	"mediator", "seq", "prev") || false && !algorithmsHold(p["algorithms"]) {	core/receipts:TestTheSignedAlgorithmsAreTheTwo
+P33	core/signing/pair.go	if !equation(ed, message, edSig) || !verifyMLDSA(ml, message, mlSig) {	if !equation(ed, message, edSig) || len(mlSig) == 0 {	core/signing:TestTheKeyRecordIsSignedByBothKeys
+P33	core/signing/pair.go	if !equation(ed, message, edSig) || !verifyMLDSA(ml, message, mlSig) {	if !verifyMLDSA(ml, message, mlSig) || len(edSig) == 0 {	core/signing:TestTheKeyRecordIsSignedByBothKeys
+P34	core/receipts/receipts.go	if !keys.VerifyPayload(PayloadType, payload, ed, ml) {	if !keys.VerifyPayload(PayloadType, payload, ed, ml) && !strings.Contains(string(payload), ClosePredicateType) {	core/conformance:TestVectors
+P35	core/signing/pair.go	return mldsa.Verify(public, message, sig, &mldsa.Options{Context: MLDSAContext}) == nil	return mldsa.Verify(public, message, sig, &mldsa.Options{Context: MLDSAContext}) == nil || mldsa.Verify(public, message, sig, nil) == nil	core/signing:TestTheMLDSASignatureIsPureMLDSA87UnderPlacketsContext
+P35	core/signing/pair.go	const MLDSAContext = "placket/0.2"	const MLDSAContext = "placket/0.1"	core/conformance:TestVectors
+P36	core/receipts/receipts.go	return strings.HasPrefix(t, signing.URIRoot) && t != PredicateType && t != ClosePredicateType	return strings.HasPrefix(t, signing.URIRoot) && false	core/receipts:TestAReceiptOfAnotherVersionFailsVersion
 P38	core/setup/setup.go	if b.custody, ok = reference(o["custody"]); !ok {	if b.custody, _ = reference(o["custody"]); false {	core/setup:TestABindingThatDoesNotSayWhoHoldsItsKey
 P38	adapters/cli/bind.go	if _, isRef := signing.ParseReference(*custody); !isRef {	if _, isRef := signing.ParseReference(*custody); false && !isRef {	adapters/cli:TestBindRefusesACustodyOrAnIdentityItCannotName
 P39	core/setup/setup.go	if !ok || !shape.Only(o, "commitment", "checker") {	if !ok || !shape.Only(o, "commitment", "checker", "", "issuer", "subject") {	core/setup:TestAnIdentityIsOnlyACommitment

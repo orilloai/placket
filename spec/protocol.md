@@ -307,7 +307,7 @@ Placket signs objects of six kinds under six type URIs: `https://placket.tech/de
 
 ### signing-5 The mediator's key pair and its key record
 
-The mediator signs with two keys that are one pair: an Ed25519 key, whose actor reference names the mediator wherever a reference does, and an ML-DSA-87 key (FIPS 204). The parties sign with Ed25519 alone. The pair is named by its key record (`keys.json`): an object of exactly `actor`, the Ed25519 key's reference; `ml-dsa-87`, the ML-DSA-87 public key, its 2,592 bytes as 5,184 lowercase hex digits; and `sig`, an object of exactly `ed25519`, the Ed25519 signature as 128 lowercase hex digits, and `ml-dsa-87`, the ML-DSA-87 signature, its 4,627 bytes as 9,254 lowercase hex digits. Both signatures are over the same bytes, the signing bytes of signing-2 under `https://placket.tech/keys/0.2`, which leave `sig` out. The Ed25519 signature verifies as signing-2 says, under the key `actor` names. The ML-DSA-87 signature verifies as pure ML-DSA-87, FIPS 204's ML-DSA.Verify, under the key `ml-dsa-87` names, with placket's context string for this version, the 11 ASCII bytes `placket/0.2`; a signature made with no context or another, by the pre-hash variant HashML-DSA, or under another parameter set fails. A key record reads only when its bytes are accepted by the canonical form, it has exactly this shape, `actor`'s key can sign (signing-1), and both signatures verify. So each key vouches for the other, and neither can be paired with another key under the other's signature alone. The two keys change together: a new pair is a new key record, and so a new founding set and Accord id (setup-contract-7).
+The mediator signs with two keys that are one pair: an Ed25519 key, whose actor reference names the mediator wherever a reference does, and an ML-DSA-87 key (FIPS 204). The parties sign with Ed25519 alone. The pair is named by its key record (`keys.json`): an object of exactly `actor`, the Ed25519 key's reference; `ml-dsa-87`, the ML-DSA-87 public key, its 2,592 bytes as 5,184 lowercase hex digits; and `sig`, an object of exactly `ed25519`, the Ed25519 signature as 128 lowercase hex digits, and `ml-dsa-87`, the ML-DSA-87 signature, its 4,627 bytes as 9,254 lowercase hex digits. Both signatures are over the same bytes, the signing bytes of signing-2 under `https://placket.tech/keys/0.2`, which leave `sig` out. The Ed25519 signature verifies as signing-2 says, under the key `actor` names. The ML-DSA-87 signature verifies as pure ML-DSA-87, FIPS 204's ML-DSA.Verify, under the key `ml-dsa-87` names, with placket's context string for this version, the 11 ASCII bytes `placket/0.2`; a signature made with no context or another, by the pre-hash variant HashML-DSA, or under another parameter set fails, and so does one FIPS 204's decoding refuses, its hint not in its one encoding among them. A key record reads only when its bytes are accepted by the canonical form, it has exactly this shape, `actor`'s key can sign (signing-1), and both signatures verify. So each key vouches for the other, and neither can be paired with another key under the other's signature alone. The two keys change together: a new pair is a new key record, and so a new founding set and Accord id (setup-contract-7).
 
 Every signature of the mediator's is made by both keys over the same bytes: the key record's over its signing bytes, and a receipt's or a close's over the pre-authentication encoding of its payload type and its payload (receipt-1, close-2), each verified by the rules above. An ML-DSA-87 signature may be made by a signer that is given only ML-DSA's 64-byte message representative, mu, computed from the public key, the context string and the message as FIPS 204 computes it; the signature verifies the same. Signing may differ each time it runs, so two signatures of one message need not be equal, and no rule compares the mediator's signatures as bytes.
 
@@ -2120,6 +2120,42 @@ The runner reads a vector's header before anything else: a file whose bytes the 
 - Given a vector file with `spec` twice
 - When the runner reads it
 - Then the vector fails before its group runs
+
+### conformance-vectors-12 The hostile set
+
+The hostile set is the list of vectors a verifier must refuse, published with the vectors as `vectors/hostile.txt`: one line per vector, its class, a space and its name as the coverage list names a vector (`vectors/README.md`). Each vector it names is a `verify` vector that expects a code or a `verify-signature` vector that expects `valid` false, and is named once. There are five classes, and each names at least one vector:
+
+- `stripped`: a signature, or a signature's entry, removed;
+- `altered`: signed bytes, a signature, a key, a key id or a version changed, or a signature made over other bytes, under another context or by another key;
+- `small-order`: a key that is a point of small order, with a signature the equation of signing-2 accepts without signing-1;
+- `non-canonical`: bytes other than their one encoding: a receipt or a payload the canonical form refuses or would write otherwise, base64 or hex not in its one encoding, an Ed25519 signature whose S is not below L, an ML-DSA-87 signature whose hint is not in its one encoding, or a key whose bytes are not the canonical encoding of its point;
+- `malformed`: a signature, a key, a key id, a reference or a member of the wrong length, shape or form.
+
+A verifier of this version, placket's or another, refuses every vector of the set with the code and at the index the vector expects; one that accepts any is not a verifier of this version. The runner reads the list when the vectors hold it, and fails the run for a line that is not a class and a vector's name, a vector named twice, one that is not under `vectors/`, one of another operation or one that expects no refusal, and a class with no vector.
+
+#### Scenario: every vector of the set is refused
+
+- Given the hostile set and the verifier of this version
+- When each vector of the set runs
+- Then each passes, the verifier refusing it with the code and at the index it expects
+
+#### Scenario: a hostile list that names a vector that verifies
+
+- Given a hostile list that names a `verify` vector that expects its receipts to verify, one that names a vector twice, and one with no vector of the class `small-order`
+- When the runner reads each
+- Then each run fails, naming the line or the class
+
+#### Scenario: a key record of the identity point
+
+- Given a key record whose `actor` is the identity point, of order 1, written in its canonical encoding and written as y = p + 1, each with an Ed25519 signature the equation of signing-2 accepts without signing-1's check and the mediator's ML-DSA-87 signature, and a receipt signed by the same two keys
+- When the receipt is verified under each record
+- Then each fails with `reference`, before the receipt is read
+
+#### Scenario: an ML-DSA-87 signature whose hint is not in its one encoding
+
+- Given a receipt whose ML-DSA-87 signature has set to 1 an index byte of its hint that the hint's counts leave unused, which a decoder that skips those bytes reads as the same signature
+- When it is verified
+- Then it fails with `signature` at index 0
 
 ## 11. What the command line prints for a script
 

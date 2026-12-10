@@ -85,6 +85,10 @@ type Report struct {
 	Problems []string
 	// Open lists the coverage list's open entries, in the order of spec/ids.txt and spec/protocol.md.
 	Open []Open
+	// Hostile counts the vectors of each class of the hostile set, in the order conformance-vectors-12
+	// lists the classes, when the vectors hold its list, vectors/hostile.txt, and is empty when they
+	// do not.
+	Hostile []Class
 }
 
 // Passed reports whether the run passed: every vector found passed and nothing else failed
@@ -101,8 +105,8 @@ func (r Report) Passed() bool {
 	return true
 }
 
-// Lines writes the report as lines: each failure, each vector that passed, each open entry, and a
-// count (record 0003).
+// Lines writes the report as lines: each failure, each vector that passed, each open entry, the count
+// of each class of the hostile set, and a count (record 0003).
 func (r Report) Lines() []string {
 	var out []string
 	failed := 0
@@ -128,6 +132,9 @@ func (r Report) Lines() []string {
 		}
 		out = append(out, line)
 	}
+	for _, c := range r.Hostile {
+		out = append(out, "hostile: "+c.Name+": "+plural(c.Vectors, "vector"))
+	}
 	out = append(out, plural(len(r.Results), "vector")+": "+strconv.Itoa(len(r.Results)-failed)+" passed, "+
 		strconv.Itoa(failed)+" failed; "+plural(len(r.Problems), "other failure")+"; "+plural(len(r.Open), "entry")+" open")
 	return out
@@ -146,8 +153,9 @@ func plural(n int, noun string) string {
 
 // Run reads the protocol's spec/ directory from spec and the vectors/ directory from vectors, checks
 // vector.json against its own examples, runs every vector with the handlers given, and checks the
-// coverage list. A vector is every .json file under vectors/ but vectors/coverage.json
-// (conformance-vectors-10, record 0003).
+// coverage list and, when the vectors hold it, the hostile set's list. A vector is every .json file
+// under vectors/ but vectors/coverage.json (conformance-vectors-10, conformance-vectors-12, record
+// 0003).
 func Run(spec, vectors fs.FS, h Handlers) Report {
 	schema, problems := loadSchema(spec)
 	return runLoaded(spec, vectors, h, schema, problems)
@@ -191,6 +199,8 @@ func runLoaded(spec, vectors fs.FS, h Handlers, schema *node, problems []string)
 	problems, open := checkCoverage(spec, vectors, found)
 	r.Problems = append(r.Problems, problems...)
 	r.Open = open
+	problems, r.Hostile, _ = checkHostile(vectors, found)
+	r.Problems = append(r.Problems, problems...)
 	return r
 }
 

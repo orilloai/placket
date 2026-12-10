@@ -11,10 +11,13 @@ package kit
 
 import (
 	"bytes"
+	"crypto"
 	"crypto/ed25519"
 	"crypto/hkdf"
 	"crypto/mldsa"
 	"crypto/sha256"
+	"crypto/sha3"
+	"crypto/sha512"
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
@@ -221,6 +224,34 @@ func (k Key) MLSignUnder(message []byte, context *string) []byte {
 		opts = &mldsa.Options{Context: *context}
 	}
 	sig, err := k.ml.SignDeterministic(message, opts)
+	if err != nil {
+		panic(err)
+	}
+	return sig
+}
+
+// sha512OID is the DER encoding of SHA-512's object identifier, 2.16.840.1.101.3.4.2.3, as HashML-DSA
+// names its hash (FIPS 204, algorithm 4).
+var sha512OID = []byte{0x06, 0x09, 0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x02, 0x03}
+
+// MLSignHashed signs message with the name's ML-DSA-87 key as HashML-DSA with SHA-512 under placket's
+// context string (FIPS 204, algorithm 4): ML-DSA's message representative, mu, is the SHAKE256 of the
+// hash of the public key, the byte 1, the context's length and the context, the hash's object
+// identifier, and the SHA-512 of message, and the key signs mu. A signature placket never makes, for
+// the vector that refuses it.
+func (k Key) MLSignHashed(message []byte) []byte {
+	ph := sha512.Sum512(message)
+	h := sha3.NewSHAKE256()
+	h.Write(sha3.SumSHAKE256(k.MLPublic(), 64))
+	h.Write([]byte{1, byte(len(MLDSAContext))})
+	h.Write([]byte(MLDSAContext))
+	h.Write(sha512OID)
+	h.Write(ph[:])
+	mu := make([]byte, 64)
+	if _, err := h.Read(mu); err != nil {
+		panic(err)
+	}
+	sig, err := k.ml.SignDeterministic(mu, crypto.MLDSAMu)
 	if err != nil {
 		panic(err)
 	}
