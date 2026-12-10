@@ -211,7 +211,7 @@ P29	adapters/internal/lines/lines.go	fi.Mode().Perm()&0o077 == 0	fi.Mode().Perm(
 P29	adapters/internal/lines/lines.go	int64(st.Uid) == int64(uid)	int64(st.Uid) >= 0	adapters/keyfile:TestReadRefusesAKeyAnotherUserOwns
 P29	adapters/keyfile/keyfile.go	tmp := f.Name()	tmp := f.Name(); _ = os.Chmod(tmp, 0o644)	adapters/keyfile:TestNewWritesASeedFile
 P29	adapters/keyfile/keyfile.go	if err := private(opened); err != nil {	if err := private(opened); err != nil && func() bool { fi, e := os.Lstat(path); return e != nil || fi.Mode()&fs.ModeSymlink == 0 }() {	adapters/keyfile:TestReadFollowsALinkAndChecksItsTarget
-P30	core/setup/setup.go	sum := sha256.Sum256(canon)	keys["ml-dsa-87"] = ""; _ = canon; sum := sha256.Sum256(shape.Encode(top))	core/conformance:TestVectors
+P30	core/setup/setup.go	sum := sha256.Sum256(canon)	delete(keys, "ml-dsa-87"); delete(keys, "sig"); _ = canon; sum := sha256.Sum256(shape.Encode(top))	core/setup:TestEitherMediatorKeyChangesTheID
 P31	core/signing/pair.go	return equation(k.ed, message, ed) && verifyMLDSA(k.ml, message, ml)	return equation(k.ed, message, ed) || verifyMLDSA(k.ml, message, ml)	core/receipts:TestAReceiptShortOfASignatureFails
 P32	core/signing/pair.go	return equation(k.ed, message, ed) && verifyMLDSA(k.ml, message, ml)	return equation(k.ed, message, ed) && verifyMLDSA(k.ml, payload, ml)	core/signing:TestBothSignaturesCoverTheSameBytes
 P32	core/receipts/receipts.go	"mediator", "seq", "prev") || !algorithmsHold(p["algorithms"]) {	"mediator", "seq", "prev") || false && !algorithmsHold(p["algorithms"]) {	core/receipts:TestTheSignedAlgorithmsAreTheTwo
