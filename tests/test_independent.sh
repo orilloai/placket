@@ -325,17 +325,26 @@ mlkeys() {
 # recordcheck <what> <group> <record JSON file>: the key record's two signatures, each over its
 # signing bytes under the key record's type URI: the Ed25519 one by its actor and, when ml is yes,
 # the ML-DSA-87 one by its ML-DSA-87 key (signing-5). Each that verifies is counted; one that does
-# not fails the check.
+# not fails the check. A record whose two signatures both verify adds its actor, its ML-DSA-87 key's
+# re-computed key id and that key's PEM to $tmp/mlknown, the actors' ML-DSA-87 keys this check holds
+# from records it verified.
+: >"$tmp/mlknown"
 recordcheck() {
 	rebuilt "$1: the key record" 'del(.sig)' "$3" "$tmp/kr" || return 0
 	pae "$tkeys" "$tmp/kr" "$tmp/krb"
 	jq -r '.sig.ed25519 // ""' "$3" | hex2bin >"$tmp/krsig" 2>/dev/null
-	if everify "$tmp/krb" "$tmp/krsig" "$(jq -r .actor "$3")"; then counted "$2"; else bad "$1: the key record's Ed25519 signature does not verify under openssl"; fi
+	_a=$(jq -r .actor "$3")
+	_ed=no
+	if everify "$tmp/krb" "$tmp/krsig" "$_a"; then counted "$2"; _ed=yes; else bad "$1: the key record's Ed25519 signature does not verify under openssl"; fi
 	[ "$ml" = yes ] || return 0
 	jq -r '.sig["ml-dsa-87"] // ""' "$3" | hex2bin >"$tmp/krsig" 2>/dev/null
 	if _k=$(mlpub "$(jq -r '.["ml-dsa-87"] // ""' "$3")") && mlverify "$tmp/krb" "$tmp/krsig" "$_k"; then
 		counted "$2"
 		counted ml-dsa-87
+		if [ "$_ed" = yes ]; then
+			jq -r '.["ml-dsa-87"]' "$3" | hex2bin >"$tmp/krml"
+			echo "$_a ml-dsa-87:$(sha "$tmp/krml") $_k" >>"$tmp/mlknown"
+		fi
 	else bad "$1: the key record's ML-DSA-87 signature does not verify under openssl"; fi
 }
 
@@ -602,15 +611,11 @@ sound() {
 
 # b64loose <JSON file> <jq path to a string> <out>: write to out the bytes the string encodes in padded
 # standard base64, read as basenc reads any of its spellings, the one encoding or another, such as one
-# whose unused bits are not zero. Fails for a string basenc refuses. Sets respelled to yes when the
-# string is not the one encoding of those bytes, and to no when it is.
-respelled=no
+# whose unused bits are not zero. Fails for a string basenc refuses.
 b64loose() {
-	respelled=no
 	b64 "$1" "$2" "$3" && return 0
 	jq -j "$2" "$1" >"$3.text" 2>/dev/null || return 1
-	basenc --base64 -d <"$3.text" >"$3" 2>/dev/null || return 1
-	respelled=yes
+	basenc --base64 -d <"$3.text" >"$3" 2>/dev/null
 }
 
 # entrycontrols <what> <group> <receipt JSON file> <reference> [<entry> [<payload type>]]: the positive
@@ -621,13 +626,11 @@ b64loose() {
 # as b64 reads it: by the reference, when it reads, or, when ml is yes, by mlkey, whatever keyid it
 # names, so that a keyid, an order or a spelling of its base64 the vector refuses does not hide a
 # broken signature. The vector bothrefused names is refused for its signed bytes, which no control can
-# undo, and is left out. Sets controls to how many verified, each counted, and respellings to how many
-# of those are in another spelling than the one encoding; one that does not verify fails the check.
+# undo, and is left out. Sets controls to how many verified, each counted; one that does not verify
+# fails the check.
 controls=0
-respellings=0
 entrycontrols() {
 	controls=0
-	respellings=0
 	case " $bothrefused " in *" ${1%%:*} "*) return 0 ;; esac
 	b64 "$3" .payload "$tmp/ec-st" || return 0
 	jq -e '.payloadType | type == "string"' "$3" >/dev/null 2>&1 || return 0
@@ -652,10 +655,7 @@ entrycontrols() {
 					_ok=yes
 				else bad "$1: signature $_j, an ML-DSA-87 one in its form, does not verify under openssl: the receipt is refused for more than the vector names"; fi
 			fi
-			if [ -n "$_ok" ]; then
-				controls=$((controls + 1))
-				[ "$respelled" = no ] || respellings=$((respellings + 1))
-			fi
+			[ -z "$_ok" ] || controls=$((controls + 1))
 		fi
 		_j=$((_j + 1))
 	done
@@ -762,7 +762,9 @@ afterfailing() {
 # by hand from the text: its receipts are the mediator's, their ML-DSA-87 signatures by its own key,
 # which the vector does not hold. Under it, a receipt's Ed25519 signature verifies by the record's
 # actor; its ML-DSA-87 entry names another key id than the record's key, and, when ml is yes, openssl
-# refuses its signature under the record's key; that signature is not otherwise checked.
+# refuses its signature under the record's key and verifies it under the key its keyid names, which a
+# key record of the same actor, both its signatures verified above, must hold ($tmp/mlknown). Every
+# found vector is read before any verify vector, so the mediator's accepted sets give that key.
 swappedml="signatures/receipt-under-a-key-record-of-another-ml-dsa-key.json"
 : >"$tmp/swappedml-seen"
 
@@ -804,6 +806,13 @@ underrefused() {
 					if [ -n "$mlkey" ] && mlverify "$tmp/urpae" "$tmp/ursig" "$mlkey"; then
 						bad "$1: receipt $_i: openssl verifies its ML-DSA-87 signature under its record's key, which the vector names as another"
 					else counted "$2"; fi
+					_own=$(awk -v a="$4" -v k="$_kid" '$1 == a && $2 == k { print $3; exit }' "$tmp/mlknown")
+					if [ -z "$_own" ]; then
+						bad "$1: receipt $_i: no key record of $4 this check verified holds the ML-DSA-87 key its keyid names"
+					elif mlverify "$tmp/urpae" "$tmp/ursig" "$_own"; then
+						counted "$2"
+						counted ml-dsa-87
+					else bad "$1: receipt $_i: its ML-DSA-87 signature does not verify under the key its keyid names"; fi
 				else bad "$1: receipt $_i: its ML-DSA-87 entry is not in base64 as b64 reads it"; fi
 			fi
 		else
