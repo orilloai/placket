@@ -707,12 +707,88 @@ formonly="$formonly signatures/receipt-without-its-ml-dsa-signature.json:ed25519
 formonly="$formonly receipts/payload-not-in-base64.json:none signatures/receipt-with-no-signature.json:none"
 : >"$tmp/formonly-seen"
 
-# formschemes <what> <vector>: after entrycontrols on a receipt refused for its form, the schemes that
-# must verify: those formonly names for the vector, or else one of each (eachscheme).
+# entries <receipt JSON file> <keyid prefix>: how many signature entries the receipt holds whose keyid
+# starts with the prefix; the last of them, its sig in base64 as b64loose reads it, written to
+# $tmp/fd-sig, left empty when there is none or it does not read.
+entries() {
+	: >"$tmp/fd-sig"
+	_c=$(jq --arg p "$2" '[.signatures | arrays | .[] | objects | select(.keyid | strings | startswith($p))] | length' "$1" 2>/dev/null)
+	echo "${_c:-0}"
+	[ "${_c:-0}" -gt 0 ] || return 0
+	b64loose "$1" "[.signatures[] | objects | select(.keyid | strings | startswith(\"$2\"))][-1].sig" "$tmp/fd-sig" || : >"$tmp/fd-sig"
+}
+
+# siglen: the length in bytes of $tmp/fd-sig.
+siglen() { wc -c <"$tmp/fd-sig" | tr -d ' '; }
+
+# The receipt whose payload, one character changed, is the payload of the receipt refused for its
+# payload not in base64, as <vector>:<index>: that receipt's two signatures must verify over this
+# one's payload.
+payloadsource="receipts/a-chain-verifies.json:0"
+
+# formdefect <what> <vector> <receipt JSON file>: the receipt of a vector formonly names still holds
+# the one defect the vector's name says, so that a vector that lost it, or took on another, cannot
+# pass under its old name: no Ed25519 entry beside one ML-DSA-87 entry; no ML-DSA-87 entry beside one
+# Ed25519 entry; an Ed25519 signature of 63 bytes, or an ML-DSA-87 one of 4,626, beside one entry of
+# the other scheme; no signature entry at all; or a payload not in base64 beside one entry of each
+# scheme, each of whose signatures verifies over the payload of the receipt payloadsource names, so
+# that a broken signature does not hide behind the payload. Fails the check when it does not.
+formdefect() {
+	_ed=$(entries "$3" ed25519:)
+	_edlen=$(siglen)
+	_mlc=$(entries "$3" ml-dsa-87:)
+	_mllen=$(siglen)
+	case $2 in
+	close/a-close-without-its-ed25519-signature.json | signatures/receipt-without-its-ed25519-signature.json)
+		[ "$_ed" = 0 ] && [ "$_mlc" = 1 ] || bad "$1: not one ML-DSA-87 entry and no Ed25519 one, as its vector's name says"
+		;;
+	close/a-close-without-its-ml-dsa-signature.json | signatures/receipt-without-its-ml-dsa-signature.json)
+		[ "$_ed" = 1 ] && [ "$_mlc" = 0 ] || bad "$1: not one Ed25519 entry and no ML-DSA-87 one, as its vector's name says"
+		;;
+	receipts/a-signature-of-63-bytes.json)
+		[ "$_ed" = 1 ] && [ "$_edlen" = 63 ] && [ "$_mlc" = 1 ] || bad "$1: not an Ed25519 signature of 63 bytes beside one ML-DSA-87 entry, as its vector's name says"
+		;;
+	signatures/receipt-ml-dsa-signature-of-4626-bytes.json)
+		[ "$_mlc" = 1 ] && [ "$_mllen" = 4626 ] && [ "$_ed" = 1 ] || bad "$1: not an ML-DSA-87 signature of 4,626 bytes beside one Ed25519 entry, as its vector's name says"
+		;;
+	signatures/receipt-with-no-signature.json)
+		jq -e '.signatures == []' "$3" >/dev/null 2>&1 || bad "$1: it holds a signature entry, and its vector's name says none"
+		;;
+	receipts/payload-not-in-base64.json)
+		if b64loose "$3" .payload "$tmp/fd-payload"; then bad "$1: its payload is in base64, and its vector's name says not"; fi
+		[ "$_ed" = 1 ] && [ "$_mlc" = 1 ] || bad "$1: not one Ed25519 entry and one ML-DSA-87 entry beside its payload"
+		_src=$V/${payloadsource%:*}
+		_from="the payload of ${payloadsource%:*}'s receipt ${payloadsource##*:}"
+		jq ".receipts[${payloadsource##*:}].receipt" "$_src" >"$tmp/fd-src"
+		if ! b64 "$tmp/fd-src" .payload "$tmp/fd-st"; then
+			bad "$1: $_from is not in base64"
+			return 0
+		fi
+		pae "$intoto" "$tmp/fd-st" "$tmp/fd-pae"
+		entries "$3" ed25519: >/dev/null
+		if everify "$tmp/fd-pae" "$tmp/fd-sig" "$(jq -r .mediatorKeys.actor "$_src")"; then counted "${2%%/*}"; else
+			bad "$1: its Ed25519 signature does not verify under openssl over $_from"
+		fi
+		if [ "$ml" = yes ]; then
+			entries "$3" ml-dsa-87: >/dev/null
+			if _fdml=$(mlpub "$(jq -r '.mediatorKeys["ml-dsa-87"]' "$_src")") && mlverify "$tmp/fd-pae" "$tmp/fd-sig" "$_fdml"; then
+				counted "${2%%/*}"
+				counted ml-dsa-87
+			else bad "$1: its ML-DSA-87 signature does not verify under openssl over $_from"; fi
+		fi
+		;;
+	*) bad "$1: named in formonly, but formdefect names no defect for it" ;;
+	esac
+}
+
+# formschemes <what> <vector> <receipt JSON file>: after entrycontrols on a receipt refused for its
+# form, the schemes that must verify: those formonly names for the vector, its defect still there
+# (formdefect), or else one of each (eachscheme).
 formschemes() {
 	for _fo in $formonly; do
 		[ "${_fo%:*}" = "$2" ] || continue
 		echo "$2" >>"$tmp/formonly-seen"
+		formdefect "$1" "$2" "$3"
 		case ${_fo##*:} in
 		ed25519) [ "$edcontrols" -gt 0 ] || bad "$1: no Ed25519 signature verifies beside the form the vector refuses" ;;
 		ml-dsa-87) [ "$ml" != yes ] || [ "$mlcontrols" -gt 0 ] || bad "$1: no ML-DSA-87 signature verifies beside the form the vector refuses" ;;
@@ -1512,7 +1588,7 @@ for f in "$V"/*/*.json; do
 							esac
 						elif ! mlsound "$tmp/r" "$f"; then
 							entrycontrols "$n: receipt $i" "$g" "$tmp/r" "$ref"
-							formschemes "$n: receipt $i" "$n"
+							formschemes "$n: receipt $i" "$n" "$tmp/r"
 							hostile "$n" form
 						elif [ "$ml" = yes ]; then
 							if mlverify "$tmp/rpae" "$tmp/mlsig" "$mlkey"; then
@@ -1544,7 +1620,7 @@ for f in "$V"/*/*.json; do
 					else
 						# Each signature in its form verifies, so the form alone is what is refused.
 						entrycontrols "$n: receipt $i" "$g" "$tmp/r" "$ref"
-						formschemes "$n: receipt $i" "$n"
+						formschemes "$n: receipt $i" "$n" "$tmp/r"
 						hostile "$n" form
 					fi
 					;;
