@@ -9,7 +9,7 @@ This file is the entry point for anyone who builds or reviews placket, agents fi
 - `make ci`: every check, the one entry point. `make <step>` runs one step, named as `make ci` prints it.
 - `make red-green-tests BASE=origin/main`: every test the change adds or changes is red on `main` and green at the head. It reads commits, so commit first.
 - `make demo`: the worked example, run by hand.
-- Go 1.27 (toolchain go1.27.4); `jq` and `sh` for the shell tests and patterns; OpenSSL 3, GNU `basenc`, `perl`, `git`, `tar`, `curl`, and `gzip` where `tar` is GNU tar, for the shell tests too.
+- Go 1.27 (toolchain go1.27.5); `jq` and `sh` for the shell tests and patterns; OpenSSL 3, GNU `basenc`, `perl`, `git`, `tar`, `curl`, and `gzip` where `tar` is GNU tar, for the shell tests too.
 - GitHub runs `make ci` and `red-green-tests` on every pull request and every push to `main`; that run is the one that counts.
 
 ## The map
