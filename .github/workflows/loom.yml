@@ -24,7 +24,7 @@ concurrency:
   group: loom-${{ github.event.pull_request.number || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 env:
-  GO_VERSION: "1.27.4"
+  GO_VERSION: "1.27.5"
   # Go's module and build caches, which hold the standard library built plain and for the race
   # detector, each module's packages, and the pinned tools make ci runs with `go run`. Every job
   # restores the newest that main saved; only the ci job of a push to main saves one, under its
