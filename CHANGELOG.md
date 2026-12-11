@@ -8,6 +8,8 @@ This file covers the tool and its Go API. Changes to the protocol's frozen forma
 
 ## Unreleased
 
+## [0.2.0] - 2026-12-11
+
 ### Changed
 
 - Protocol 0.2 replaces 0.1, and some of what worked with 0.1 does not work with this version. This tool reads no journal, receipt or founding set of protocol 0.1, and a verifier refuses a 0.1 receipt by its version. `verify`, `log` and `reconcile` take `--mediator <file>`, the mediator's key record, in place of the mediator's reference, and the founding file `--mediator` takes holds `keys`. `placket bind` requires `--custody`. Every placket URI and the card's `spec` move to `0.2`. In the Go API, `receipts.Build` and the mediator take a `signing.Pair`, and `mediator.Mediator.Give` takes every decide call, in the order asked, in place of one judgment. The entries below say what each change is for.
