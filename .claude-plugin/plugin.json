@@ -1,4 +1,5 @@
 {
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "placket",
   "description": "Skills that install placket and set it up with you, and find where it could gate what your agents do.",
   "author": {
