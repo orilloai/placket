@@ -27,9 +27,9 @@ import (
 // the applier, and cuts the applier's fetch of it short in three places: a process killed once the
 // window's reply is in hand and before delivered.jsonl is written, one killed after delivered.jsonl
 // and before kept.jsonl, and a get whose reply is never read. Before the fetch, reconcile lists the
-// release as unrecorded and queued. After it, no file holds the release's text, and reconcile lists
-// it as unrecorded and handed out in the first and the third, and as unkept in the second
-// (receipt-7).
+// release as unrecorded and queued. After it, neither the journal nor the state directory holds the
+// release's text, and reconcile lists it as unrecorded and handed out in the first and the third,
+// and as unkept in the second (receipt-7), with --json too.
 func TestAFetchCutShortIsReconciled(t *testing.T) {
 	t.Parallel()
 	for _, point := range []string{"received", "recorded", "reply dropped"} {
@@ -184,7 +184,8 @@ func (w *world) release(t *testing.T, text string) string {
 }
 
 // reconcile runs placket reconcile over the window's journal with the state directories kept, and
-// returns what it printed on standard output and standard error.
+// returns what it printed on standard output and standard error. With --json it must print the
+// same, its object with exit besides.
 func (w *world) reconcile(t *testing.T, kept ...string) (string, string) {
 	t.Helper()
 	code, record, errs := w.cli(t, "key", "record", "--key", w.key("mediator"))
@@ -210,6 +211,10 @@ func (w *world) reconcile(t *testing.T, kept ...string) (string, string) {
 	code, out, errs := w.cli(t, args...)
 	if code != 0 {
 		t.Fatalf("placket reconcile: %d %s", code, errs)
+	}
+	code, j, jerrs := w.cli(t, append(args, "--json")...)
+	if code != 0 || j != `{"exit":0,`+strings.TrimPrefix(out, "{") || jerrs != errs {
+		t.Fatalf("placket reconcile --json: %d %q %q, without it %q %q", code, j, jerrs, out, errs)
 	}
 	return out, errs
 }

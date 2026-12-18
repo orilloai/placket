@@ -15,7 +15,8 @@ import (
 
 // TestReadSplitsWholeLinesUnderTheCap reads files of lines under a cap of 4 bytes: whole lines in
 // order, an unterminated last line left out and marked, a line past the cap, ended or not, marked by its number
-// with the lines before it, and an empty file with no lines.
+// with the lines before it, and an empty file with no lines. EachOwn hands over the same lines, one
+// at a time, and marks the file the same.
 func TestReadSplitsWholeLinesUnderTheCap(t *testing.T) {
 	t.Parallel()
 	for _, c := range []struct {
@@ -44,6 +45,11 @@ func TestReadSplitsWholeLinesUnderTheCap(t *testing.T) {
 		}
 		if err != nil || !reflect.DeepEqual(got, c.lines) || f.Cut != c.cut || f.Long != c.long {
 			t.Fatalf("%q: got %q, cut %v, long %d, %v", c.in, got, f.Cut, f.Long, err)
+		}
+		var each []string
+		f, err = lines.EachOwn(path, 4, func(l []byte) { each = append(each, string(l)) })
+		if err != nil || !reflect.DeepEqual(each, c.lines) || f.Lines != nil || f.Cut != c.cut || f.Long != c.long {
+			t.Fatalf("%q, one at a time: got %q, cut %v, long %d, %v", c.in, each, f.Cut, f.Long, err)
 		}
 	}
 }

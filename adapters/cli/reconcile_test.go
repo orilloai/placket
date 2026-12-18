@@ -126,10 +126,11 @@ func TestReconcileOneActorTwice(t *testing.T) {
 // TestReconcileSaysWhereAReleaseIs reconciles the applier's records against a journal holding a
 // release to it, and says where the release is (receipt-7): unrecorded and queued while the
 // journal's held/ holds it; unrecorded with neither word over a copy of receipts.jsonl alone, which
-// has no held/; and, once a get without --keep has fetched it, unkept, as --json says too. A
-// release fetched with --keep is listed nowhere. A held/ that is a link is error file held, one that
-// cannot be listed error journal held, and a kept.jsonl that is a link error file kept.jsonl, exit 3,
-// and no list is printed.
+// has no held/; and, once a get without --keep has fetched it, unkept, as --json says too. A pass
+// that is no release, fetched without --keep, is not unkept, and a release fetched with --keep is
+// listed nowhere. A kept line that names the release over another release's body does not keep it.
+// A held/ that is a link is error file held, one that cannot be listed error journal held, and a
+// kept.jsonl that is a link error file kept.jsonl, exit 3, and no list is printed.
 func TestReconcileSaysWhereAReleaseIs(t *testing.T) {
 	t.Parallel()
 	a, _ := accepted(t)
@@ -200,6 +201,14 @@ func TestReconcileSaysWhereAReleaseIs(t *testing.T) {
 		t.Fatalf("a kept.jsonl that is a link: %v", r)
 	}
 
+	must(t, a.as("decider", "give", "--to", applier, "--kind", "changed-version", "--text", "Keep total.")...)
+	if r := must(t, a.as("applier", "get")...); r.stdout != "Keep total.\n" {
+		t.Fatalf("get of a pass that is no release: %v", r)
+	}
+	if r := rec(a.journal()); r.code != 0 || r.stderr != "unkept "+applier+" "+id+"\n" || r.stdout != `{"missing":[],"removed":[],`+unkept+"\n" {
+		t.Fatalf("a pass that is no release, fetched and not kept: %v", r)
+	}
+
 	q := a.openOne(t, "Rename count.")
 	must(t, a.as("decider", "answer", "--question", q)...)
 	if r := must(t, a.as("applier", "get", "--keep")...); r.stdout != "Rename count.\n" {
@@ -207,5 +216,27 @@ func TestReconcileSaysWhereAReleaseIs(t *testing.T) {
 	}
 	if r := rec(a.journal()); r.code != 0 || r.stderr != "unkept "+applier+" "+id+"\n" || r.stdout != `{"missing":[],"removed":[],`+unkept+"\n" {
 		t.Fatalf("a release fetched and kept besides: %v", r)
+	}
+
+	ids = journalIDs(t, a, a.journal())
+	keptPath := filepath.Join(a.state("applier"), "kept.jsonl")
+	kb, err := os.ReadFile(keptPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var other string
+	for _, l := range strings.SplitAfter(string(kb), "\n") {
+		if strings.Contains(l, `"receiptId":"`+ids[len(ids)-1]+`"`) {
+			other = strings.Replace(l, ids[len(ids)-1], id, 1)
+		}
+	}
+	if other == "" {
+		t.Fatalf("no kept line of the second release: %s", kb)
+	}
+	if err := os.WriteFile(keptPath, append(kb, other...), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if r := rec(a.journal()); r.code != 0 || r.stderr != "unkept "+applier+" "+id+"\n" || r.stdout != `{"missing":[],"removed":[],`+unkept+"\n" {
+		t.Fatalf("a kept line naming the release with another release's body: %v", r)
 	}
 }
