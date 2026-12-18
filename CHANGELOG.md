@@ -8,6 +8,10 @@ This file covers the tool and its Go API. Changes to the protocol's frozen forma
 
 ## Unreleased
 
+### Changed
+
+- `reconcile` says where an unrecorded delivery is: each `unrecorded` line ends `queued` while the window's journal still holds it, or `handed-out` once the window handed it out and its receiver never recorded it, so no file holds it and whoever gave it gives again; its `--json` entry says the same in `queued`. It reads only the names in the journal's `held/`, never a body, and with no `held/` it says neither. A new list, `unkept`, names each release a state directory recorded in `delivered.jsonl` and holds no line of in `kept.jsonl`, as after a fetch cut short between the two, or a `get` without `--keep`. Before, a release handed out and never recorded was listed under the same word as one still queued, and one recorded and not kept was listed nowhere. `nothing to reconcile` now also needs `unkept` empty, and `reconcile` reads each state directory's `kept.jsonl`, so one it cannot read is an error, as `delivered.jsonl` already is.
+
 ## [0.2.0] - 2026-12-11
 
 ### Changed
