@@ -12,26 +12,24 @@ set -u
 
 root=$(cd "$(dirname "$0")/.." && pwd)
 tmp=$(mktemp -d)
-trap 'rm -rf "$tmp"' EXIT
+# The test's status is decided here, at its exit, whatever path it ends by: a refusal of the stand-in
+# grep below fails it, even where every check printed ok.
+trap 'status=$?; refused || status=1; rm -rf "$tmp"; exit "$status"' EXIT
 trap 'exit 1' INT TERM
 out=$tmp/out
 failed=0
+receipts=$root/scripts/demo/journal/receipts.jsonl
+printf 'a short line\n' >"$tmp/short"
 
-if ! sh "$root/scripts/demo.sh" "$tmp/run" >"$out" 2>&1; then
-	echo "FAIL the demo did not run to its end"
-	sed 's/^/    | /' "$out"
-	exit 1
-fi
-
-# From here on, grep is a stand-in for macOS's grep, which runs out of memory when it is given a
-# receipt with two signatures, a line of about 8 KB, as its pattern, over a file that holds it. The
-# stand-in refuses either: a pattern, or a line of a file it reads, longer than 4096 characters. It
-# is the system's grep otherwise, so this test fails on Linux too when it gives grep a receipt. 4096
-# is the stand-in's limit, not macOS's: it is past every line placket prints here, and short of
-# every receipt of the committed demo journal. A refusal fails the test, even where a grep's status
-# alone would pass a check. Every grep below reads files, never standard input. GitHub's macos job
-# runs the modules' Go tests, not this test, so the stand-in is what holds this test to macOS's grep
-# in CI.
+# grep is a stand-in for macOS's grep, which runs out of memory when it is given a receipt with two
+# signatures, a line of about 8 KB, as its pattern, over a file that holds it. The stand-in refuses
+# either: a pattern, or a line of a file it reads, longer than 4096 characters. It is the system's
+# grep otherwise, so this test fails on Linux too when it gives grep a receipt. 4096 is the
+# stand-in's limit, not macOS's: it is past every line placket prints here, and short of every
+# receipt of the committed demo journal. A refusal fails the test at its exit, even where a grep's
+# status alone would pass a check. Every grep below reads files, never standard input. GitHub's
+# macos job runs the modules' Go tests, not this test, so the stand-in is what holds this test to
+# macOS's grep in CI.
 grep() {
 	for a in "$@"; do
 		if [ "${#a}" -gt 4096 ] || { [ -f "$a" ] && ! awk 'length($0) > 4096 { exit 1 }' "$a"; }; then
@@ -51,12 +49,26 @@ refused() {
 	fi
 }
 
+# With the argument refusal, the test only gives the stand-in a receipt as its pattern, in a check
+# that passes on grep's status alone, and ends. The test below runs itself so and must fail: a
+# refusal fails the test by its exit status, not only by the line refused prints.
+if [ "${1-}" = refusal ]; then
+	if ! grep -q -x -F "$(head -n 1 "$receipts")" "$tmp/short" 2>/dev/null; then
+		echo "ok   the short file does not hold the receipt"
+	fi
+	exit 0
+fi
+
+if ! sh "$root/scripts/demo.sh" "$tmp/run" >"$out" 2>&1; then
+	echo "FAIL the demo did not run to its end"
+	sed 's/^/    | /' "$out"
+	exit 1
+fi
+
 # The stand-in refuses both ways, and marks the refusal so that refused fails the test: the committed
 # journal's first receipt as the pattern over a short file, and the journal as the file with a short
 # pattern. Each refusal's mark is removed after its check, so only a refusal of the checks below fails
 # the test at its end. The receipt must be past the stand-in's limit for either check to mean anything.
-receipts=$root/scripts/demo/journal/receipts.jsonl
-printf 'a short line\n' >"$tmp/short"
 if [ "$(head -n 1 "$receipts" | awk '{ print length($0) }')" -le 4096 ]; then
 	echo "FAIL the committed journal's first receipt is 4096 characters or shorter, so the stand-in grep cannot be checked on it"
 	failed=1
@@ -75,6 +87,15 @@ for way in pattern file; do
 	fi
 	rm -f "$tmp/grep-refused"
 done
+sh "$0" refusal >"$tmp/refusal" 2>&1
+status=$?
+if [ "$status" -ne 0 ] && command grep -q '^FAIL the test gave grep a line longer' "$tmp/refusal"; then
+	echo "ok   a refusal of the stand-in grep fails the test, though its check printed ok"
+else
+	echo "FAIL a refusal of the stand-in grep did not fail the test (status $status)"
+	sed 's/^/    | /' "$tmp/refusal"
+	failed=1
+fi
 
 # The lines each step prints, in order: an extended regular expression a line must match, each one
 # after the line the one before it matched.
@@ -274,5 +295,4 @@ else
 	diff "$tmp/show" "$tmp/shown" | sed 's/^/    > /'
 	failed=1
 fi
-refused || failed=1
 [ "$failed" -eq 0 ]
