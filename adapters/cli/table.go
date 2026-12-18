@@ -362,9 +362,9 @@ var table = []Row{
 			"Its entry says the same in `queued`, `true` or `false`; with no `held/` in the journal's directory, the line ends at the receipt id and the entry has no `queued`. A copy of the journal holds `held/` whole or not at all: a `held/` with its files removed makes every unrecorded delivery read as `handed-out`. " +
 			"`missing`: an envelope a state directory kept that no receipt echoes for its key, by `seq`. " +
 			"`unkept`: a release a state directory recorded in `delivered.jsonl` and does not keep in `kept.jsonl`. A line of `kept.jsonl` keeps it when `released --kept` would take that line for it. " +
-			"A fetch leaves a release unkept when it writes its line to `delivered.jsonl` and none to `kept.jsonl`: one cut short between the two files, or a `get` with neither `--keep` nor `--all` that writes the body where it was asked, as every `get` of `placket mcp` does, since that never keeps. " +
-			"`get --all` keeps each delivery it fetches, and a `get` that cannot write a body keeps it, with error file kept, so neither leaves a release unkept. " +
-			"For an unkept release the state directory does not hold its body, but a copy elsewhere may: what `get` printed, or the file `get --out` wrote. " +
+			"A fetch leaves a release unkept when it writes its line to `delivered.jsonl` and none to `kept.jsonl`: one cut short between the two files, a `get` with neither `--keep` nor `--all` that writes the body where it was asked, or any call of the `get` tool of `placket mcp`, which never keeps. " +
+			"`get --all` keeps each delivery it fetches, and a `get` that cannot write a body keeps it and ends `error file kept`, so neither leaves a release unkept unless writing `kept.jsonl` fails too. " +
+			"For an unkept release the state directory does not hold its body, but a copy elsewhere may: what `get` printed, the file `get --out` wrote, or what the `get` tool of `placket mcp` returned. " +
 			"A state directory's `kept.jsonl` that cannot be read is an error naming it, as its `delivered.jsonl` is. " +
 			"`reconcile` reads the journal and the state directories without their locks, so on a running window a fetch under way can show as `handed-out`, or as `unkept`, until it ends: run it again before giving again.",
 		Usage: "--mediator <file> --accord <id> --card <hash> --receipts <dir> --kept <dir>...",
