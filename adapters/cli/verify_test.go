@@ -1154,6 +1154,10 @@ func TestVerifyAccordWithoutItsPrefix(t *testing.T) {
 	if r.code != 3 || r.stderr != form+"error usage\n" {
 		t.Fatalf("verify --accord without sha256: and no --founding: %v", r)
 	}
+	r = run(t, env(), "verify", "--accord", hex, "--founding", set)
+	if r.code != 3 || r.stderr != form+"usage: placket verify: --receipts is required\nerror usage\n" {
+		t.Fatalf("verify --accord without sha256: and no --receipts: %v", r)
+	}
 	r = run(t, env(), "verify", "--accord", "sha256:"+hex, "--receipts", journal, "--founding", set)
 	if r.code != 0 || !slices.Contains(r.lines(), "valid: 13 receipts signed by mediator "+strings.TrimSpace(string(med))) {
 		t.Fatalf("verify --accord sha256:: %v", r)

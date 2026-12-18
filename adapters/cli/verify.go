@@ -167,15 +167,15 @@ func verifyCommand(r *run, args []string) int {
 	var opens many
 	fs.list(&opens, flagOpen)
 	viewFile := fs.text(flagView)
-	if !r.parse(fs, args) {
+	if !r.parseFlags(fs, args) {
 		return r.tool(codeUsage)
 	}
 	// An id copied without its sha256: founds nothing: say what an Accord id is before whatever refusal
-	// follows.
+	// follows, a flag that is required and missing included.
 	if *accordFlag != "" && !strings.HasPrefix(*accordFlag, canonical.HashPrefix) {
 		fmt.Fprintln(r.stderr, LineAccordForm)
 	}
-	if (*med == "") == (*accordFlag == "") || (*accordFlag != "" && *setPath == "") ||
+	if !r.required(fs, fs.required()...) || (*med == "") == (*accordFlag == "") || (*accordFlag != "" && *setPath == "") ||
 		(*successor != "" && *accordFlag == "") || ((*accFile != "" || len(opens) > 0 || *viewFile != "") && *setPath == "") ||
 		(*viewFile != "" && *subset) {
 		return r.tool(codeUsage)
