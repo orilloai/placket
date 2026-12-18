@@ -343,3 +343,105 @@ func TestVerifyCountsDecisionsOutsideASubset(t *testing.T) {
 		t.Fatalf("without the answer calls: %v\nwant %q", r, want)
 	}
 }
+
+// TestVerifyCountsDecisionsOutsideASubsetUnderTheCallsSigner verifies, with --subset and the founding
+// set, two subsets of the journal of an Accord whose applier is a decider too, both their bindings
+// ending at T: three questions asked a second before T and, at T, the first declined and the second
+// accepted, each by the answerer that is not the first, whose closing is from the first answerer. One
+// subset holds the third question's ask and the decline's closing, the other the third question's
+// ask and the accept's release alone, its closing left out too. In each the decision outside it
+// counts under the key that signed the call given, whose typed hash its receipt names: one decision
+// by the second answerer, none by the first. With the answer calls removed, neither is counted
+// (commands-8, verify-1, maybe-4).
+func TestVerifyCountsDecisionsOutsideASubsetUnderTheCallsSigner(t *testing.T) {
+	t.Parallel()
+	const until = "2098-01-01T00:00:00Z"
+	end, err := time.Parse(time.RFC3339, until)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := newAccordUntil(t, nil, map[string][]string{"applier": {"decider"}}, map[string]string{"decider": until, "applier": until},
+		"proposer", "applier", "decider")
+	var now atomic.Int64
+	now.Store(end.Unix() - 1)
+	e := env()
+	e.Now = func() time.Time { return time.Unix(now.Load(), 0).UTC() }
+	a.startIn(t, e)
+	give := func(text string) string {
+		t.Helper()
+		r := run(t, e, a.as("proposer", "give", "--to", a.refs["applier"], "--kind", "proposal", "--text", text, "--keep")...)
+		if r.code != 4 {
+			t.Fatalf("give: %v", r)
+		}
+		return last(r.stdout)
+	}
+	declined, accepted := give("Declined outside."), give("Accepted outside.")
+	give("Left open inside.")
+	first, second := "applier", "decider"
+	if canonical.Less(a.refs["decider"], a.refs["applier"]) {
+		first, second = second, first
+	}
+	now.Store(end.Unix())
+	// The comment crosses to the asker when the decliner's terms let it give one, and is blocked
+	// otherwise; either way the question closes declined, and the comment has its receipt.
+	if r := run(t, e, a.as(second, "decline", "--question", declined, "--comment", "No.")...); (r.code != 0 && r.code != 1) ||
+		!strings.HasPrefix(r.stderr, "block declined ") {
+		t.Fatalf("decline: %v", r)
+	}
+	if r := run(t, e, a.as(second, "answer", "--question", accepted)...); r.code != 0 {
+		t.Fatalf("answer: %v", r)
+	}
+	if ids := journalIDs(t, a, a.journal()); len(ids) != 7 {
+		t.Fatalf("the journal holds %d receipts, want 7", len(ids))
+	}
+	list, err := os.ReadFile(filepath.Join(a.journal(), "receipts.jsonl"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	answers, err := os.ReadFile(filepath.Join(a.journal(), "answers.jsonl"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	all := strings.SplitAfter(string(list), "\n")
+	afterUntil := func(r result) []string {
+		var out []string
+		for _, l := range r.lines() {
+			if strings.HasPrefix(l, "after until: ") {
+				out = append(out, l)
+			}
+		}
+		return out
+	}
+	want := []string{fmt.Sprintf(cli.LineAfterUntil, 1, a.refs[second], until)}
+	b, err := json.Marshal([]map[string]any{{"actor": a.refs[second], "until": until, "decisions": 1, "line": want[0]}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		name    string
+		outside string
+	}{
+		{"the decline's closing", all[3]},
+		{"the accept's release without its closing", all[6]},
+	} {
+		subset := t.TempDir()
+		if err := os.WriteFile(filepath.Join(subset, "receipts.jsonl"), []byte(all[2]+c.outside), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(subset, "answers.jsonl"), answers, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		r := verifyAccord(t, a, subset, "--subset")
+		if r.code != 0 || !slices.Contains(r.lines(), fmt.Sprintf(cli.LineOutsideSubset, 1)) || !slices.Equal(afterUntil(r), want) {
+			t.Fatalf("%s outside the subset: %v\nwant %q", c.name, r, want)
+		}
+		is(t, object(t, verifyAccord(t, a, subset, "--subset", "--json")), "afterUntil", string(b))
+
+		if err := os.Remove(filepath.Join(subset, "answers.jsonl")); err != nil {
+			t.Fatal(err)
+		}
+		if r := verifyAccord(t, a, subset, "--subset"); r.code != 0 || len(afterUntil(r)) != 0 {
+			t.Fatalf("%s outside the subset, without the answer calls: %v", c.name, r)
+		}
+	}
+}
