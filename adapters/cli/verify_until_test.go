@@ -18,11 +18,12 @@ import (
 // TestVerifyCountsDecisionsAfterABindingEnded verifies the journal of an Accord whose decider's and
 // proposer's bindings end at T, on the window's clock: a question asked and accepted a second before
 // T, a question asked a second before T and accepted at T, and a question asked a second before T
-// and cancelled by its asker at T, and, the window stopped and started again, a question asked and
-// accepted at T. It exits 0 with the full conforms and claim lines, and after the
+// and cancelled by its asker at T, and, the window stopped and started again a minute after T, a
+// question asked and accepted then. It exits 0 with the full conforms and claim lines, and after the
 // decision lines one line per member in actor-reference order: four decisions by the decider, the
-// accepts at T and their releases, and one by the proposer, its cancel, each at or after its binding's
-// until T; the decisions a second before T, and the gives the terms decided, are not counted. With
+// accept at T, the accept a minute after T and their releases, and one by the proposer, its cancel,
+// each at or after its binding's until T; the decisions a second before T, and the gives the terms
+// decided, are not counted. With
 // the answer calls removed, so every decision is unwitnessed, the lines are the same, the cancel
 // still the asker's though its receipt is from the first answerer. The --json object holds them
 // under afterUntil. The journal as it stood before T prints no such line and its afterUntil is
@@ -62,9 +63,10 @@ func TestVerifyCountsDecisionsAfterABindingEnded(t *testing.T) {
 	now.Store(end.Unix())
 	closeAs("decider", "answer", across)
 	closeAs("proposer", "cancel", withdrawn)
-	// The window is stopped and started again at T, and founds at the recorded founding time: a
-	// question asked then is accepted too.
+	// The window is stopped, and started again a minute after T, and founds at the recorded founding
+	// time: a question asked then is accepted too, strictly after T.
 	w.stop(t)
+	now.Store(end.Unix() + 60)
 	a.startIn(t, e)
 	closeAs("decider", "answer", give("After a restart."))
 
@@ -215,4 +217,80 @@ func TestVerifyCountsADecisionUnderWhoMadeIt(t *testing.T) {
 		t.Fatalf("an unwitnessed decline, want no after until line: %v", r)
 	}
 	is(t, object(t, verifyAccord(t, a, bare, "--json")), "afterUntil", "[]")
+}
+
+// TestVerifyCountsDecisionsOutsideASubset verifies, with --subset and the founding set, part of the
+// journal of an Accord whose decider's and proposer's bindings end at T: three questions asked a
+// second before T and, a minute after T, the first accepted, the second cancelled by its asker and
+// the third accepted. The subset starts at the third question, so the first accept, its release and
+// the cancel are outside it, their questions left out. Each is still counted under who made it, read
+// from its own receipt: the accept under its from, its release under the from of the accept that
+// names the same answer, and the cancel under its to, the asker. The after-until lines are the same
+// as for the whole journal: four decisions by the decider and one by the proposer, and the subset's
+// line says three decisions were not checked (commands-8, verify-1).
+func TestVerifyCountsDecisionsOutsideASubset(t *testing.T) {
+	t.Parallel()
+	const until = "2098-01-01T00:00:00Z"
+	end, err := time.Parse(time.RFC3339, until)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := newAccordUntil(t, nil, nil, map[string]string{"decider": until, "proposer": until}, "proposer", "applier", "decider")
+	var now atomic.Int64
+	now.Store(end.Unix() - 1)
+	e := env()
+	e.Now = func() time.Time { return time.Unix(now.Load(), 0).UTC() }
+	a.startIn(t, e)
+	give := func(text string) string {
+		t.Helper()
+		r := run(t, e, a.as("proposer", "give", "--to", a.refs["applier"], "--kind", "proposal", "--text", text, "--keep")...)
+		if r.code != 4 {
+			t.Fatalf("give: %v", r)
+		}
+		return last(r.stdout)
+	}
+	closeAs := func(who, how, q string) {
+		t.Helper()
+		if r := run(t, e, a.as(who, how, "--question", q)...); r.code != 0 {
+			t.Fatalf("%s %s: %v", who, how, r)
+		}
+	}
+	accepted, withdrawn, kept := give("Accepted outside."), give("Withdrawn outside."), give("Accepted inside.")
+	now.Store(end.Unix() + 60)
+	closeAs("decider", "answer", accepted)
+	closeAs("proposer", "cancel", withdrawn)
+	closeAs("decider", "answer", kept)
+	if ids := journalIDs(t, a, a.journal()); len(ids) != 8 {
+		t.Fatalf("the journal holds %d receipts, want 8", len(ids))
+	}
+	decider, proposer := a.refs["decider"], a.refs["proposer"]
+	want := []string{fmt.Sprintf(cli.LineAfterUntil, 4, decider, until), fmt.Sprintf(cli.LineAfterUntil, 1, proposer, until)}
+	if canonical.Less(proposer, decider) {
+		want[0], want[1] = want[1], want[0]
+	}
+	afterUntil := func(r result) []string {
+		var out []string
+		for _, l := range r.lines() {
+			if strings.HasPrefix(l, "after until: ") {
+				out = append(out, l)
+			}
+		}
+		return out
+	}
+	if r := verifyAccord(t, a, a.journal()); r.code != 0 || !slices.Equal(afterUntil(r), want) {
+		t.Fatalf("the whole journal: %v\nwant %q", r, want)
+	}
+
+	list, err := os.ReadFile(filepath.Join(a.journal(), "receipts.jsonl"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	subset := t.TempDir()
+	if err := os.WriteFile(filepath.Join(subset, "receipts.jsonl"), []byte(strings.Join(strings.SplitAfter(string(list), "\n")[2:], "")), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	r := verifyAccord(t, a, subset, "--subset")
+	if r.code != 0 || !slices.Contains(r.lines(), fmt.Sprintf(cli.LineOutsideSubset, 3)) || !slices.Equal(afterUntil(r), want) {
+		t.Fatalf("decisions outside the subset: %v\nwant %q", r, want)
+	}
 }
