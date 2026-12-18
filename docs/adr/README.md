@@ -30,3 +30,4 @@ A new record takes the next free number, from 0015 on, and adds its row here. A 
 | [0020](0020-two-signatures-on-every-receipt.md) | Two signatures on every receipt: protocol 0.2 | formats |
 | [0021](0021-identity-and-custody-in-bindings.md) | Identity and custody in bindings | formats |
 | [0022](0022-a-judges-call-has-its-own-receipt.md) | A judge's call has its own receipt | formats |
+| [0023](0023-watch-offers-a-change-only-where-it-can-cross.md) | Watch offers a change only where it can cross | adapters |

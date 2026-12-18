@@ -54,7 +54,7 @@ placket verify --accord REVIEW --founding "$d/handoff-review/founding.json" --ac
 	--receipts "$d/handoff-review/journal" $(opens review)
 ```
 
-Each prints `valid: <n> receipts signed by mediator <key>` and `conforms: every decision is one this Accord let its decider make`. Both name the same mediator key, the one `init` wrote for both Accords. The two journals are still checked apart: each Accord's receipts say nothing of the other's.
+Each prints `valid: 1 receipt signed by mediator <key>` and `conforms: every decision is one this Accord let its decider make`. Both name the same mediator key, the one `init` wrote for both Accords. The two journals are still checked apart: each Accord's receipts say nothing of the other's.
 
 ## Next
 

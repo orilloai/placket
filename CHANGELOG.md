@@ -12,6 +12,13 @@ This file covers the tool and its Go API. Changes to the protocol's frozen forma
 
 - `reconcile` says where an unrecorded delivery is: each `unrecorded` line ends `queued` while the journal's `held/` still holds it, or `handed-out` once `held/` no longer holds it and the state directory has no line of it in `delivered.jsonl`; its `--json` entry says the same in `queued`. It reads only the names in `held/`, never a body, and with no `held/` it says neither. A `handed-out` delivery is in neither the journal nor the state directory, but a copy may be elsewhere, such as a file `get --out` wrote or the giver's own part from `give --keep`: look for one before giving again. A new list, `unkept`, names each release a state directory recorded in `delivered.jsonl` and does not keep in `kept.jsonl`, as after a fetch cut short between the two, or a `get` without `--keep`, as every `get` of `placket mcp` is. Before, a release handed out and never recorded was listed under the same word as one still queued, and one recorded and not kept was listed nowhere. `nothing to reconcile` now also needs `unkept` empty, and `reconcile` reads each state directory's `kept.jsonl`, so one it cannot read is an error, as `delivered.jsonl` already is.
 
+### Fixed
+
+- `placket watch` prints a question's `placket change` line only where the watched key's kept view lets a changed version cross to the asker, so the `merge` example no longer offers a change its terms block. With no usable view kept it prints the line as before, and `watch --json` keeps all three lines in `commands`. Decision record 0023 says why.
+- `placket init` says which label the labels config holds already, and to give another `--label`, and with `--dir` an empty directory, on the line before `error label-taken`. The sentence for `label-taken` in the references and in `placket mcp`'s error text names that way forward too. The exit code and the code are unchanged.
+- `placket verify` counts one in the singular: `valid: 1 receipt`, `of 1 member` and `1 decision not checked: its question is not in the subset`, on standard error and in the `--json` members that hold those lines. `receiptCount` is unchanged.
+- `placket verify --accord` given an id without `sha256:`, such as the hex alone, says what an Accord id is on the line before its refusal. The refusal, its exit code and its `--json` object are unchanged.
+
 ## [0.2.0] - 2026-12-11
 
 ### Changed

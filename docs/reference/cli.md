@@ -694,7 +694,7 @@ Two kinds of code follow another and are not listed here. After `error verify`, 
 | `adapters/client` | `asked` | What the window shows of the question is not the part its ask's receipt names, so nothing was signed; list the questions again. |
 | `adapters/client` | `bad-config` | The labels config is not in its format; fix mediators.json against api/config/mediators.json. |
 | `adapters/client` | `envelope` | The envelope could not be signed; check the key file holds a key. |
-| `adapters/client` | `label-taken` | Two entries of the labels config have one label; give each entry its own label. |
+| `adapters/client` | `label-taken` | Two entries of the labels config have one label, or placket init would add a label the config holds already; give each entry its own label, or give init another --label, and with --dir an empty directory. |
 | `adapters/client` | `mediator-collision` | Two entries of the labels config use one socket for two Accords, one state directory, or one Accord id with no label; give each its own socket, key or label. |
 | `adapters/client` | `rand` | The source of randomness failed; call again. |
 | `adapters/client` | `reply` | The window's reply is not what the call asked for; check the socket reaches this Accord's window. |

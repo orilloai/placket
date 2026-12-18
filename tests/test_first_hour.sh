@@ -117,11 +117,11 @@ if [ "${1:-}" = --entry ]; then
 			placket verify --accord "$(echo "$a" | jq -r .accord)" --founding "$d/$label/founding.json" \
 				--acceptances "$d/$label/acceptances.json" --receipts "$d/$label/journal" $opens >verify.out 2>verify.err ||
 				die "verify $label: $(cat verify.err)"
-			grep -q '^valid: [0-9]* receipts signed by mediator ed25519:[0-9a-f]*$' verify.err || die "verify $label printed no valid line: $(cat verify.err)"
+			grep -q '^valid: [0-9]* receipts\{0,1\} signed by mediator ed25519:[0-9a-f]*$' verify.err || die "verify $label printed no valid line: $(cat verify.err)"
 			grep -qx 'conforms: every decision is one this Accord let its decider make' verify.err ||
 				die "verify $label printed no conforms line: $(cat verify.err)"
-			say "verify $label: $(sed -n 's/^\(valid: [0-9]* receipts\) .*/\1/p' verify.err), conforms"
-			sed -n 's/^valid: [0-9]* receipts signed by mediator //p' verify.err >>mediators
+			say "verify $label: $(sed -n 's/^\(valid: [0-9]* receipts\{0,1\}\) .*/\1/p' verify.err), conforms"
+			sed -n 's/^valid: [0-9]* receipts\{0,1\} signed by mediator //p' verify.err >>mediators
 			i=$((i + 1))
 		done
 	}

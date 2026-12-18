@@ -46,7 +46,7 @@ The give returns the question's id: the terms ask you.
 
 ## 5. Answer
 
-Run the `placket watch` line `init` printed, `placket watch --label merge-person`. It prints each new question with the lines that answer it. Read the merge the agent proposed with `placket questions --label merge-person`, check the pull request at that head yourself, and run the `placket answer` line to accept it, or `placket decline` with `--comment` to refuse it. `watch` prints a `placket change` line for every question; on a merge, a changed body no longer matches the agent's terms, so the window blocks it, `no-match`, and the question closes as a decline would.
+Run the `placket watch` line `init` printed, `placket watch --label merge-person`. It prints each new question with the lines that answer it. Read the merge the agent proposed with `placket questions --label merge-person`, check the pull request at that head yourself, and run the `placket answer` line to accept it, or `placket decline` with `--comment` to refuse it.
 
 ## 6. Apply
 
