@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"maps"
 	"net"
 	"os"
 	"path/filepath"
@@ -317,9 +318,16 @@ func TestWatchOffersChangeOnlyWhereTheViewLetsItCross(t *testing.T) {
 		ID       string
 		Commands map[string]string
 	}
-	if len(l) != 2 || l[1] != `{"exit":0}` || json.Unmarshal([]byte(l[0]), &o) != nil ||
-		o.Commands["change"] != "placket change --label merge-person --question "+o.ID+" --text TEXT" || len(o.Commands) != 3 {
+	if len(l) != 2 || l[1] != `{"exit":0}` || json.Unmarshal([]byte(l[0]), &o) != nil {
 		t.Fatalf("watch --json on merge printed %q", l)
+	}
+	at := "--label merge-person --question " + o.ID
+	if want := map[string]string{
+		"answer":  "placket answer " + at,
+		"change":  "placket change " + at + " --text TEXT",
+		"decline": "placket decline " + at + " --comment TEXT",
+	}; !maps.Equal(o.Commands, want) {
+		t.Fatalf("watch --json on merge: commands %q, want %q", o.Commands, want)
 	}
 
 	// A decider whose view has the changed version to the proposer asked.
