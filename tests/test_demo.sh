@@ -23,6 +23,22 @@ if ! sh "$root/scripts/demo.sh" "$tmp/run" >"$out" 2>&1; then
 	exit 1
 fi
 
+# From here on, grep is a stand-in for macOS's grep, which runs out of memory on a long line, such
+# as a receipt with two signatures. It refuses a pattern or a line of a file it is given longer than
+# 4096 bytes, and is the system's grep otherwise, so this test fails on Linux too when it gives grep
+# a receipt. 4096 is the stand-in's limit, not macOS's: it is past every line placket prints here,
+# and short of every receipt of the committed demo journal. Every grep below reads files, never
+# standard input.
+grep() {
+	for a in "$@"; do
+		if [ "${#a}" -gt 4096 ] || { [ -f "$a" ] && ! awk 'length($0) > 4096 { exit 1 }' "$a"; }; then
+			echo "grep: out of memory (the test's stand-in for macOS's grep: a line longer than 4096 bytes)" >&2
+			return 2
+		fi
+	done
+	command grep "$@"
+}
+
 # The lines each step prints, in order: an extended regular expression a line must match, each one
 # after the line the one before it matched.
 want='^== 1\.
