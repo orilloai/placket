@@ -591,7 +591,7 @@ func TestJSONAShownReceiptAndAVerifiedJournal(t *testing.T) {
 	o = object(t, r)
 	members(t, o, "exit", "receiptCount", "mediator", "accord", "card", "operator", "runs", "module", "judges", "members", "counts",
 		"questionsClosed", "questionsOpen", "releases", "blockedReleases", "predicates", "claim", "notClaimed",
-		"valid", "conforms", "complete", "decisions", "custody", "starts", "unmatched", "terms", "seals", "views")
+		"valid", "conforms", "complete", "decisions", "afterUntil", "custody", "starts", "unmatched", "terms", "seals", "views")
 	ann, bob := `{"actor":`+quote(a.refs["ann"])+`,"principal":`+quote(a.refs["principal"])+`,"roles":["peer"]}`,
 		`{"actor":`+quote(a.refs["bob"])+`,"principal":`+quote(a.refs["principal"])+`,"roles":["peer"]}`
 	if canonical.Less(a.refs["bob"], a.refs["ann"]) {
@@ -612,7 +612,7 @@ func TestJSONAShownReceiptAndAVerifiedJournal(t *testing.T) {
 	o = object(t, run(t, env(), "verify", "--mediator", a.keys(t, "mediator"), "--receipts", a.journal(), "--json"))
 	members(t, o, "exit", "receiptCount", "mediator", "accord", "card", "counts",
 		"questionsClosed", "questionsOpen", "releases", "blockedReleases", "predicates", "claim", "notClaimed",
-		"valid", "conforms", "complete", "decisions", "starts", "unmatched")
+		"valid", "conforms", "complete", "decisions", "afterUntil", "starts", "unmatched")
 
 	bad := []string{"verify", "--mediator", a.keys(t, "ann"), "--receipts", a.journal()}
 	plain = run(t, env(), bad...)

@@ -234,8 +234,8 @@ func TestVerifyOneBody(t *testing.T) {
 }
 
 // TestVerifyJSONHoldsTheLines verifies the journal with --json: the object's valid, conforms,
-// complete and custody are the lines it prints, and decisions holds each decision line by its
-// receipt (commands-8, U26).
+// complete and custody are the lines it prints, decisions holds each decision line by its receipt,
+// and afterUntil is empty, since no decision came after its binding ended (commands-8, U26).
 func TestVerifyJSONHoldsTheLines(t *testing.T) {
 	t.Parallel()
 	a, _ := accepted(t)
@@ -259,6 +259,7 @@ func TestVerifyJSONHoldsTheLines(t *testing.T) {
 	}
 	is(t, o, "unmatched", "0")
 	is(t, o, "starts", "[]")
+	is(t, o, "afterUntil", "[]")
 }
 
 // TestVerifyCustody verifies a journal whose founding set has the operator principal of two of

@@ -155,6 +155,13 @@ const (
 	LineTermsDecided     = "terms decided %d"
 	LineUnmatched        = "answer calls matching no receipt %d"
 	LineBody             = "body: the part of receipt %s is the one it names"
+	// LineAfterUntil is the line of one member that made a decision at or after its binding's until:
+	// the count of those decisions, the member and that until. Founding alone reads until
+	// (setup-contract-2), so the line changes neither the conforms line nor the exit code
+	// (commands-8).
+	LineAfterUntil = "after until: %d decisions by %s came at or after its binding's until %s, which founding alone checks"
+	// LineAfterUntilOne is LineAfterUntil for one decision.
+	LineAfterUntilOne = "after until: %d decision by %s came at or after its binding's until %s, which founding alone checks"
 	// The lines of a member's own view check (verify-2): each receipt of the viewer's against its row,
 	// the row in the product's words, and the line of the whole.
 	LineViewOfMatches  = "view of %s: receipts.jsonl line %d receipt %s matches %s"

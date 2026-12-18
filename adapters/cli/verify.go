@@ -134,8 +134,10 @@ func closeOf(list []receipts.Verified) (string, string) {
 // with a founding set the operator, the module and its judges, each member, custody and what the
 // policy supersedes, and without one the line that says they are not shown; the counts of verdicts,
 // questions and releases; each chain a subset starts late; one line per receipt the terms did not
-// decide, with a founding set; the count of the others and of the calls matching no receipt; and the
-// valid, conforms and complete lines, the body line, the claim and the scope line. The claim is
+// decide, with a founding set, and one per member that made a decision at or after its binding's
+// until, a decision a subset leaves unchecked included, which changes neither the conforms line nor
+// the exit code; the count of the others and of the calls matching no receipt; and the valid,
+// conforms and complete lines, the body line, the claim and the scope line. The claim is
 // ClaimVerified when the conforms line is LineConforms and the list holds no judgment receipt,
 // ClaimVerifiedJudged when it is and the list holds one, and ClaimSigned otherwise. A validity
 // failure prints its code and line and none of these, and so does a delivery that is not one by its
@@ -431,12 +433,32 @@ func verifyCommand(r *run, args []string) int {
 	}
 	decisions := []any{}
 	terms, outside := 0, 0
+	// The decisions each member made at or after its binding's until, by the member (commands-8).
+	var untils map[string]string
+	if a != nil {
+		untils = untilOf(set)
+	}
+	late := map[string]int{}
+	calls := callsByID(answers)
 	// The closing of each question, by the question's index: an unwitnessed release names the roles
 	// of its closing's from, the answerer, not of its own, the asker.
 	closings := map[int]receipts.Statement{}
+	// In a subset, the from of each closing by an answer whose question is not in it, by the answer:
+	// an accept's or a change's release names the same answer, and is linked to it by nothing else.
+	// madeBy reads a cancel's asker and a decline's no one from the receipt itself.
+	outsideBy := map[string]string{}
 	for i, pl := range sub.Places {
-		if pl.Role == receipts.RoleClosing {
+		switch p := st[i].Predicate; {
+		case pl.Role == receipts.RoleClosing:
 			closings[pl.Question] = st[i]
+		case pl.Role == receipts.RoleOutside && p.Kind == receipts.KindResolution && p.By.Decider == receipts.ByAnswer:
+			outsideBy[p.By.Answer] = p.From
+		}
+	}
+	count := func(d conform.Decision, answerer string) {
+		s := st[d.Index]
+		if by := madeBy(s, d, calls, answerer); by != "" && ended(untils[by], s.Predicate.At) {
+			late[by]++
 		}
 	}
 	for _, d := range report.Decisions {
@@ -445,14 +467,39 @@ func verifyCommand(r *run, args []string) int {
 			terms++
 		case !d.Checked && *subset:
 			outside++
+			// A decision whose question is not in the subset is not checked, but a call given that
+			// its receipt names by typed hash, and its own receipt, still say who made it: the call's
+			// signer; or a cancel's to, a change's release its own from, and for an accept or a
+			// change, and an accept's release, the from of the accept or change in the subset that
+			// names the same answer.
+			if s := st[d.Index]; a != nil {
+				if from, ok := pinnedCall(calls, s, a.Member); ok {
+					if ended(untils[from], s.Predicate.At) {
+						late[from]++
+					}
+				} else {
+					count(d, outsideBy[d.By.Answer])
+				}
+			}
 		case a != nil:
 			answerer := st[d.Index].Predicate.From
 			if pl := sub.Places[d.Index]; pl.Role == receipts.RoleRelease {
 				answerer = closings[pl.Question].Predicate.From
 			}
-			l := decisionLine(a, st[d.Index], d, answers, answerer)
+			l := decisionLine(a, st[d.Index], d, calls, answerer)
 			fmt.Fprintln(r.stderr, l)
 			decisions = append(decisions, map[string]any{memberReceiptID: st[d.Index].ID, "line": l})
+			count(d, answerer)
+		}
+	}
+	afterUntil := []any{}
+	if a != nil {
+		for _, m := range a.Members() {
+			if late[m] > 0 {
+				l := fmt.Sprintf(oneOrMany(late[m], LineAfterUntilOne, LineAfterUntil), late[m], m, untils[m])
+				fmt.Fprintln(r.stderr, l)
+				afterUntil = append(afterUntil, map[string]any{"actor": m, "until": untils[m], "decisions": late[m], "line": l})
+			}
 		}
 	}
 	if *subset {
@@ -509,7 +556,7 @@ func verifyCommand(r *run, args []string) int {
 		"counts":          map[string]int{WordPass: n[string(composition.Pass)], WordBlock: n[string(composition.Block)], WordAsk: n[string(composition.Escalate)]},
 		"questionsClosed": closed, "questionsOpen": n[string(composition.Escalate)] - closed, "releases": released, "blockedReleases": blocked,
 		"predicates": predicates, memberClaim: claim, memberNotClaimed: Scope,
-		"valid": valid, "conforms": conforms, "complete": complete, "decisions": decisions, "starts": starts, "unmatched": report.Unmatched,
+		"valid": valid, "conforms": conforms, "complete": complete, "decisions": decisions, "afterUntil": afterUntil, "starts": starts, "unmatched": report.Unmatched,
 	} {
 		r.put(name, v)
 	}
@@ -576,7 +623,7 @@ func validity(mediatorKeys []byte, list [][]byte, subset bool) (receipts.Subset,
 // unwitnessed answer names the roles the answerer's binding gives it, the answerer being the from
 // of the question's closing, since the question's rule is not known when the terms are sealed. A
 // call is read only in its canonical bytes, as conform matches it.
-func decisionLine(a *setup.Accord, s receipts.Statement, d conform.Decision, answers [][]byte, answerer string) string {
+func decisionLine(a *setup.Accord, s receipts.Statement, d conform.Decision, calls map[string][]byte, answerer string) string {
 	switch d.By.Decider {
 	case receipts.ByJudge:
 		return fmt.Sprintf(LineByJudge, s.ID, d.By.Judge)
@@ -592,21 +639,121 @@ func decisionLine(a *setup.Accord, s receipts.Statement, d conform.Decision, ans
 	if d.Witness == conform.Contradicted {
 		return fmt.Sprintf(LineContradicted, s.ID)
 	}
-	if d.Witness == conform.Witnessed {
-		for _, b := range answers {
-			if c, err := canonical.Form(b); err != nil || !bytes.Equal(c, b) || answer.ID(b) != d.By.Answer {
-				continue
-			}
-			if c, err := answer.Read(b); err == nil {
-				return fmt.Sprintf(LineWitnessed, s.ID, c.From, a.Principal(c.From), strings.Join(a.Roles(c.From), ","))
-			}
-		}
+	if c, ok := witnessedCall(calls, d); ok {
+		return fmt.Sprintf(LineWitnessed, s.ID, c.From, a.Principal(c.From), strings.Join(a.Roles(c.From), ","))
 	}
 	if s.Predicate.Reason == receipts.ReasonCancelled {
 		return fmt.Sprintf(LineUnwitnessedCancel, s.ID)
 	}
 	return fmt.Sprintf(LineUnwitnessed, s.ID, strings.Join(a.Roles(answerer), ","))
 }
+
+// callsByID is the calls given by typed hash, each the first given with it, read once as conform
+// reads them: a call counts only in its canonical bytes (verify-3), since a copy re-encoded with
+// other whitespace or member order would have the same hash.
+func callsByID(answers [][]byte) map[string][]byte {
+	out := map[string][]byte{}
+	for _, b := range answers {
+		if c, err := canonical.Form(b); err != nil || !bytes.Equal(c, b) {
+			continue
+		}
+		if id := answer.ID(b); out[id] == nil {
+			out[id] = b
+		}
+	}
+	return out
+}
+
+// witnessedCall is the call given that witnesses the answer that made decision d, and whether there
+// is one, from the calls given by typed hash.
+func witnessedCall(calls map[string][]byte, d conform.Decision) (answer.Call, bool) {
+	b, ok := calls[d.By.Answer]
+	if d.Witness != conform.Witnessed || !ok {
+		return answer.Call{}, false
+	}
+	c, err := answer.Read(b)
+	return c, err == nil
+}
+
+// pinnedCall is the signer of the call given whose typed hash is the by.answer of s, a receipt an
+// answer decided whose question a subset leaves out, so that no witness was read for it (commands-8):
+// the receipt, which the mediator signed, names the call by its hash. The call counts only when it
+// reads, names the receipt's Accord, is signed by a member, and fits what the receipt can say
+// without its question: the action it records, an accept or a change from the receipt's from with
+// its digest, an accept's release, a crossing, from an accept that asks for release, and a cancel
+// from the asker, the receipt's to.
+func pinnedCall(calls map[string][]byte, s receipts.Statement, member func(string) bool) (string, bool) {
+	p := s.Predicate
+	b, ok := calls[p.By.Answer]
+	if p.By.Decider != receipts.ByAnswer || !ok {
+		return "", false
+	}
+	call, err := answer.Read(b)
+	if err != nil || call.Accord != p.Accord || !member(call.From) {
+		return "", false
+	}
+	var fits bool
+	switch {
+	case p.Kind == receipts.KindCrossing:
+		fits = call.Action == answer.Accepted && call.Release
+	case p.Reason == receipts.ReasonDeclined:
+		fits = call.Action == answer.Declined
+	case p.Reason == receipts.ReasonCancelled:
+		fits = call.Action == answer.Cancelled && call.From == p.To
+	case s.Subject.Name == receipts.NameChanged:
+		fits = call.Action == answer.Changed && call.From == p.From && call.Digest == s.Subject.Digest
+	default:
+		fits = call.Action == answer.Accepted && call.From == p.From && call.Digest == s.Subject.Digest
+	}
+	return call.From, fits
+}
+
+// madeBy is the member that made decision d, whose receipt is s (commands-8): the key that signed the
+// call given that witnesses it; with none, for a cancel, the asker, to whom its receipt is addressed,
+// since a cancel is the asker's alone (maybe-4); for a decline none, since its receipt is from the
+// first answerer whichever answerer declined; and for an accept or a change, and its release, the
+// answerer, the from of the question's closing. It is the empty string for a decision no key is
+// shown to have made, and for one the terms, a judge or the mediator made, which has no member's
+// binding behind it.
+func madeBy(s receipts.Statement, d conform.Decision, calls map[string][]byte, answerer string) string {
+	if d.By.Decider != receipts.ByAnswer {
+		return ""
+	}
+	if c, ok := witnessedCall(calls, d); ok {
+		return c.From
+	}
+	switch s.Predicate.Reason {
+	case receipts.ReasonCancelled:
+		return s.Predicate.To
+	case receipts.ReasonDeclined:
+		return ""
+	}
+	return answerer
+}
+
+// untilOf is the until of each binding of a founded set, by its actor (setup-contract-2). Founding
+// has read the set strictly, so each binding has one actor and one until, a timestamp.
+func untilOf(set []byte) map[string]string {
+	var s struct {
+		Bindings []struct {
+			Actor string `json:"actor"`
+			Until string `json:"until"`
+		} `json:"bindings"`
+	}
+	out := map[string]string{}
+	if json.Unmarshal(set, &s) != nil {
+		return out
+	}
+	for _, b := range s.Bindings {
+		out[b.Actor] = b.Until
+	}
+	return out
+}
+
+// ended reports whether a binding whose until is until had ended at the time at: at is not before
+// until, the rule founding applies (setup-contract-2). Both keep the one timestamp rule, in whole
+// seconds and UTC, so they compare as strings.
+func ended(until, at string) bool { return until <= at }
 
 // putModule puts the operator and the decision module of a founded set: operator, runs, module and
 // judges, the card's judges as it lists them.

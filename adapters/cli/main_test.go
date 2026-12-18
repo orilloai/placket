@@ -173,6 +173,13 @@ func newAccordBy(t testing.TB, by map[string]string, parties ...string) *accord 
 // gives it the roles more names after its own, which the policy also holds.
 func newAccordWith(t testing.TB, by map[string]string, more map[string][]string, parties ...string) *accord {
 	t.Helper()
+	return newAccordUntil(t, by, more, nil, parties...)
+}
+
+// newAccordUntil makes an Accord as newAccordWith does, and the binding of each party named in until
+// ends at the time until names, in place of 2099-01-01T00:00:00Z.
+func newAccordUntil(t testing.TB, by map[string]string, more map[string][]string, until map[string]string, parties ...string) *accord {
+	t.Helper()
 	principalOf := func(p string) string {
 		if pr, ok := by[p]; ok {
 			return pr
@@ -246,7 +253,11 @@ func newAccordWith(t testing.TB, by map[string]string, more map[string][]string,
 		for _, extra := range more[p] {
 			bindArgs = append(bindArgs, "--role", extra)
 		}
-		bind := must(t, append(bindArgs, "--mediator", a.refs["mediator"], "--until", "2099-01-01T00:00:00Z", "--policy", policy,
+		end, ok := until[p]
+		if !ok {
+			end = "2099-01-01T00:00:00Z"
+		}
+		bind := must(t, append(bindArgs, "--mediator", a.refs["mediator"], "--until", end, "--policy", policy,
 			"--custody", a.refs[principalOf(p)])...).stdout
 		args = append(args, "--seal", write(p+".seal", entry), "--binding", write(p+".binding", bind))
 	}
@@ -300,9 +311,15 @@ func (s *syncBuffer) String() string { s.mu.Lock(); defer s.mu.Unlock(); return 
 // Accord starts proposed.
 func (a *accord) start(t testing.TB) *window {
 	t.Helper()
+	return a.startIn(t, env())
+}
+
+// startIn runs the Accord's window as start does, in the world e gives it, such as a clock of the
+// test's own.
+func (a *accord) startIn(t testing.TB, e cli.Env) *window {
+	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
 	ready := make(chan struct{})
-	e := env()
 	e.Context, e.Ready = ctx, ready
 	w := &window{cancel: cancel, done: make(chan int, 1), stderr: &syncBuffer{}}
 	go func() {
