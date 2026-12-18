@@ -8,6 +8,10 @@ This file covers the tool and its Go API. Changes to the protocol's frozen forma
 
 ## Unreleased
 
+### Changed
+
+- `placket verify`, with the founding set, prints one line for each member that made a decision at or after its binding's `until`, with how many and the `until`, after the decision lines, and its `--json` object holds them under `afterUntil`, empty when there are none. A binding's `until` is checked at founding only, so such a decision still conforms: the `conforms` line, the claim line and the exit code do not change. The CLI reference's `bind --until`, the threat model's L2 and `docs/verify.md` say what `until` bounds.
+
 ## [0.2.0] - 2026-12-11
 
 ### Changed

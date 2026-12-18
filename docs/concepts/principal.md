@@ -11,7 +11,7 @@ placket bind --key principal.key --actor "$(cat applier.ref)" --role applier --m
 	--until 2099-01-01T00:00:00Z --policy policy.json --custody "$(cat principal.ref)"
 ```
 
-It names the policy by the typed hash of its canonical bytes, so the binding counts only under the policy its principal signed for. The terms name roles, never keys: a term `with` `role:decider` reaches whichever key a binding makes the decider.
+It names the policy by the typed hash of its canonical bytes, so the binding counts only under the policy its principal signed for. Its `--until` is checked when the Accord is founded, and never again: the actor keeps its roles after it for the life of the Accord. `placket verify` founds at the journal's first receipt, so it refuses a journal that starts at or after a binding's `until`, and otherwise counts the decisions the actor made at or after it ([verify](../verify.md)). The terms name roles, never keys: a term `with` `role:decider` reaches whichever key a binding makes the decider.
 
 ## The policy
 

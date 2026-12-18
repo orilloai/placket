@@ -187,7 +187,7 @@ Usage: `placket bind --key <file> --actor <actor> --mediator <actor> --until <ti
 | `--key <file>` | yes |  | The principal's key file, which signs the binding. |
 | `--actor <actor>` | yes |  | The actor reference the binding is for, as `key ref` prints it. |
 | `--mediator <actor>` | yes |  | The mediator's actor reference, which the binding names. |
-| `--until <time>` | yes |  | When the binding ends: a timestamp in whole seconds, such as 2099-01-01T00:00:00Z. |
+| `--until <time>` | yes |  | The time from which no Accord may be founded with this binding: a timestamp in whole seconds, such as 2099-01-01T00:00:00Z. It is checked at founding only, so the actor keeps its roles after it for the life of the Accord; `verify`, which founds at the journal's first receipt, counts the decisions the actor made at or after it. |
 | `--role <role>` | yes |  | A role the binding gives, such as `decider`; given once per role. |
 | `--policy <file>` | yes |  | The founding set's policy, whose typed hash the binding names. |
 | `--custody <actor>` | yes |  | The actor reference of whoever holds the actor's key: the actor itself, its principal, the mediator's operator or another party. |
