@@ -98,6 +98,14 @@ func oneAccord(list []receipts.Verified) (string, int) {
 	return "", -1
 }
 
+// oneOrMany is the line one when n is 1, and the line many for any other count.
+func oneOrMany(n int, one, many string) string {
+	if n == 1 {
+		return one
+	}
+	return many
+}
+
 // closeOf is the id and the time of the close a verified list holds, its last receipt, or two empty
 // strings.
 func closeOf(list []receipts.Verified) (string, string) {
@@ -157,7 +165,15 @@ func verifyCommand(r *run, args []string) int {
 	var opens many
 	fs.list(&opens, flagOpen)
 	viewFile := fs.text(flagView)
-	if !r.parse(fs, args) || (*med == "") == (*accordFlag == "") || (*accordFlag != "" && *setPath == "") ||
+	if !r.parse(fs, args) {
+		return r.tool(codeUsage)
+	}
+	// An id copied without its sha256: founds nothing: say what an Accord id is before whatever refusal
+	// follows.
+	if *accordFlag != "" && !strings.HasPrefix(*accordFlag, canonical.HashPrefix) {
+		fmt.Fprintln(r.stderr, LineAccordForm)
+	}
+	if (*med == "") == (*accordFlag == "") || (*accordFlag != "" && *setPath == "") ||
 		(*successor != "" && *accordFlag == "") || ((*accFile != "" || len(opens) > 0 || *viewFile != "") && *setPath == "") ||
 		(*viewFile != "" && *subset) {
 		return r.tool(codeUsage)
@@ -359,7 +375,7 @@ func verifyCommand(r *run, args []string) int {
 				of++
 			}
 		}
-		custody := fmt.Sprintf(LineCustody, a.Operator(), of, len(a.Members()))
+		custody := fmt.Sprintf(oneOrMany(len(a.Members()), LineCustodyOne, LineCustody), a.Operator(), of, len(a.Members()))
 		module = append(module, custody)
 		r.put("custody", custody)
 		if acc, cl, ok := a.Supersedes(); ok {
@@ -438,13 +454,13 @@ func verifyCommand(r *run, args []string) int {
 		}
 	}
 	if *subset {
-		fmt.Fprintf(r.stderr, LineOutsideSubset+"\n", outside)
+		fmt.Fprintf(r.stderr, oneOrMany(outside, LineOutsideSubsetOne, LineOutsideSubset)+"\n", outside)
 	}
 	fmt.Fprintf(r.stderr, LineTermsDecided+"\n", terms)
 	if report.Unmatched > 0 {
 		fmt.Fprintf(r.stderr, LineUnmatched+"\n", report.Unmatched)
 	}
-	valid := fmt.Sprintf(LineValid, len(st), medRef)
+	valid := fmt.Sprintf(oneOrMany(len(st), LineValidOne, LineValid), len(st), medRef)
 	conforms := LineConforms
 	switch {
 	case conformErr != nil:

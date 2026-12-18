@@ -1054,7 +1054,9 @@ func TestVerifyCountsOneInTheSingular(t *testing.T) {
 	t.Parallel()
 	a := newAccord(t, "p1", "p2")
 	a.start(t)
-	byKey := func() result { return run(t, env(), "verify", "--mediator", a.keys(t, "mediator"), "--receipts", a.journal()) }
+	byKey := func() result {
+		return run(t, env(), "verify", "--mediator", a.keys(t, "mediator"), "--receipts", a.journal())
+	}
 	if r := byKey(); r.code != 0 || !slices.Contains(r.lines(), "valid: 0 receipts signed by mediator "+a.refs["mediator"]) {
 		t.Fatalf("verify of no receipt: %v", r)
 	}
@@ -1104,16 +1106,28 @@ func TestVerifyCountsOneInTheSingular(t *testing.T) {
 	}
 }
 
-// TestVerifyAccordWithoutItsPrefix verifies the demo journal given the Accord id's hex alone: before
+// TestVerifyAccordWithoutItsPrefix verifies the demo journal given its Accord id's hex alone: before
 // any refusal, a line says what an Accord id is, then error founding, exit 3, with --json the same
 // object as before; the line comes first too before a founding set that fails on its own, a --view
 // that cannot be read and a missing --founding. With sha256: the id verifies, and another id with
 // it is error founding alone.
 func TestVerifyAccordWithoutItsPrefix(t *testing.T) {
 	t.Parallel()
-	const hex = "2d5527e5e4dc89d956aa8422443200ee84294ad349cbac96462eaf6b6e38d09b"
 	demo := filepath.Join("..", "..", "scripts", "demo")
 	journal, set := filepath.Join(demo, "journal"), filepath.Join(demo, "founding.json")
+	b, err := os.ReadFile(set)
+	if err != nil {
+		t.Fatal(err)
+	}
+	id, err := canonical.TypedHash(bytes.TrimSuffix(b, []byte("\n")))
+	if err != nil {
+		t.Fatal(err)
+	}
+	hex := strings.TrimPrefix(id, "sha256:")
+	med, err := os.ReadFile(filepath.Join(demo, "mediator.ref"))
+	if err != nil {
+		t.Fatal(err)
+	}
 	form := "an Accord id is sha256: and 64 lowercase hex digits; --accord has no sha256:\n"
 	r := run(t, env(), "verify", "--accord", hex, "--receipts", journal, "--founding", set)
 	if r.code != 3 || r.stdout != "" || r.stderr != form+"error founding\n" {
@@ -1141,7 +1155,7 @@ func TestVerifyAccordWithoutItsPrefix(t *testing.T) {
 		t.Fatalf("verify --accord without sha256: and no --founding: %v", r)
 	}
 	r = run(t, env(), "verify", "--accord", "sha256:"+hex, "--receipts", journal, "--founding", set)
-	if r.code != 0 || !slices.Contains(r.lines(), "valid: 13 receipts signed by mediator ed25519:f0078296d2c9e52cfede037e6a6e2de58060b85bc2f5d824abb84a4ccaec4553") {
+	if r.code != 0 || !slices.Contains(r.lines(), "valid: 13 receipts signed by mediator "+strings.TrimSpace(string(med))) {
 		t.Fatalf("verify --accord sha256:: %v", r)
 	}
 	r = run(t, env(), "verify", "--accord", "sha256:"+strings.Repeat("ab", 32), "--receipts", journal, "--founding", set)
