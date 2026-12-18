@@ -27,7 +27,8 @@ func init() {
 // (journal.ReadHeld): queued, still held by the window, or handed out, no longer held and not in the
 // state directory's delivered.jsonl, so neither holds it; with no held/, neither word. Unkept is what the protocol's lists do
 // not say: each release a state directory recorded in delivered.jsonl and does not keep in
-// kept.jsonl, as after a fetch cut short between the two, or a get without --keep.
+// kept.jsonl, as after a fetch cut short between the two, or a get with neither --keep nor --all
+// that wrote the body where it was asked.
 func reconcileCommand(r *run, args []string) int {
 	fs := newFlags("reconcile")
 	med, accord, card := fs.text("mediator"), fs.text("accord"), fs.text("card")
