@@ -220,14 +220,19 @@ func TestVerifyCountsADecisionUnderWhoMadeIt(t *testing.T) {
 }
 
 // TestVerifyCountsDecisionsOutsideASubset verifies, with --subset and the founding set, part of the
-// journal of an Accord whose decider's and proposer's bindings end at T: three questions asked a
-// second before T and, a minute after T, the first accepted, the second cancelled by its asker and
-// the third accepted. The subset starts at the third question, so the first accept, its release and
-// the cancel are outside it, their questions left out. Each is still counted under who made it, read
-// from its own receipt: the accept under its from, its release under the from of the accept that
-// names the same answer, and the cancel under its to, the asker. The after-until lines are the same
-// as for the whole journal: four decisions by the decider and one by the proposer, and the subset's
-// line says three decisions were not checked (commands-8, verify-1).
+// journal of an Accord whose decider's and proposer's bindings end at T: five questions asked a
+// second before T and, a minute after T, the first changed, the second accepted, the third cancelled
+// by its asker, the fourth declined with a comment and the fifth accepted, each asking for release where it can. The
+// subset starts at the fifth question and leaves out the change's closing, so the first four
+// questions and the change's closing are outside it. Each decision of theirs in the subset is still
+// counted under who made it: the change's release, a resolution from the answerer, under its own
+// from; the accept under its from, and its release under the from of the accept that names the same
+// answer; the cancel under its to, the asker; and the decline under the key that signed the call
+// given, whose typed hash its receipt names. The after-until lines say six decisions by the decider
+// and one by the proposer, the whole journal's seven and one but the change's closing, and the
+// subset's line says five decisions were not checked; the --json object holds the same lines under
+// afterUntil. With the answer calls removed, the decline counts under no member (commands-8,
+// verify-1, maybe-4).
 func TestVerifyCountsDecisionsOutsideASubset(t *testing.T) {
 	t.Parallel()
 	const until = "2098-01-01T00:00:00Z"
@@ -249,24 +254,36 @@ func TestVerifyCountsDecisionsOutsideASubset(t *testing.T) {
 		}
 		return last(r.stdout)
 	}
-	closeAs := func(who, how, q string) {
+	closeAs := func(who string, args ...string) {
 		t.Helper()
-		if r := run(t, e, a.as(who, how, "--question", q)...); r.code != 0 {
-			t.Fatalf("%s %s: %v", who, how, r)
+		if r := run(t, e, a.as(who, args...)...); r.code != 0 {
+			t.Fatalf("%s %v: %v", who, args, r)
 		}
 	}
-	accepted, withdrawn, kept := give("Accepted outside."), give("Withdrawn outside."), give("Accepted inside.")
+	changed, accepted, withdrawn, declined, kept := give("Changed outside."), give("Accepted outside."), give("Withdrawn outside."),
+		give("Declined outside."), give("Accepted inside.")
 	now.Store(end.Unix() + 60)
-	closeAs("decider", "answer", accepted)
-	closeAs("proposer", "cancel", withdrawn)
-	closeAs("decider", "answer", kept)
-	if ids := journalIDs(t, a, a.journal()); len(ids) != 8 {
-		t.Fatalf("the journal holds %d receipts, want 8", len(ids))
+	closeAs("decider", "change", "--question", changed, "--text", "Changed after until.")
+	closeAs("decider", "answer", "--question", accepted)
+	closeAs("proposer", "cancel", "--question", withdrawn)
+	// The comment crosses to the asker when the decider's terms let it give one, and is blocked
+	// otherwise; either way the question closes declined, and the comment has its receipt.
+	if r := run(t, e, a.as("decider", "decline", "--question", declined, "--comment", "No.")...); (r.code != 0 && r.code != 1) ||
+		!strings.HasPrefix(r.stderr, "block declined ") {
+		t.Fatalf("decline: %v", r)
+	}
+	closeAs("decider", "answer", "--question", kept)
+	ids := journalIDs(t, a, a.journal())
+	if len(ids) != 14 {
+		t.Fatalf("the journal holds %d receipts, want 14", len(ids))
 	}
 	decider, proposer := a.refs["decider"], a.refs["proposer"]
-	want := []string{fmt.Sprintf(cli.LineAfterUntil, 4, decider, until), fmt.Sprintf(cli.LineAfterUntil, 1, proposer, until)}
-	if canonical.Less(proposer, decider) {
-		want[0], want[1] = want[1], want[0]
+	lines := func(n int) []string {
+		out := []string{fmt.Sprintf(cli.LineAfterUntil, n, decider, until), fmt.Sprintf(cli.LineAfterUntil, 1, proposer, until)}
+		if canonical.Less(proposer, decider) {
+			out[0], out[1] = out[1], out[0]
+		}
+		return out
 	}
 	afterUntil := func(r result) []string {
 		var out []string
@@ -277,20 +294,52 @@ func TestVerifyCountsDecisionsOutsideASubset(t *testing.T) {
 		}
 		return out
 	}
-	if r := verifyAccord(t, a, a.journal()); r.code != 0 || !slices.Equal(afterUntil(r), want) {
+	if r, want := verifyAccord(t, a, a.journal()), lines(7); r.code != 0 || !slices.Equal(afterUntil(r), want) {
 		t.Fatalf("the whole journal: %v\nwant %q", r, want)
 	}
 
+	// The subset: the fifth question's ask and every receipt after T but the change's closing, the
+	// first receipt after the asks.
 	list, err := os.ReadFile(filepath.Join(a.journal(), "receipts.jsonl"))
 	if err != nil {
 		t.Fatal(err)
 	}
+	all := strings.SplitAfter(string(list), "\n")
 	subset := t.TempDir()
-	if err := os.WriteFile(filepath.Join(subset, "receipts.jsonl"), []byte(strings.Join(strings.SplitAfter(string(list), "\n")[2:], "")), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(subset, "receipts.jsonl"), []byte(all[4]+strings.Join(all[6:], "")), 0o600); err != nil {
 		t.Fatal(err)
 	}
+	answers, err := os.ReadFile(filepath.Join(a.journal(), "answers.jsonl"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(subset, "answers.jsonl"), answers, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	want := lines(6)
 	r := verifyAccord(t, a, subset, "--subset")
-	if r.code != 0 || !slices.Contains(r.lines(), fmt.Sprintf(cli.LineOutsideSubset, 3)) || !slices.Equal(afterUntil(r), want) {
+	if r.code != 0 || !slices.Contains(r.lines(), fmt.Sprintf(cli.LineOutsideSubset, 5)) || !slices.Equal(afterUntil(r), want) {
 		t.Fatalf("decisions outside the subset: %v\nwant %q", r, want)
+	}
+	o := object(t, verifyAccord(t, a, subset, "--subset", "--json"))
+	lateJSON := []map[string]any{}
+	for _, l := range want {
+		who, n := decider, 6
+		if strings.Contains(l, " by "+proposer+" ") {
+			who, n = proposer, 1
+		}
+		lateJSON = append(lateJSON, map[string]any{"actor": who, "until": until, "decisions": n, "line": l})
+	}
+	b, err := json.Marshal(lateJSON)
+	if err != nil {
+		t.Fatal(err)
+	}
+	is(t, o, "afterUntil", string(b))
+
+	if err := os.Remove(filepath.Join(subset, "answers.jsonl")); err != nil {
+		t.Fatal(err)
+	}
+	if r, want := verifyAccord(t, a, subset, "--subset"), lines(5); r.code != 0 || !slices.Equal(afterUntil(r), want) {
+		t.Fatalf("without the answer calls: %v\nwant %q", r, want)
 	}
 }
