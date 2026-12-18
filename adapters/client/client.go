@@ -127,6 +127,11 @@ type Client struct {
 // a test sets it.
 var persisted func()
 
+// received and recorded, when set, are called by a fetch at two points of its records: received once
+// the window's reply is in hand and before delivered.jsonl is written, recorded once delivered.jsonl
+// is written and before kept.jsonl. Only a test sets them, to kill the process there.
+var received, recorded func()
+
 // Open reads the key and opens the state directory, by default the command line's,
 // state.DefaultPath(m.Key, m.Accord). It checks nothing it would need a reply for.
 func Open(m Mediator, o Options) (*Client, error) {
@@ -547,8 +552,14 @@ func (c *Client) fetch(ctx context.Context, keep bool) (Got, bool, error) {
 	}
 	kl := keptLine(rep.Delivery)
 	g := Got{Reply: rep, Delivery: &d, Kept: kl}
+	if received != nil {
+		received()
+	}
 	if err := c.dir.AddDelivered(d.Receipt); err != nil {
 		return g, false, err
+	}
+	if recorded != nil {
+		recorded()
 	}
 	// The delivery is kept before its salt is recorded, so a failed salt record leaves the body
 	// kept, never a salt with no body.
