@@ -47,7 +47,7 @@ func TestAGiveWhoseReplyWasLost(t *testing.T) {
 		t.Fatalf("seq %q", b)
 	}
 	r = must(t, "reconcile", "--mediator", a.keys(t, "mediator"), "--accord", a.id, "--card", a.card, "--receipts", a.journal(), "--kept", dir)
-	if r.stdout != `{"missing":[],"removed":[],"unrecorded":[]}`+"\n" || r.stderr != "nothing to reconcile\n" {
+	if r.stdout != `{"missing":[],"removed":[],"unkept":[],"unrecorded":[]}`+"\n" || r.stderr != "nothing to reconcile\n" {
 		t.Fatalf("reconcile: %v", r)
 	}
 }

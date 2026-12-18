@@ -25,7 +25,7 @@ func (s *sixRun) reconcile(t testing.TB, kept ...string) result {
 }
 
 // TestReconcileVerifyAndCancel reconciles each actor of the worked example after its last get and
-// finds nothing; then a delivered line removed is unrecorded, a pass to the applier that no journal
+// finds nothing; then a delivered line removed is unrecorded and handed out, a pass to the applier that no journal
 // line holds is removed, and an envelope no receipt echoes is missing. A cancel by its asker closes
 // a question with one receipt, and by an answerer is not-an-answerer, exit 2 (maybe-6). verify --founding with
 // the founding set prints the operator and the module, and with another Accord's fails founding.
@@ -33,7 +33,7 @@ func TestReconcileVerifyAndCancel(t *testing.T) {
 	t.Parallel()
 	s := six(t)
 	for _, who := range []string{"proposer", "applier", "decider"} {
-		if r := s.reconcile(t, s.state(who)); r.stdout != `{"missing":[],"removed":[],"unrecorded":[]}`+"\n" || r.stderr != "nothing to reconcile\n" {
+		if r := s.reconcile(t, s.state(who)); r.stdout != `{"missing":[],"removed":[],"unkept":[],"unrecorded":[]}`+"\n" || r.stderr != "nothing to reconcile\n" {
 			t.Fatalf("%s: %v", who, r)
 		}
 	}
@@ -43,7 +43,7 @@ func TestReconcileVerifyAndCancel(t *testing.T) {
 	lines := strings.SplitAfter(string(b), "\n")
 	_ = os.WriteFile(p, []byte(strings.Join(lines[1:], "")), 0o600)
 	first, _ := receipts.Decode([]byte(strings.TrimSpace(lines[0])))
-	if r := s.reconcile(t, applier); r.stderr != "unrecorded "+s.refs["applier"]+" "+first.ID+"\n" {
+	if r := s.reconcile(t, applier); r.stderr != "unrecorded "+s.refs["applier"]+" "+first.ID+" handed-out\n" {
 		t.Fatalf("a delivered line removed: %v", r)
 	}
 
@@ -120,5 +120,92 @@ func TestReconcileOneActorTwice(t *testing.T) {
 		"--kept", a.state("applier"), "--kept", twin)
 	if r.code != cli.ExitTool || r.stdout != "" || r.stderr != "error verify kept --kept 2 actor\n" {
 		t.Fatalf("one actor twice: %v", r)
+	}
+}
+
+// TestReconcileSaysWhereAReleaseIs reconciles the applier's records against a journal holding a
+// release to it, and says where the release is (receipt-7): unrecorded and queued while the
+// journal's held/ holds it; unrecorded with neither word over a copy of receipts.jsonl alone, which
+// has no held/; and, once a get without --keep has fetched it, unkept, as --json says too. A
+// release fetched with --keep is listed nowhere. A held/ that is a link is error file held, one that
+// cannot be listed error journal held, and a kept.jsonl that is a link error file kept.jsonl, exit 3,
+// and no list is printed.
+func TestReconcileSaysWhereAReleaseIs(t *testing.T) {
+	t.Parallel()
+	a, _ := accepted(t)
+	ids := journalIDs(t, a, a.journal())
+	id, applier := ids[len(ids)-1], a.refs["applier"]
+	rec := func(dir string, flags ...string) result {
+		return run(t, env(), append([]string{"reconcile", "--mediator", a.keys(t, "mediator"), "--accord", a.id, "--card", a.card, "--receipts", dir, "--kept", a.state("applier")}, flags...)...)
+	}
+	if r := rec(a.journal()); r.code != 0 || r.stderr != "unrecorded "+applier+" "+id+" queued\n" ||
+		r.stdout != `{"missing":[],"removed":[],"unkept":[],"unrecorded":[{"actor":"`+applier+`","queued":true,"receiptId":"`+id+`"}]}`+"\n" {
+		t.Fatalf("a queued release: %v", r)
+	}
+	if r := rec(a.journal(), "--json"); r.code != 0 || r.stderr != "unrecorded "+applier+" "+id+" queued\n" ||
+		r.stdout != `{"exit":0,"missing":[],"removed":[],"unkept":[],"unrecorded":[{"actor":"`+applier+`","queued":true,"receiptId":"`+id+`"}]}`+"\n" {
+		t.Fatalf("a queued release, with --json: %v", r)
+	}
+
+	bare := t.TempDir()
+	b, err := os.ReadFile(filepath.Join(a.journal(), "receipts.jsonl"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(bare, "receipts.jsonl"), b, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if r := rec(bare); r.code != 0 || r.stderr != "unrecorded "+applier+" "+id+"\n" ||
+		r.stdout != `{"missing":[],"removed":[],"unkept":[],"unrecorded":[{"actor":"`+applier+`","receiptId":"`+id+`"}]}`+"\n" {
+		t.Fatalf("a journal with no held/: %v", r)
+	}
+	if r := rec(bare, "--json"); r.code != 0 || r.stderr != "unrecorded "+applier+" "+id+"\n" ||
+		r.stdout != `{"exit":0,"missing":[],"removed":[],"unkept":[],"unrecorded":[{"actor":"`+applier+`","receiptId":"`+id+`"}]}`+"\n" {
+		t.Fatalf("a journal with no held/, with --json: %v", r)
+	}
+	linked := t.TempDir()
+	_ = os.WriteFile(filepath.Join(linked, "receipts.jsonl"), b, 0o600)
+	if err := os.Symlink(filepath.Join(a.journal(), "held"), filepath.Join(linked, "held")); err != nil {
+		t.Fatal(err)
+	}
+	if r := rec(linked); r.code != cli.ExitTool || r.stdout != "" || r.stderr != "error file held\n" {
+		t.Fatalf("a held/ that is a link: %v", r)
+	}
+	shut := copyDir(t, a.journal())
+	if err := os.Chmod(filepath.Join(shut, "held"), 0o000); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(filepath.Join(shut, "held"), 0o700) })
+	if r := rec(shut); r.code != cli.ExitTool || r.stdout != "" || r.stderr != "error journal held\n" {
+		t.Fatalf("a held/ that cannot be listed: %v", r)
+	}
+
+	if r := must(t, a.as("applier", "get")...); r.stdout != "Rename total.\n" {
+		t.Fatalf("get: %v", r)
+	}
+	unkept := `"unkept":[{"actor":"` + applier + `","receiptId":"` + id + `"}],"unrecorded":[]}`
+	if r := rec(a.journal()); r.code != 0 || r.stderr != "unkept "+applier+" "+id+"\n" || r.stdout != `{"missing":[],"removed":[],`+unkept+"\n" {
+		t.Fatalf("a release fetched and not kept: %v", r)
+	}
+	if r := rec(a.journal(), "--json"); r.code != 0 || r.stderr != "unkept "+applier+" "+id+"\n" || r.stdout != `{"exit":0,"missing":[],"removed":[],`+unkept+"\n" {
+		t.Fatalf("a release fetched and not kept, with --json: %v", r)
+	}
+
+	linkedKept := copyDir(t, a.state("applier"))
+	_ = os.Remove(filepath.Join(linkedKept, "kept.jsonl"))
+	if err := os.Symlink(filepath.Join(a.state("applier"), "delivered.jsonl"), filepath.Join(linkedKept, "kept.jsonl")); err != nil {
+		t.Fatal(err)
+	}
+	if r := run(t, env(), "reconcile", "--mediator", a.keys(t, "mediator"), "--accord", a.id, "--card", a.card, "--receipts", a.journal(), "--kept", linkedKept); r.code != cli.ExitTool || r.stdout != "" || r.stderr != "error file kept.jsonl\n" {
+		t.Fatalf("a kept.jsonl that is a link: %v", r)
+	}
+
+	q := a.openOne(t, "Rename count.")
+	must(t, a.as("decider", "answer", "--question", q)...)
+	if r := must(t, a.as("applier", "get", "--keep")...); r.stdout != "Rename count.\n" {
+		t.Fatalf("get --keep: %v", r)
+	}
+	if r := rec(a.journal()); r.code != 0 || r.stderr != "unkept "+applier+" "+id+"\n" || r.stdout != `{"missing":[],"removed":[],`+unkept+"\n" {
+		t.Fatalf("a release fetched and kept besides: %v", r)
 	}
 }

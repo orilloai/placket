@@ -683,7 +683,7 @@ func TestClosedReconcileExport(t *testing.T) {
 	id := a.closeNow(t)
 	r := must(t, "reconcile", "--mediator", a.keys(t, "mediator"), "--accord", a.id, "--card", a.card, "--receipts", a.journal(),
 		"--kept", a.state("p1"), "--kept", a.state("p2"), "--json")
-	if r.stdout != `{"exit":0,"missing":[],"removed":[],"unrecorded":[]}`+"\n" {
+	if r.stdout != `{"exit":0,"missing":[],"removed":[],"unkept":[],"unrecorded":[]}`+"\n" {
 		t.Fatalf("reconcile: %v", r)
 	}
 	l := must(t, "log", "--mediator", a.keys(t, "mediator"), "--receipts", a.journal(), "--all")

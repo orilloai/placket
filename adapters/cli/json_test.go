@@ -655,7 +655,7 @@ func TestJSONTheLogAndReconciliation(t *testing.T) {
 	plain = must(t, rec...)
 	r = run(t, env(), append(rec, "--json")...)
 	o := object(t, r)
-	members(t, o, "exit", "removed", "unrecorded", "missing")
+	members(t, o, "exit", "removed", "unrecorded", "missing", "unkept")
 	var want map[string]json.RawMessage
 	if err := json.Unmarshal([]byte(plain.stdout), &want); err != nil {
 		t.Fatal(err)
