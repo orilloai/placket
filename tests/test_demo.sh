@@ -23,16 +23,20 @@ if ! sh "$root/scripts/demo.sh" "$tmp/run" >"$out" 2>&1; then
 	exit 1
 fi
 
-# From here on, grep is a stand-in for macOS's grep, which runs out of memory on a long line, such
-# as a receipt with two signatures. It refuses a pattern or a line of a file it is given longer than
-# 4096 bytes, and is the system's grep otherwise, so this test fails on Linux too when it gives grep
-# a receipt. 4096 is the stand-in's limit, not macOS's: it is past every line placket prints here,
-# and short of every receipt of the committed demo journal. Every grep below reads files, never
-# standard input.
+# From here on, grep is a stand-in for macOS's grep, which runs out of memory when it is given a
+# receipt with two signatures, a line of about 8 KB, as its pattern, over a file that holds it. The
+# stand-in refuses either: a pattern, or a line of a file it reads, longer than 4096 characters. It
+# is the system's grep otherwise, so this test fails on Linux too when it gives grep a receipt. 4096
+# is the stand-in's limit, not macOS's: it is past every line placket prints here, and short of
+# every receipt of the committed demo journal. A refusal fails the test, even where a grep's status
+# alone would pass a check. Every grep below reads files, never standard input. GitHub's macos job
+# runs the modules' Go tests, not this test, so the stand-in is what holds this test to macOS's grep
+# in CI.
 grep() {
 	for a in "$@"; do
 		if [ "${#a}" -gt 4096 ] || { [ -f "$a" ] && ! awk 'length($0) > 4096 { exit 1 }' "$a"; }; then
-			echo "grep: out of memory (the test's stand-in for macOS's grep: a line longer than 4096 bytes)" >&2
+			echo "grep: out of memory (the test's stand-in for macOS's grep: a line longer than 4096 characters)" >&2
+			: >"$tmp/grep-refused"
 			return 2
 		fi
 	done
@@ -203,8 +207,8 @@ fi
 # show output under it is what placket show --receipt prints for that receipt, standard error first.
 # blocks: each code block of the README, its lines, after the line "@@ <the sentence before it>",
 # the last line of text above its fence.
-# The receipt is found in blocks by awk, comparing whole lines as strings: grep, given a receipt as
-# its pattern or reading one, can stop on its length, as macOS's does.
+# The receipt is found in blocks by awk, comparing whole lines as strings: macOS's grep, given a
+# receipt as its pattern over blocks, runs out of memory.
 awk '/^```/ { if (!fence) print "@@ " last; fence = !fence; next } fence { print; next } NF { last = $0 }' "$root/README.md" >"$tmp/blocks"
 head -n 1 "$demo/journal/receipts.jsonl" >"$tmp/receipt.json"
 # sentence: the sentence before each block whose first line is the receipt. first: the number of the
@@ -235,6 +239,10 @@ if [ -n "$first" ] && [ -s "$tmp/show" ] && cmp -s "$tmp/show" "$tmp/shown"; the
 else
 	echo "FAIL the README's show output is not what placket show --receipt prints for line 1 of the committed journal"
 	diff "$tmp/show" "$tmp/shown" | sed 's/^/    > /'
+	failed=1
+fi
+if [ -e "$tmp/grep-refused" ]; then
+	echo "FAIL the test gave grep a line longer than 4096 characters, which the stand-in for macOS's grep refuses"
 	failed=1
 fi
 [ "$failed" -eq 0 ]
