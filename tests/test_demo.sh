@@ -203,9 +203,14 @@ fi
 # show output under it is what placket show --receipt prints for that receipt, standard error first.
 # blocks: each code block of the README, its lines, after the line "@@ <the sentence before it>",
 # the last line of text above its fence.
+# The receipt is found in blocks by awk, comparing whole lines as strings: grep, given a receipt as
+# its pattern or reading one, can stop on its length, as macOS's does.
 awk '/^```/ { if (!fence) print "@@ " last; fence = !fence; next } fence { print; next } NF { last = $0 }' "$root/README.md" >"$tmp/blocks"
-sentence=$(grep -B 1 -x -F "$(head -n 1 "$demo/journal/receipts.jsonl")" "$tmp/blocks" | sed -n 's/^@@ //p')
-first=$(grep -n -x -F "$(head -n 1 "$demo/journal/receipts.jsonl")" "$tmp/blocks" | head -n 1 | cut -d: -f1)
+head -n 1 "$demo/journal/receipts.jsonl" >"$tmp/receipt.json"
+# sentence: the sentence before each block whose first line is the receipt. first: the number of the
+# first line of blocks that is the receipt.
+sentence=$(awk 'NR == FNR { r = $0; next } $0 "" == r "" && prev ~ /^@@ / { print substr(prev, 4) } { prev = $0 }' "$tmp/receipt.json" "$tmp/blocks")
+first=$(awk 'NR == FNR { r = $0; next } $0 "" == r "" { print FNR; exit }' "$tmp/receipt.json" "$tmp/blocks")
 case $sentence in
 *'scripts/demo/journal/receipts.jsonl'*) echo "ok   the sentence before the README's receipt names scripts/demo/journal/receipts.jsonl" ;;
 *)
@@ -214,13 +219,13 @@ case $sentence in
 	failed=1
 	;;
 esac
-if [ -n "$first" ] && [ "$(sed -n "$((first - 1))p;$((first + 1))p" "$tmp/blocks" | sed -n 's/^@@ .*/@@/p' | wc -l)" -eq 2 ]; then
+# The receipt is a block alone: the lines before and after it both open a block.
+if [ -n "$first" ] && [ "$(awk -v n="$first" '(FNR == n - 1 || FNR == n + 1) && /^@@ / { k++ } END { print k + 0 }' "$tmp/blocks")" -eq 2 ]; then
 	echo "ok   the README's receipt is line 1 of scripts/demo/journal/receipts.jsonl, byte for byte"
 else
 	echo "FAIL no code block of the README is line 1 of scripts/demo/journal/receipts.jsonl, alone and byte for byte"
 	failed=1
 fi
-head -n 1 "$demo/journal/receipts.jsonl" >"$tmp/receipt.json"
 "$tmp/run/placket" show --receipt "$tmp/receipt.json" >"$tmp/show.out" 2>"$tmp/show.err"
 cat "$tmp/show.err" "$tmp/show.out" >"$tmp/show"
 # The block after the receipt's.
