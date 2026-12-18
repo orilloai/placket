@@ -1,7 +1,11 @@
 package cli_test
 
 import (
+	"bytes"
+	"encoding/base64"
+	"encoding/json"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -128,9 +132,11 @@ func TestReconcileOneActorTwice(t *testing.T) {
 // journal's held/ holds it; unrecorded with neither word over a copy of receipts.jsonl alone, which
 // has no held/; and, once a get without --keep has fetched it, unkept, as --json says too. A pass
 // that is no release, fetched without --keep, is not unkept, and a release fetched with --keep is
-// listed nowhere. A kept line that names the release over another release's body does not keep it.
+// listed nowhere. A kept line that names the release over another release's body, or over its own
+// body of another kind or beside a second body, does not keep it; its own as fetched does.
 // A held/ that is a link is error file held, one that cannot be listed error journal held, and a
-// kept.jsonl that is a link error file kept.jsonl, exit 3, and no list is printed.
+// kept.jsonl that is a link error file kept.jsonl, whether or not a release was recorded, and one
+// with a line past the cap error state kept.jsonl, exit 3, and no list is printed.
 func TestReconcileSaysWhereAReleaseIs(t *testing.T) {
 	t.Parallel()
 	a, _ := accepted(t)
@@ -146,6 +152,15 @@ func TestReconcileSaysWhereAReleaseIs(t *testing.T) {
 	if r := rec(a.journal(), "--json"); r.code != 0 || r.stderr != "unrecorded "+applier+" "+id+" queued\n" ||
 		r.stdout != `{"exit":0,"missing":[],"removed":[],"unkept":[],"unrecorded":[{"actor":"`+applier+`","queued":true,"receiptId":"`+id+`"}]}`+"\n" {
 		t.Fatalf("a queued release, with --json: %v", r)
+	}
+
+	noRelease := copyDir(t, a.state("applier"))
+	_ = os.Remove(filepath.Join(noRelease, "kept.jsonl"))
+	if err := os.Symlink(filepath.Join(noRelease, "actor"), filepath.Join(noRelease, "kept.jsonl")); err != nil {
+		t.Fatal(err)
+	}
+	if r := run(t, env(), "reconcile", "--mediator", a.keys(t, "mediator"), "--accord", a.id, "--card", a.card, "--receipts", a.journal(), "--kept", noRelease); r.code != cli.ExitTool || r.stdout != "" || r.stderr != "error file kept.jsonl\n" {
+		t.Fatalf("a kept.jsonl that is a link, no release recorded: %v", r)
 	}
 
 	bare := t.TempDir()
@@ -238,5 +253,65 @@ func TestReconcileSaysWhereAReleaseIs(t *testing.T) {
 	}
 	if r := rec(a.journal()); r.code != 0 || r.stderr != "unkept "+applier+" "+id+"\n" || r.stdout != `{"missing":[],"removed":[],`+unkept+"\n" {
 		t.Fatalf("a kept line naming the release with another release's body: %v", r)
+	}
+
+	// The release's own body and salt, under its id: of another kind, or beside a second body, the
+	// line keeps nothing; as it was fetched, it keeps the release.
+	var salt string
+	sb, _ := os.ReadFile(filepath.Join(a.state("applier"), "salts.jsonl"))
+	for _, l := range strings.Split(strings.TrimSpace(string(sb)), "\n") {
+		var sl struct{ ReceiptID, Salt string }
+		if json.Unmarshal([]byte(l), &sl) == nil && sl.ReceiptID == id {
+			salt = sl.Salt
+		}
+	}
+	if salt == "" {
+		t.Fatalf("no salt of the release: %s", sb)
+	}
+	var base map[string]any
+	if err := json.Unmarshal([]byte(other), &base); err != nil {
+		t.Fatal(err)
+	}
+	base["salt"], base["text"] = salt, "Rename total."
+	line := func(change func(map[string]any)) []byte {
+		m := maps.Clone(base)
+		change(m)
+		b, err := json.Marshal(m)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return append(b, '\n')
+	}
+	for name, change := range map[string]func(map[string]any){
+		"another kind":  func(m map[string]any) { m["kind"] = "changed-version" },
+		"a second body": func(m map[string]any) { m["raw"] = base64.StdEncoding.EncodeToString([]byte("Rename total.")) },
+	} {
+		forged := copyDir(t, a.state("applier"))
+		f, err := os.OpenFile(filepath.Join(forged, "kept.jsonl"), os.O_APPEND|os.O_WRONLY, 0o600)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, _ = f.Write(line(change))
+		_ = f.Close()
+		if r := run(t, env(), "reconcile", "--mediator", a.keys(t, "mediator"), "--accord", a.id, "--card", a.card, "--receipts", a.journal(), "--kept", forged); r.code != 0 || r.stderr != "unkept "+applier+" "+id+"\n" {
+			t.Fatalf("the release's body under %s: %v", name, r)
+		}
+	}
+	if err := os.WriteFile(keptPath, append(append(kb, other...), line(func(map[string]any) {})...), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if r := rec(a.journal()); r.code != 0 || r.stderr != "nothing to reconcile\n" {
+		t.Fatalf("the release kept as it was fetched: %v", r)
+	}
+
+	long := copyDir(t, a.state("applier"))
+	f, err := os.OpenFile(filepath.Join(long, "kept.jsonl"), os.O_APPEND|os.O_WRONLY, 0o600)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, _ = f.Write(append(bytes.Repeat([]byte("a"), 4<<20+1), '\n'))
+	_ = f.Close()
+	if r := run(t, env(), "reconcile", "--mediator", a.keys(t, "mediator"), "--accord", a.id, "--card", a.card, "--receipts", a.journal(), "--kept", long); r.code != cli.ExitTool || r.stdout != "" || r.stderr != "error state kept.jsonl\n" {
+		t.Fatalf("a kept.jsonl with a line past the cap: %v", r)
 	}
 }
