@@ -268,8 +268,9 @@ func watchBlock(t *testing.T, e cli.Env, label, asker, to, kind string, asJSON b
 // view lets a changed version cross to the agent: the block has the answer, change and decline
 // lines. On init merge the person's view has no changed-version row to the agent, and on an Accord
 // whose decider's view has that row asked, a version to the asker cannot cross: both blocks leave
-// the change line out, and watch --json still holds commands.change. With no view kept, one that
-// cannot be read, one of another key and one of another Accord, the change line is printed.
+// the change line out, and watch --json still holds commands.change; so does a view whose row to the
+// asker is blocked, or is one the decider gets. With no view kept, one that cannot be read, one of
+// another key and one of another Accord, the change line is printed.
 func TestWatchOffersChangeOnlyWhereTheViewLetsItCross(t *testing.T) {
 	t.Parallel()
 	// block checks that out is one question's block of the label, with the change line or not.
@@ -345,6 +346,7 @@ func TestWatchOffersChangeOnlyWhereTheViewLetsItCross(t *testing.T) {
 	if blocked == string(own) {
 		t.Fatalf("the decider's view has no crossing row: %s", own)
 	}
+	gotten := strings.Replace(string(own), row+`"crosses"`, `"counterpart":"`+a.refs["proposer"]+`","dir":"get","kind":"changed-version","outcome":"crosses"`, 1)
 	elsewhere := strings.Replace(blocked, a.id, "sha256:"+strings.Repeat("ab", 32), 1)
 	for _, c := range []struct {
 		name   string
@@ -352,6 +354,7 @@ func TestWatchOffersChangeOnlyWhereTheViewLetsItCross(t *testing.T) {
 		change bool
 	}{
 		{"its own view, the row blocked", blocked, false},
+		{"its own view, the row one the decider gets", gotten, false},
 		{"no view", "", true},
 		{"a view that is not JSON", "{\n", true},
 		{"the view of another key", string(other), true},
