@@ -93,6 +93,10 @@ const (
 	LineInitApplyMerge  = "run the applier, OWNER/NAME being the repository it merges in:"
 )
 
+// LineInitLabelTaken is what init says before error label-taken: the first label it would add that
+// the labels config holds already, and the way past it.
+const LineInitLabelTaken = "placket init: the labels config holds %s already; give another --label, and with --dir an empty directory"
+
 // LineMisstated is what watch says of a question the window showed that is not the part its ask's
 // receipt names: the label and the question's id; it prints nothing else of it.
 const LineMisstated = "misstated %s %s: not the part its ask's receipt names, left out"

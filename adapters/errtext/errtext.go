@@ -84,7 +84,7 @@ var table = map[key]string{
 
 	// adapters/client.Code.
 	{FromClient, "bad-config"}:         "The labels config is not in its format; fix mediators.json against api/config/mediators.json.",
-	{FromClient, "label-taken"}:        "Two entries of the labels config have one label; give each entry its own label.",
+	{FromClient, "label-taken"}:        "Two entries of the labels config have one label, or placket init would add a label the config holds already; give each entry its own label, or give init another --label, and with --dir an empty directory.",
 	{FromClient, "mediator-collision"}: "Two entries of the labels config use one socket for two Accords, one state directory, or one Accord id with no label; give each its own socket, key or label.",
 	{FromClient, "unknown-mediator"}:   "No mediator served has that name; name one by its label, or by its Accord id when it has none, as mediators lists them.",
 	{FromClient, "reply"}:              "The window's reply is not what the call asked for; check the socket reaches this Accord's window.",
