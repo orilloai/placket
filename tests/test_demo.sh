@@ -73,6 +73,8 @@ if [ "$(head -n 1 "$receipts" | awk '{ print length($0) }')" -le 4096 ]; then
 	echo "FAIL the committed journal's first receipt is 4096 characters or shorter, so the stand-in grep cannot be checked on it"
 	failed=1
 fi
+# A refusal before these checks fails the test here, since their removal of the mark would hide it.
+refused || failed=1
 for way in pattern file; do
 	case $way in
 	pattern) grep -x -F "$(head -n 1 "$receipts")" "$tmp/short" >/dev/null 2>"$tmp/grep.err" ;;
