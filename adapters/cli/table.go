@@ -361,7 +361,8 @@ var table = []Row{
 			"Look for one before giving again; with none, whoever gave it gives again, for a person to answer again where it was asked. " +
 			"Its entry says the same in `queued`, `true` or `false`; with no `held/` in the journal's directory, the line ends at the receipt id and the entry has no `queued`. A copy of the journal holds `held/` whole or not at all: a `held/` with its files removed makes every unrecorded delivery read as `handed-out`. " +
 			"`missing`: an envelope a state directory kept that no receipt echoes for its key, by `seq`. " +
-			"`unkept`: a release a state directory recorded in `delivered.jsonl` and does not keep in `kept.jsonl`, as `released --kept` reads a kept part, as after a fetch cut short between the two, or a `get` without `--keep`. " +
+			"`unkept`: a release a state directory recorded in `delivered.jsonl` and does not keep in `kept.jsonl`. A line of `kept.jsonl` keeps it when `released --kept` would take that line for it. " +
+			"A release is unkept after a fetch cut short between the two files, and after every `get` without `--keep`, which includes every `get` of `placket mcp`, since that never keeps. " +
 			"The state directory does not hold its body, but a copy elsewhere may: what `get` printed, or the file `get --out` wrote. " +
 			"A state directory's `kept.jsonl` that cannot be read is an error naming it, as its `delivered.jsonl` is. " +
 			"`reconcile` reads the journal and the state directories without their locks, so on a running window a fetch under way can show as `handed-out`, or as `unkept`, until it ends: run it again before giving again.",

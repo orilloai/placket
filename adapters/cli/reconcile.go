@@ -41,8 +41,9 @@ func reconcileCommand(r *run, args []string) int {
 	if err != nil {
 		return r.failed(err)
 	}
-	// held/ is read after receipts.jsonl, so a receipt written meanwhile is in neither, and before the
-	// state directories, so a delivery fetched meanwhile is recorded or still held.
+	// held/ is read after receipts.jsonl: a pass journaled meanwhile wrote its held file first, and a
+	// held name that no receipt read names matches nothing. It is read before the state directories,
+	// so a delivery fetched meanwhile is recorded or still held.
 	held, heldKnown, err := journal.ReadHeld(*dir)
 	if err != nil {
 		return r.failed(err)
