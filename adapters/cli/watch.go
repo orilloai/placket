@@ -174,13 +174,22 @@ func watchOne(ctx context.Context, label string, c *client.Client, seen chan<- s
 }
 
 // changeCrosses reads the client's kept view, once, with no lock and writing nothing (state-lock), and
-// says of an asker whether a changed version given to it can cross: the view has a crossing row with
-// that counterpart, dir give, kind changed-version and outcome crosses (setup-contract-14). An asked
-// row is no such row, since a part formed on it is blocked (composition-5). With no view kept, or one
-// that cannot be read or is not this key's view of this Accord, no view says otherwise, and every
-// asker may be offered a change.
+// says of an asker whether a changed version given to it can cross, as viewCrosses reads the view.
+// With no view kept, or one that cannot be read, every asker may be offered a change.
 func changeCrosses(c *client.Client) func(asker string) bool {
 	b, ok, err := c.Dir().View()
+	if err != nil || !ok {
+		return func(string) bool { return true }
+	}
+	return viewCrosses(b, c.Accord(), c.Reference())
+}
+
+// viewCrosses reads view, a key's kept view, which may hold any bytes, and says of an asker whether a
+// changed version given to it can cross: the view has a crossing row with that counterpart, dir give,
+// kind changed-version and outcome crosses (setup-contract-14). An asked row is no such row, since a
+// part formed on it is blocked (composition-5). A view that does not decode, or is not viewer's view
+// of accord, says nothing otherwise, and every asker may be offered a change.
+func viewCrosses(view []byte, accord, viewer string) func(asker string) bool {
 	var v struct {
 		Accord    string `json:"accord"`
 		Viewer    string `json:"viewer"`
@@ -191,7 +200,7 @@ func changeCrosses(c *client.Client) func(asker string) bool {
 			Outcome     string `json:"outcome"`
 		} `json:"crossings"`
 	}
-	if err != nil || !ok || json.Unmarshal(b, &v) != nil || v.Accord != c.Accord() || v.Viewer != c.Reference() {
+	if json.Unmarshal(view, &v) != nil || v.Accord != accord || v.Viewer != viewer {
 		return func(string) bool { return true }
 	}
 	to := map[string]bool{}
