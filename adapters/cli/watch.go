@@ -2,12 +2,16 @@ package cli
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"strings"
 	"sync"
 
 	"github.com/orilloai/placket/adapters/client"
 	"github.com/orilloai/placket/adapters/local"
+	"github.com/orilloai/placket/core/founding"
+	"github.com/orilloai/placket/core/receipts"
+	"github.com/orilloai/placket/core/setup"
 )
 
 func init() {
@@ -19,6 +23,7 @@ func init() {
 type sighting struct {
 	label     string
 	q         local.Asked
+	change    bool
 	misstated string
 	rep       local.Reply
 	err       error
@@ -27,8 +32,10 @@ type sighting struct {
 // watchCommand is `watch --label L... [--count N] [--json]`: it waits on the questions of each
 // mediator named, at once, and prints each new question once, as it opens: a block of its id, the
 // label, its kind, asker and deadline, then the placket answer, change and decline lines for it, each
-// naming the label as given, ready to run once its text is filled in. It never answers, signs
-// nothing and writes nothing to a state directory. Each label's loop calls questions with the longest
+// naming the label as given, ready to run once its text is filled in. The change line is left out
+// where the label's kept view blocks a changed version to the asker: where its row of the kind
+// changed-version given to the asker is not crosses, or it has no such row (changeCrosses). It never
+// answers, signs nothing and writes nothing to a state directory. Each label's loop calls questions with the longest
 // wait, after the cursor of its last reply, so it waits instead of asking again, and holds no lock
 // (state-lock). A question already printed is not printed again; it keeps no state between runs, so
 // after a restart it prints the questions still open again. With --count it exits 0 once it has
@@ -39,7 +46,8 @@ type sighting struct {
 // pipe's reader has gone, ends it, tool error file.
 //
 // With --json each question is one object on a line of its own, as it opens: label, id, kind, asker,
-// deadline, form, the part as questions shows it, and commands, the three lines; the command's
+// deadline, form, the part as questions shows it, and commands, the three lines, the change line
+// whatever the view says (section 11); the command's
 // object follows when it exits.
 func watchCommand(r *run, args []string) int {
 	fs := newFlags("watch")
@@ -100,7 +108,7 @@ func watchCommand(r *run, args []string) int {
 			}
 			// With its output closed, as when its reader has gone, watch has no one to show a
 			// question to, so it ends.
-			if !r.printQuestion(s.label, s.q) {
+			if !r.printQuestion(s.label, s.q, s.change) {
 				return r.tool(codeFile)
 			}
 			if printed++; *count > 0 && printed == *count {
@@ -112,9 +120,11 @@ func watchCommand(r *run, args []string) int {
 
 // watchOne is one label's loop: questions with the longest wait, after the last reply's cursor, each
 // new question sent on seen once, and the id of each the window showed that is not its ask's part,
-// once too. It ends when ctx does, on a closed Accord, which opens no question,
-// and after sending a failure.
+// once too, with whether a changed version to its asker can cross, by the view kept when the loop
+// starts. It ends when ctx does, on a closed Accord, which opens no question, and after sending a
+// failure.
 func watchOne(ctx context.Context, label string, c *client.Client, seen chan<- sighting) {
+	crosses := changeCrosses(c)
 	send := func(s sighting) bool {
 		select {
 		case seen <- s:
@@ -152,7 +162,7 @@ func watchOne(ctx context.Context, label string, c *client.Client, seen chan<- s
 				continue
 			}
 			printed[q.ID] = true
-			if !send(sighting{label: label, q: q}) {
+			if !send(sighting{label: label, q: q, change: crosses(q.Asker)}) {
 				return
 			}
 		}
@@ -163,6 +173,36 @@ func watchOne(ctx context.Context, label string, c *client.Client, seen chan<- s
 	}
 }
 
+// changeCrosses reads the client's kept view, once, with no lock and writing nothing (state-lock), and
+// says of an asker whether a changed version given to it can cross: the view has a crossing row with
+// that counterpart, dir give, kind changed-version and outcome crosses (setup-contract-14). An asked
+// row is no such row, since a part formed on it is blocked (composition-5). With no view kept, or one
+// that cannot be read or is not this key's view of this Accord, no view says otherwise, and every
+// asker may be offered a change.
+func changeCrosses(c *client.Client) func(asker string) bool {
+	b, ok, err := c.Dir().View()
+	var v struct {
+		Accord    string `json:"accord"`
+		Viewer    string `json:"viewer"`
+		Crossings []struct {
+			Counterpart string `json:"counterpart"`
+			Dir         string `json:"dir"`
+			Kind        string `json:"kind"`
+			Outcome     string `json:"outcome"`
+		} `json:"crossings"`
+	}
+	if err != nil || !ok || json.Unmarshal(b, &v) != nil || v.Accord != c.Accord() || v.Viewer != c.Reference() {
+		return func(string) bool { return true }
+	}
+	to := map[string]bool{}
+	for _, row := range v.Crossings {
+		if row.Dir == setup.DirGive && row.Kind == receipts.NameChanged && row.Outcome == founding.Crosses {
+			to[row.Counterpart] = true
+		}
+	}
+	return func(asker string) bool { return to[asker] }
+}
+
 // answerLines are the commands that answer a question of the mediator named label.
 func answerLines(label, id string) []string {
 	at := "--label " + label + " --question " + id
@@ -170,9 +210,9 @@ func answerLines(label, id string) []string {
 }
 
 // printQuestion prints one question watch shows: as a block on standard output, each field another
-// party wrote escaped, or with --json as one object on a line of its own. It reports whether it was
-// written.
-func (r *run) printQuestion(label string, q local.Asked) bool {
+// party wrote escaped, with the change line only when change, or with --json as one object on a line
+// of its own, its commands the three lines. It reports whether it was written.
+func (r *run) printQuestion(label string, q local.Asked, change bool) bool {
 	lines := answerLines(label, q.ID)
 	if r.asJSON {
 		o := map[string]any{"label": label, "id": q.ID, "kind": q.Kind, "asker": q.Asker, "deadline": q.Deadline, "form": q.Form,
@@ -185,6 +225,9 @@ func (r *run) printQuestion(label string, q local.Asked) bool {
 		}
 		_, err := r.realOut.Write(append(append([]byte(nil), r.screenJSON(canonicalJSON(o))...), '\n'))
 		return err == nil
+	}
+	if !change {
+		lines = []string{lines[0], lines[2]}
 	}
 	_, err := fmt.Fprintln(r.stdout, "question "+q.ID+"\n"+"label "+label+"\n"+"kind "+field(q.Kind)+"\n"+"asker "+field(q.Asker)+"\n"+
 		"deadline "+field(q.Deadline)+"\n"+strings.Join(lines, "\n")+"\n")

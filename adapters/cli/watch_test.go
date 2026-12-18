@@ -340,8 +340,8 @@ func TestWatchOffersChangeOnlyWhereTheViewLetsItCross(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	row := `"dir":"give","kind":"changed-version","outcome":"crosses"`
-	blocked := strings.Replace(string(own), row, `"dir":"give","kind":"changed-version","outcome":"blocked"`, 1)
+	row := `"counterpart":"` + a.refs["proposer"] + `","dir":"give","kind":"changed-version","outcome":`
+	blocked := strings.Replace(string(own), row+`"crosses"`, row+`"blocked"`, 1)
 	if blocked == string(own) {
 		t.Fatalf("the decider's view has no crossing row: %s", own)
 	}
@@ -366,7 +366,9 @@ func TestWatchOffersChangeOnlyWhereTheViewLetsItCross(t *testing.T) {
 			}
 		}
 		out := watchBlock(t, e, "approve", "merge", a.refs["applier"], "proposal", false)
-		t.Logf("%s", c.name)
+		if strings.Contains(out, "\nplacket change ") != c.change {
+			t.Fatalf("%s: %q", c.name, out)
+		}
 		block(out, "approve", c.change)
 		// The question stays open, so the next watch would print it first: close it.
 		q := strings.TrimPrefix(strings.SplitN(out, "\n", 2)[0], "question ")
