@@ -43,6 +43,39 @@ grep() {
 	command grep "$@"
 }
 
+# refused fails, saying so, when the stand-in has refused a grep since its mark was last removed.
+refused() {
+	if [ -e "$tmp/grep-refused" ]; then
+		echo "FAIL the test gave grep a line longer than 4096 characters, which the stand-in for macOS's grep refuses"
+		return 1
+	fi
+}
+
+# The stand-in refuses both ways, and marks the refusal so that refused fails the test: the committed
+# journal's first receipt as the pattern over a short file, and the journal as the file with a short
+# pattern. Each refusal's mark is removed after its check, so only a refusal of the checks below fails
+# the test at its end. The receipt must be past the stand-in's limit for either check to mean anything.
+receipts=$root/scripts/demo/journal/receipts.jsonl
+printf 'a short line\n' >"$tmp/short"
+if [ "$(head -n 1 "$receipts" | awk '{ print length($0) }')" -le 4096 ]; then
+	echo "FAIL the committed journal's first receipt is 4096 characters or shorter, so the stand-in grep cannot be checked on it"
+	failed=1
+fi
+for way in pattern file; do
+	case $way in
+	pattern) grep -x -F "$(head -n 1 "$receipts")" "$tmp/short" >/dev/null 2>"$tmp/grep.err" ;;
+	file) grep -q '^{' "$receipts" 2>"$tmp/grep.err" ;;
+	esac
+	status=$?
+	if [ "$status" -eq 2 ] && grep -q 'out of memory' "$tmp/grep.err" && ! refused >/dev/null; then
+		echo "ok   the stand-in grep refuses a receipt as its $way, and marks the refusal so that it fails the test"
+	else
+		echo "FAIL the stand-in grep took a receipt as its $way (status $status), or did not mark its refusal so that it fails the test"
+		failed=1
+	fi
+	rm -f "$tmp/grep-refused"
+done
+
 # The lines each step prints, in order: an extended regular expression a line must match, each one
 # after the line the one before it matched.
 want='^== 1\.
@@ -241,8 +274,5 @@ else
 	diff "$tmp/show" "$tmp/shown" | sed 's/^/    > /'
 	failed=1
 fi
-if [ -e "$tmp/grep-refused" ]; then
-	echo "FAIL the test gave grep a line longer than 4096 characters, which the stand-in for macOS's grep refuses"
-	failed=1
-fi
+refused || failed=1
 [ "$failed" -eq 0 ]
