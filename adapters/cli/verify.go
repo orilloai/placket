@@ -448,11 +448,19 @@ func verifyCommand(r *run, args []string) int {
 			terms++
 		case !d.Checked && *subset:
 			outside++
-			// A decision whose question is not in the subset is not checked, but its own receipt
-			// still says who made it: a cancel's to, and for an accept or a change, and its release,
-			// the from of the accept or change in the subset that names the same answer.
-			if a != nil {
-				count(d, outsideBy[d.By.Answer])
+			// A decision whose question is not in the subset is not checked, but a call given that
+			// its receipt names by typed hash, and its own receipt, still say who made it: the call's
+			// signer; or a cancel's to, a change's release its own from, and for an accept or a
+			// change, and an accept's release, the from of the accept or change in the subset that
+			// names the same answer.
+			if s := st[d.Index]; a != nil {
+				if from, ok := pinnedCall(answers, s, a.Member); ok {
+					if ended(untils[from], s.Predicate.At) {
+						late[from]++
+					}
+				} else {
+					count(d, outsideBy[d.By.Answer])
+				}
 			}
 		case a != nil:
 			answerer := st[d.Index].Predicate.From
@@ -636,6 +644,44 @@ func witnessedCall(answers [][]byte, d conform.Decision) (answer.Call, bool) {
 		}
 	}
 	return answer.Call{}, false
+}
+
+// pinnedCall is the signer of the call given whose typed hash is the by.answer of s, a receipt an
+// answer decided whose question a subset leaves out, so that no witness was read for it (commands-8):
+// the receipt, which the mediator signed, names the call by its hash. The call counts only when it
+// reads, names the receipt's Accord, is signed by a member, and fits what the receipt can say
+// without its question: the action it records, an accept or a change from the receipt's from with
+// its digest, an accept's release, a crossing, from an accept that asks for release, and a cancel
+// from the asker, the receipt's to.
+func pinnedCall(answers [][]byte, s receipts.Statement, member func(string) bool) (string, bool) {
+	p := s.Predicate
+	if p.By.Decider != receipts.ByAnswer {
+		return "", false
+	}
+	for _, b := range answers {
+		if c, err := canonical.Form(b); err != nil || !bytes.Equal(c, b) || answer.ID(b) != p.By.Answer {
+			continue
+		}
+		call, err := answer.Read(b)
+		if err != nil || call.Accord != p.Accord || !member(call.From) {
+			return "", false
+		}
+		var fits bool
+		switch {
+		case p.Kind == receipts.KindCrossing:
+			fits = call.Action == answer.Accepted && call.Release
+		case p.Reason == receipts.ReasonDeclined:
+			fits = call.Action == answer.Declined
+		case p.Reason == receipts.ReasonCancelled:
+			fits = call.Action == answer.Cancelled && call.From == p.To
+		case s.Subject.Name == receipts.NameChanged:
+			fits = call.Action == answer.Changed && call.From == p.From && call.Digest == s.Subject.Digest
+		default:
+			fits = call.Action == answer.Accepted && call.From == p.From && call.Digest == s.Subject.Digest
+		}
+		return call.From, fits
+	}
+	return "", false
 }
 
 // madeBy is the member that made decision d, whose receipt is s (commands-8): the key that signed the
