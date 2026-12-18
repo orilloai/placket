@@ -316,6 +316,38 @@ func TestReconcileSaysWhereAReleaseIs(t *testing.T) {
 	}
 }
 
+// TestReconcileAfterAGetThatKeeps fetches an accepted release without --keep, by a get that keeps
+// it all the same: get --all, which keeps each delivery it fetches, and a get whose standard output
+// fails, which keeps the body it cannot write. Each leaves a kept.jsonl line of the release, so
+// reconcile lists it nowhere, unkept included, and says there is nothing to reconcile.
+func TestReconcileAfterAGetThatKeeps(t *testing.T) {
+	t.Parallel()
+	for _, get := range []struct {
+		name  string
+		code  int
+		fetch func(t *testing.T, a *accord) result
+	}{
+		{"get --all", 0, func(t *testing.T, a *accord) result { return run(t, env(), a.as("applier", "get", "--all")...) }},
+		{"get to a broken output", cli.ExitTool, func(t *testing.T, a *accord) result { return runBroken(t, a.as("applier", "get")...) }},
+	} {
+		t.Run(get.name, func(t *testing.T) {
+			t.Parallel()
+			a, _ := accepted(t)
+			ids := journalIDs(t, a, a.journal())
+			if r := get.fetch(t, a); r.code != get.code {
+				t.Fatalf("%s: %v", get.name, r)
+			}
+			if got := keptIDs(t, a.state("applier")); len(got) != 1 || got[0] != ids[len(ids)-1] {
+				t.Fatalf("kept.jsonl holds %v, want the release %s", got, ids[len(ids)-1])
+			}
+			r := run(t, env(), "reconcile", "--mediator", a.keys(t, "mediator"), "--accord", a.id, "--card", a.card, "--receipts", a.journal(), "--kept", a.state("applier"))
+			if r.code != 0 || r.stderr != "nothing to reconcile\n" || r.stdout != `{"missing":[],"removed":[],"unkept":[],"unrecorded":[]}`+"\n" {
+				t.Fatalf("reconcile after %s: %v", get.name, r)
+			}
+		})
+	}
+}
+
 // TestReconcileSaysWhereADirectPassIs reconciles the applier's records against a journal holding a
 // direct pass to it, a changed version the decider gave, once the release before it is fetched and
 // kept. The pass reads as a release does (receipt-7): unrecorded and queued while the journal's held/
