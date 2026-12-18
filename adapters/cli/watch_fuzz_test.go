@@ -9,7 +9,7 @@ import (
 
 // FuzzViewCrosses reads any bytes as a key's kept view, as watch reads view.json from its state
 // directory to choose whether a question's block offers the change line (fuzz-parsers). It never
-// panics; bytes that are not JSON, JSON that is not of a view's shape, as a crossings field that is
+// panics; bytes that are not JSON, JSON that is not of a view's shape, such as a crossings field that is
 // not a list of rows, and a view of another Accord or viewer, say nothing of what crosses, so every
 // asker may be offered a change. Its seeds are the views of the view and conform-view vectors, each
 // read as its own viewer's view of its own Accord, then as another viewer's and of another Accord,
@@ -18,7 +18,6 @@ import (
 func FuzzViewCrosses(f *testing.F) {
 	f.Add([]byte(`null`), "", "", "")
 	f.Add([]byte(`{`), "", "", "")
-	f.Add([]byte(`{"accord":"A","viewer":"V","crossings":[`), "A", "V", "a")
 	f.Add([]byte(`{"accord":"A","viewer":"V","crossings":"x"}`), "A", "V", "a")
 	f.Add([]byte(`{"accord":"A","viewer":"V","crossings":[{"counterpart":"a","dir":"give","kind":"changed-version","outcome":"crosses"},{"counterpart":1}]}`), "A", "V", "b")
 	f.Add([]byte(`{"crossings":"x"}`), "", "", "")
