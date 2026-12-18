@@ -78,7 +78,7 @@ func TestVerifyCountsDecisionsAfterABindingEnded(t *testing.T) {
 	witnessed := func(id, by, role string) string {
 		return fmt.Sprintf(cli.LineWitnessed, id, by, a.refs["principal"], role)
 	}
-	late := []string{fmt.Sprintf(cli.LineAfterUntil, 4, decider, until), fmt.Sprintf(cli.LineAfterUntil, 1, proposer, until)}
+	late := []string{fmt.Sprintf(cli.LineAfterUntil, 4, decider, until), fmt.Sprintf(cli.LineAfterUntilOne, 1, proposer, until)}
 	lateJSON := []map[string]any{{"actor": decider, "until": until, "decisions": 4, "line": late[0]}, {"actor": proposer, "until": until, "decisions": 1, "line": late[1]}}
 	if canonical.Less(proposer, decider) {
 		late[0], late[1] = late[1], late[0]
@@ -198,7 +198,7 @@ func TestVerifyCountsADecisionUnderWhoMadeIt(t *testing.T) {
 	}
 
 	r := verifyAccord(t, a, a.journal())
-	want := []string{fmt.Sprintf(cli.LineAfterUntil, 1, a.refs[second], until)}
+	want := []string{fmt.Sprintf(cli.LineAfterUntilOne, 1, a.refs[second], until)}
 	if r.code != 0 || !slices.Contains(r.lines(), cli.LineConforms) || !slices.Equal(afterUntil(r), want) {
 		t.Fatalf("a decline by the second answerer: %v\nwant %q", r, want)
 	}
@@ -279,7 +279,7 @@ func TestVerifyCountsDecisionsOutsideASubset(t *testing.T) {
 	}
 	decider, proposer := a.refs["decider"], a.refs["proposer"]
 	lines := func(n int) []string {
-		out := []string{fmt.Sprintf(cli.LineAfterUntil, n, decider, until), fmt.Sprintf(cli.LineAfterUntil, 1, proposer, until)}
+		out := []string{fmt.Sprintf(cli.LineAfterUntil, n, decider, until), fmt.Sprintf(cli.LineAfterUntilOne, 1, proposer, until)}
 		if canonical.Less(proposer, decider) {
 			out[0], out[1] = out[1], out[0]
 		}
@@ -346,13 +346,13 @@ func TestVerifyCountsDecisionsOutsideASubset(t *testing.T) {
 
 // TestVerifyCountsDecisionsOutsideASubsetUnderTheCallsSigner verifies, with --subset and the founding
 // set, two subsets of the journal of an Accord whose applier is a decider too, both their bindings
-// ending at T: three questions asked a second before T and, at T, the first declined and the second
-// accepted, each by the answerer that is not the first, whose closing is from the first answerer. One
-// subset holds the third question's ask and the decline's closing, the other the third question's
-// ask and the accept's release alone, its closing left out too. In each the decision outside it
-// counts under the key that signed the call given, whose typed hash its receipt names: one decision
-// by the second answerer, none by the first. With the answer calls removed, neither is counted
-// (commands-8, verify-1, maybe-4).
+// ending at T: three questions asked a second before T and, at T, the first declined by the answerer
+// that is not the first, whose closing is from the first answerer, and the second accepted by the
+// decider. One subset holds the third question's ask and the decline's closing, the other the third
+// question's ask and the accept's release alone, its closing left out too. In each the decision
+// outside it counts under the key that signed the call given, whose typed hash its receipt names:
+// the decline under the second answerer, not the first, and the release under the decider. With the
+// answer calls removed, neither is counted (commands-8, verify-1, maybe-4).
 func TestVerifyCountsDecisionsOutsideASubsetUnderTheCallsSigner(t *testing.T) {
 	t.Parallel()
 	const until = "2098-01-01T00:00:00Z"
@@ -388,7 +388,7 @@ func TestVerifyCountsDecisionsOutsideASubsetUnderTheCallsSigner(t *testing.T) {
 		!strings.HasPrefix(r.stderr, "block declined ") {
 		t.Fatalf("decline: %v", r)
 	}
-	if r := run(t, e, a.as(second, "answer", "--question", accepted)...); r.code != 0 {
+	if r := run(t, e, a.as("decider", "answer", "--question", accepted)...); r.code != 0 {
 		t.Fatalf("answer: %v", r)
 	}
 	if ids := journalIDs(t, a, a.journal()); len(ids) != 7 {
@@ -412,18 +412,19 @@ func TestVerifyCountsDecisionsOutsideASubsetUnderTheCallsSigner(t *testing.T) {
 		}
 		return out
 	}
-	want := []string{fmt.Sprintf(cli.LineAfterUntil, 1, a.refs[second], until)}
-	b, err := json.Marshal([]map[string]any{{"actor": a.refs[second], "until": until, "decisions": 1, "line": want[0]}})
-	if err != nil {
-		t.Fatal(err)
-	}
 	for _, c := range []struct {
 		name    string
 		outside string
+		by      string
 	}{
-		{"the decline's closing", all[3]},
-		{"the accept's release without its closing", all[6]},
+		{"the decline's closing", all[3], a.refs[second]},
+		{"the accept's release without its closing", all[6], a.refs["decider"]},
 	} {
+		want := []string{fmt.Sprintf(cli.LineAfterUntilOne, 1, c.by, until)}
+		b, err := json.Marshal([]map[string]any{{"actor": c.by, "until": until, "decisions": 1, "line": want[0]}})
+		if err != nil {
+			t.Fatal(err)
+		}
 		subset := t.TempDir()
 		if err := os.WriteFile(filepath.Join(subset, "receipts.jsonl"), []byte(all[2]+c.outside), 0o600); err != nil {
 			t.Fatal(err)
@@ -432,7 +433,7 @@ func TestVerifyCountsDecisionsOutsideASubsetUnderTheCallsSigner(t *testing.T) {
 			t.Fatal(err)
 		}
 		r := verifyAccord(t, a, subset, "--subset")
-		if r.code != 0 || !slices.Contains(r.lines(), fmt.Sprintf(cli.LineOutsideSubset, 1)) || !slices.Equal(afterUntil(r), want) {
+		if r.code != 0 || !slices.Contains(r.lines(), fmt.Sprintf(cli.LineOutsideSubsetOne, 1)) || !slices.Equal(afterUntil(r), want) {
 			t.Fatalf("%s outside the subset: %v\nwant %q", c.name, r, want)
 		}
 		is(t, object(t, verifyAccord(t, a, subset, "--subset", "--json")), "afterUntil", string(b))

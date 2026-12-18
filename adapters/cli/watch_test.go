@@ -7,7 +7,10 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"maps"
 	"net"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -239,5 +242,152 @@ func TestWatchEndsWhenItsOutputCloses(t *testing.T) {
 		case <-time.After(10 * time.Second):
 			t.Fatalf("%v went on with its output closed", args)
 		}
+	}
+}
+
+// watchBlock runs watch --count 1 on the label, with --json when asJSON, gives one part from the
+// asker's label to the receiver once it watches, and returns what watch printed, which it must end
+// with exit 0.
+func watchBlock(t *testing.T, e cli.Env, label, asker, to, kind string, asJSON bool) string {
+	t.Helper()
+	args := []string{"watch", "--label", label, "--count", "1"}
+	if asJSON {
+		args = append(args, "--json")
+	}
+	w := background(t, e, strings.NewReader(""), args...)
+	time.Sleep(300 * time.Millisecond)
+	if g := run(t, e, "give", "--label", asker, "--to", to, "--kind", kind, "--text", "Take it."); g.code != 4 {
+		t.Fatalf("give: %v", g)
+	}
+	if code := w.wait(t, 10*time.Second); code != 0 {
+		t.Fatalf("watch exited %d: %s", code, w.stderr.String())
+	}
+	return w.stdout.String()
+}
+
+// TestWatchOffersChangeOnlyWhereTheViewLetsItCross watches the person of init approve, whose kept
+// view lets a changed version cross to the agent: the block has the answer, change and decline
+// lines. On init merge the person's view has no changed-version row to the agent, and on an Accord
+// whose decider's view has that row asked, a version to the asker cannot cross: both blocks leave
+// the change line out, and watch --json still holds commands.change; so does a view whose row to the
+// asker is blocked, or is one the decider gets. With no view kept, one that cannot be read, one of
+// another key and one of another Accord, the change line is printed.
+func TestWatchOffersChangeOnlyWhereTheViewLetsItCross(t *testing.T) {
+	t.Parallel()
+	// block checks that out is one question's block of the label, of the kind and asker, with the
+	// change line or not.
+	block := func(out, label, kind, asker string, change bool) {
+		t.Helper()
+		l := strings.Split(strings.TrimSuffix(out, "\n\n"), "\n")
+		q := strings.TrimPrefix(l[0], "question ")
+		at := "--label " + label + " --question " + q
+		want := []string{"placket answer " + at}
+		if change {
+			want = append(want, "placket change "+at+" --text TEXT")
+		}
+		want = append(want, "placket decline "+at+" --comment TEXT")
+		if len(l) != 5+len(want) || !strings.HasPrefix(l[0], "question sha256:") || l[1] != "label "+label ||
+			l[2] != "kind "+kind || l[3] != "asker "+asker || !strings.HasPrefix(l[4], "deadline 20") || strings.Join(l[5:], "\n") != strings.Join(want, "\n") ||
+			strings.Count(out, "\n\n") != 1 || !strings.HasSuffix(out, "\n\n") {
+			t.Fatalf("watch --label %s printed %q, want the change line %v", label, out, change)
+		}
+	}
+	// initThenWatch runs init of the example, starts its window, and watches its person while its
+	// agent gives the applier a part of the kind; it returns what watch printed and the agent's
+	// reference.
+	initThenWatch := func(example string, kind string, asJSON bool) (string, string) {
+		t.Helper()
+		e, _ := labelsEnv(t)
+		got, _ := initRun(t, e, example)
+		startLine(t, e, got.Accords[0].Window)
+		refs := map[string]string{}
+		for _, p := range got.Accords[0].Parties {
+			refs[p.Role] = p.Actor
+		}
+		return watchBlock(t, e, example+"-person", example+"-agent", refs["applier"], kind, asJSON), refs["agent"]
+	}
+	out, agent := initThenWatch("approve", "proposal", false)
+	block(out, "approve-person", "proposal", agent, true)
+	out, agent = initThenWatch("merge", "merge", false)
+	block(out, "merge-person", "merge", agent, false)
+
+	// With --json, commands keeps the change line, as on a view that lets it cross.
+	out, _ = initThenWatch("merge", "merge", true)
+	l := strings.Split(strings.TrimSuffix(out, "\n"), "\n")
+	var o struct {
+		ID       string
+		Commands map[string]string
+	}
+	if len(l) != 2 || l[1] != `{"exit":0}` || json.Unmarshal([]byte(l[0]), &o) != nil {
+		t.Fatalf("watch --json on merge printed %q", l)
+	}
+	at := "--label merge-person --question " + o.ID
+	if want := map[string]string{
+		"answer":  "placket answer " + at,
+		"change":  "placket change " + at + " --text TEXT",
+		"decline": "placket decline " + at + " --comment TEXT",
+	}; !maps.Equal(o.Commands, want) {
+		t.Fatalf("watch --json on merge: commands %q, want %q", o.Commands, want)
+	}
+
+	// A decider whose view has the changed version to the proposer asked.
+	asked := newAccord(t, "offers", "takes", "weighs", "referee")
+	asked.start(t)
+	view, err := os.ReadFile(filepath.Join(asked.state("weighs"), "view.json"))
+	if err != nil || !strings.Contains(string(view), `"counterpart":"`+asked.refs["offers"]+`","dir":"give","kind":"changed-version","outcome":"asked"`) {
+		t.Fatalf("the decider's view: %s, %v", view, err)
+	}
+	e, _ := labelsEnv(t, asked.entry("weighs", "weighs"), asked.entry("offers", "offers"))
+	block(watchBlock(t, e, "weighs", "offers", asked.refs["takes"], "proposal", false), "weighs", "proposal", asked.refs["offers"], false)
+
+	// The worked example's decider, whose view lets the version cross, but which keeps a view this
+	// watch cannot use.
+	a := newAccord(t, "proposer", "applier", "decider")
+	a.start(t)
+	e, _ = labelsEnv(t, a.entry("decider", "approve"), a.entry("proposer", "merge"))
+	kept := filepath.Join(a.state("decider"), "view.json")
+	own, err := os.ReadFile(kept)
+	if err != nil {
+		t.Fatal(err)
+	}
+	other, err := os.ReadFile(filepath.Join(a.state("applier"), "view.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	row := `"counterpart":"` + a.refs["proposer"] + `","dir":"give","kind":"changed-version","outcome":`
+	blocked := strings.Replace(string(own), row+`"crosses"`, row+`"blocked"`, 1)
+	if blocked == string(own) {
+		t.Fatalf("the decider's view has no crossing row: %s", own)
+	}
+	gotten := strings.Replace(string(own), row+`"crosses"`, `"counterpart":"`+a.refs["proposer"]+`","dir":"get","kind":"changed-version","outcome":"crosses"`, 1)
+	elsewhere := strings.Replace(blocked, a.id, "sha256:"+strings.Repeat("ab", 32), 1)
+	for _, c := range []struct {
+		name   string
+		view   string
+		change bool
+	}{
+		{"its own view, the row blocked", blocked, false},
+		{"its own view, the row one the decider gets", gotten, false},
+		{"no view", "", true},
+		{"a view that is not JSON", "{\n", true},
+		{"the view of another key", string(other), true},
+		{"a view of another Accord", elsewhere, true},
+	} {
+		if err := os.Remove(kept); err != nil && !os.IsNotExist(err) {
+			t.Fatal(err)
+		}
+		if c.view != "" {
+			if err := os.WriteFile(kept, []byte(c.view), 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}
+		out := watchBlock(t, e, "approve", "merge", a.refs["applier"], "proposal", false)
+		if strings.Contains(out, "\nplacket change ") != c.change {
+			t.Fatalf("%s: %q", c.name, out)
+		}
+		block(out, "approve", "proposal", a.refs["proposer"], c.change)
+		// The question stays open, so the next watch would print it first: close it.
+		q := strings.TrimPrefix(strings.SplitN(out, "\n", 2)[0], "question ")
+		must(t, a.as("decider", "decline", "--question", q, "--comment", "No.")...)
 	}
 }

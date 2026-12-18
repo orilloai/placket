@@ -44,7 +44,8 @@ type Code string
 const (
 	// CodeBadConfig: the labels config is not in its format (api/config/mediators.json).
 	CodeBadConfig Code = "bad-config"
-	// CodeLabelTaken: two entries of the labels config have one label.
+	// CodeLabelTaken: two entries of the labels config have one label, or placket init would add a
+	// label the config holds already.
 	CodeLabelTaken Code = "label-taken"
 	// CodeMediatorCollision: two entries of the labels config would use one socket of two Accords,
 	// one state directory, or be named by one Accord id.

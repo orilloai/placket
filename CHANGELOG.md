@@ -12,6 +12,13 @@ This file covers the tool and its Go API. Changes to the protocol's frozen forma
 
 - `placket verify`, with the founding set, prints one line for each member that made a decision at or after its binding's `until`, with how many and the `until`, after the decision lines, counting a decision `--subset` leaves unchecked when the receipts in the subset, or the answer call given that its receipt names, show who made it, and its `--json` object holds them under `afterUntil`, empty when there are none. A binding's `until` is checked at founding only, so such a decision still conforms: the `conforms` line, the claim line and the exit code do not change. The CLI reference's `bind --until`, the threat model's L2 and `docs/verify.md` say what `until` bounds.
 
+### Fixed
+
+- `placket watch` prints a question's `placket change` line only where the watched key's kept view lets a changed version cross to the asker, so the `merge` example no longer offers a change its terms block. With no usable view kept it prints the line as before, and `watch --json` keeps all three lines in `commands`. Decision record 0023 says why.
+- `placket init` says which label the labels config holds already, and to give another `--label`, and with `--dir` an empty directory, on the line before `error label-taken`. The sentence for `label-taken` in the references and in `placket mcp`'s error text names that way forward too. The exit code and the code are unchanged.
+- `placket verify` counts one in the singular: `valid: 1 receipt`, `of 1 member` and `1 decision not checked: its question is not in the subset`, on standard error and in the `--json` members that hold those lines. `receiptCount` is unchanged.
+- `placket verify --accord` given an id without `sha256:`, such as the hex alone, says what an Accord id is on the line before its refusal. The refusal, its exit code and its `--json` object are unchanged.
+
 ## [0.2.0] - 2026-12-11
 
 ### Changed

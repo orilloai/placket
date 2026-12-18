@@ -12,15 +12,91 @@ set -u
 
 root=$(cd "$(dirname "$0")/.." && pwd)
 tmp=$(mktemp -d)
-trap 'rm -rf "$tmp"' EXIT
+# The test's status is decided here, at its exit, whatever path it ends by: a refusal of the stand-in
+# grep below fails it, even where every check printed ok.
+trap 'status=$?; refused || status=1; rm -rf "$tmp"; exit "$status"' EXIT
 trap 'exit 1' INT TERM
 out=$tmp/out
 failed=0
+receipts=$root/scripts/demo/journal/receipts.jsonl
+printf 'a short line\n' >"$tmp/short"
+
+# grep is a stand-in for macOS's grep, which runs out of memory when it is given a receipt with two
+# signatures, a line of about 8 KB, as its pattern, over a file that holds it. The stand-in refuses
+# either: a pattern, or a line of a file it reads, longer than 4096 characters. It is the system's
+# grep otherwise, so this test fails on Linux too when it gives grep a receipt. 4096 is the
+# stand-in's limit, not macOS's: it is past every line placket prints here, and short of every
+# receipt of the committed demo journal. A refusal fails the test at its exit, even where a grep's
+# status alone would pass a check. Every grep below reads files, never standard input. GitHub's
+# macos job runs the modules' Go tests, not this test, so the stand-in is what holds this test to
+# macOS's grep in CI.
+grep() {
+	for a in "$@"; do
+		if [ "${#a}" -gt 4096 ] || { [ -f "$a" ] && ! awk 'length($0) > 4096 { exit 1 }' "$a"; }; then
+			echo "grep: out of memory (the test's stand-in for macOS's grep: a line longer than 4096 characters)" >&2
+			: >"$tmp/grep-refused"
+			return 2
+		fi
+	done
+	command grep "$@"
+}
+
+# refused fails, saying so, when the stand-in has refused a grep since its mark was last removed.
+refused() {
+	if [ -e "$tmp/grep-refused" ]; then
+		echo "FAIL the test gave grep a line longer than 4096 characters, which the stand-in for macOS's grep refuses"
+		return 1
+	fi
+}
+
+# With the argument refusal, the test only gives the stand-in a receipt as its pattern, in a check
+# that passes on grep's status alone, and ends. The test below runs itself so and must fail: a
+# refusal fails the test by its exit status, not only by the line refused prints.
+if [ "${1-}" = refusal ]; then
+	if ! grep -q -x -F "$(head -n 1 "$receipts")" "$tmp/short" 2>/dev/null; then
+		echo "ok   the short file does not hold the receipt"
+	fi
+	exit 0
+fi
 
 if ! sh "$root/scripts/demo.sh" "$tmp/run" >"$out" 2>&1; then
 	echo "FAIL the demo did not run to its end"
 	sed 's/^/    | /' "$out"
 	exit 1
+fi
+
+# The stand-in refuses both ways, and marks the refusal so that refused fails the test: the committed
+# journal's first receipt as the pattern over a short file, and the journal as the file with a short
+# pattern. Each refusal's mark is removed after its check, so only a refusal of the checks below fails
+# the test at its end. The receipt must be past the stand-in's limit for either check to mean anything.
+if [ "$(head -n 1 "$receipts" | awk '{ print length($0) }')" -le 4096 ]; then
+	echo "FAIL the committed journal's first receipt is 4096 characters or shorter, so the stand-in grep cannot be checked on it"
+	failed=1
+fi
+# A refusal before these checks fails the test here, since their removal of the mark would hide it.
+refused || failed=1
+for way in pattern file; do
+	case $way in
+	pattern) grep -x -F "$(head -n 1 "$receipts")" "$tmp/short" >/dev/null 2>"$tmp/grep.err" ;;
+	file) grep -q '^{' "$receipts" 2>"$tmp/grep.err" ;;
+	esac
+	status=$?
+	if [ "$status" -eq 2 ] && grep -q 'out of memory' "$tmp/grep.err" && ! refused >/dev/null; then
+		echo "ok   the stand-in grep refuses a receipt as its $way, and marks the refusal so that it fails the test"
+	else
+		echo "FAIL the stand-in grep took a receipt as its $way (status $status), or did not mark its refusal so that it fails the test"
+		failed=1
+	fi
+	rm -f "$tmp/grep-refused"
+done
+sh "$0" refusal >"$tmp/refusal" 2>&1
+status=$?
+if [ "$status" -ne 0 ] && command grep -q '^FAIL the test gave grep a line longer' "$tmp/refusal"; then
+	echo "ok   a refusal of the stand-in grep fails the test, though its check printed ok"
+else
+	echo "FAIL a refusal of the stand-in grep did not fail the test (status $status)"
+	sed 's/^/    | /' "$tmp/refusal"
+	failed=1
 fi
 
 # The lines each step prints, in order: an extended regular expression a line must match, each one
@@ -187,9 +263,14 @@ fi
 # show output under it is what placket show --receipt prints for that receipt, standard error first.
 # blocks: each code block of the README, its lines, after the line "@@ <the sentence before it>",
 # the last line of text above its fence.
+# The receipt is found in blocks by awk, comparing whole lines as strings: macOS's grep, given a
+# receipt as its pattern over blocks, runs out of memory.
 awk '/^```/ { if (!fence) print "@@ " last; fence = !fence; next } fence { print; next } NF { last = $0 }' "$root/README.md" >"$tmp/blocks"
-sentence=$(grep -B 1 -x -F "$(head -n 1 "$demo/journal/receipts.jsonl")" "$tmp/blocks" | sed -n 's/^@@ //p')
-first=$(grep -n -x -F "$(head -n 1 "$demo/journal/receipts.jsonl")" "$tmp/blocks" | head -n 1 | cut -d: -f1)
+head -n 1 "$demo/journal/receipts.jsonl" >"$tmp/receipt.json"
+# sentence: the sentence before each block whose first line is the receipt. first: the number of the
+# first line of blocks that is the receipt.
+sentence=$(awk 'NR == FNR { r = $0; next } $0 "" == r "" && prev ~ /^@@ / { print substr(prev, 4) } { prev = $0 }' "$tmp/receipt.json" "$tmp/blocks")
+first=$(awk 'NR == FNR { r = $0; next } $0 "" == r "" { print FNR; exit }' "$tmp/receipt.json" "$tmp/blocks")
 case $sentence in
 *'scripts/demo/journal/receipts.jsonl'*) echo "ok   the sentence before the README's receipt names scripts/demo/journal/receipts.jsonl" ;;
 *)
@@ -198,13 +279,13 @@ case $sentence in
 	failed=1
 	;;
 esac
-if [ -n "$first" ] && [ "$(sed -n "$((first - 1))p;$((first + 1))p" "$tmp/blocks" | sed -n 's/^@@ .*/@@/p' | wc -l)" -eq 2 ]; then
+# The receipt is a block alone: the lines before and after it both open a block.
+if [ -n "$first" ] && [ "$(awk -v n="$first" '(FNR == n - 1 || FNR == n + 1) && /^@@ / { k++ } END { print k + 0 }' "$tmp/blocks")" -eq 2 ]; then
 	echo "ok   the README's receipt is line 1 of scripts/demo/journal/receipts.jsonl, byte for byte"
 else
 	echo "FAIL no code block of the README is line 1 of scripts/demo/journal/receipts.jsonl, alone and byte for byte"
 	failed=1
 fi
-head -n 1 "$demo/journal/receipts.jsonl" >"$tmp/receipt.json"
 "$tmp/run/placket" show --receipt "$tmp/receipt.json" >"$tmp/show.out" 2>"$tmp/show.err"
 cat "$tmp/show.err" "$tmp/show.out" >"$tmp/show"
 # The block after the receipt's.

@@ -152,7 +152,8 @@ func (x example) longest(l string) int {
 // Before it writes anything it refuses: an example it does not know, a label that is not one or
 // whose longest entry would be longer than a label may be, a D or a socket path that is not
 // printable, error usage; a socket path too long, error socket-path limit N; a label the config holds
-// already, error label-taken; a D that holds anything, error dir-not-empty. A failure after it has
+// already, error label-taken, after LineInitLabelTaken naming the first of the config's entries it
+// would add; a D that holds anything, error dir-not-empty. A failure after it has
 // made D removes what it wrote there.
 //
 // On standard error it prints, per Accord, its id, each party's label, key reference and role, and
@@ -227,6 +228,7 @@ func initCommand(r *run, args []string) int {
 		for _, a := range x.accords {
 			for _, p := range a.parties {
 				if m.Label == label+a.suffix+"-"+p.name {
+					fmt.Fprintf(r.stderr, LineInitLabelTaken+"\n", m.Label)
 					return r.tool(string(client.CodeLabelTaken))
 				}
 			}

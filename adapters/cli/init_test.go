@@ -255,7 +255,9 @@ func TestInitKeysArePrivate(t *testing.T) {
 
 // TestInitNeverOverwrites checks what init refuses before it writes anything (U3): a --dir that is
 // not empty is exit 3, error dir-not-empty, and the directory and the config stay as they were; a
-// label the config holds already is error label-taken; a --label of 60 characters, whose entries
+// label the config holds already is error label-taken, after a line that names the entry taken, the
+// first of the config's entries the example would add, and says to give another --label and --dir,
+// and with --json the refusal's object is as before; a --label of 60 characters, whose entries
 // would be longer than a label may be, is error usage; and so is an example init does not know, and
 // the label applier for an example with an applier, whose Accord's directory would be the one the
 // applier is fetched into.
@@ -287,15 +289,42 @@ func TestInitNeverOverwrites(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(cfgDir, client.ConfigFile), []byte(taken), 0o600); err != nil {
 		t.Fatal(err)
 	}
+	way := func(label string) string {
+		return "placket init: the labels config holds " + label + " already; give another --label, and with --dir an empty directory\n"
+	}
 	r = run(t, e, "init", "approve")
-	if r.code != 3 || r.stderr != "error label-taken\n" {
+	if r.code != 3 || r.stdout != "" || r.stderr != way("approve-person")+"error label-taken\n" {
 		t.Fatalf("init with its label taken: %v", r)
+	}
+	r = run(t, e, "init", "approve", "--json")
+	if r.code != 3 || r.stdout != `{"error":"label-taken","exit":3}`+"\n" || r.stderr != way("approve-person")+"error label-taken\n" {
+		t.Fatalf("init --json with its label taken: %v", r)
 	}
 	if b, _ := os.ReadFile(filepath.Join(cfgDir, client.ConfigFile)); string(b) != taken {
 		t.Fatalf("init changed the config: %s", b)
 	}
 	if _, err := os.Stat(filepath.Join(cfgDir, "approve")); !os.IsNotExist(err) {
 		t.Fatalf("init made its directory: %v", err)
+	}
+	// With several taken, the line names the first of the config's entries the example would add.
+	e2, home2 := labelsEnv(t)
+	cfgDir2 := filepath.Join(home2, "config", "placket")
+	if err := os.MkdirAll(cfgDir2, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	several := `{"mediators":[`
+	for i, l := range []string{"other", "approve-applier", "approve-agent"} {
+		if i > 0 {
+			several += ","
+		}
+		several += `{"label":"` + l + `","accord":"sha256:` + strings.Repeat(fmt.Sprintf("%02x", i), 32) + `","key":"/k` + l + `","founding":"/f","socket":"/s` + l + `"}`
+	}
+	several += `]}`
+	if err := os.WriteFile(filepath.Join(cfgDir2, client.ConfigFile), []byte(several), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if r := run(t, e2, "init", "approve"); r.code != 3 || r.stderr != way("approve-applier")+"error label-taken\n" {
+		t.Fatalf("init with two labels taken: %v", r)
 	}
 
 	// A label too long for its entries, the applier's directory as a label, and an example init does not know.

@@ -93,6 +93,14 @@ const (
 	LineInitApplyMerge  = "run the applier, OWNER/NAME being the repository it merges in:"
 )
 
+// LineInitLabelTaken is what init says before error label-taken: the first label it would add that
+// the labels config holds already, and the way past it.
+const LineInitLabelTaken = "placket init: the labels config holds %s already; give another --label, and with --dir an empty directory"
+
+// LineAccordForm is what verify says, before any refusal, of an --accord that does not start with
+// sha256:, as when only the id's hex was copied.
+const LineAccordForm = "an Accord id is sha256: and 64 lowercase hex digits; --accord has no sha256:"
+
 // LineMisstated is what watch says of a question the window showed that is not the part its ask's
 // receipt names: the label and the question's id; it prints nothing else of it.
 const LineMisstated = "misstated %s %s: not the part its ask's receipt names, left out"
@@ -100,7 +108,9 @@ const LineMisstated = "misstated %s %s: not the part its ask's receipt names, le
 // The lines verify prints (commands-8, verify-1 to verify-4), each verb filled in order; under
 // --json each is also its member.
 const (
-	LineValid              = "valid: %d receipts signed by mediator %s"
+	LineValid = "valid: %d receipts signed by mediator %s"
+	// LineValidOne is LineValid for a list of one receipt.
+	LineValidOne           = "valid: %d receipt signed by mediator %s"
 	LineConforms           = "conforms: every decision is one this Accord let its decider make"
 	LineConformNoFounding  = "conformance not checked: give --founding"
 	LineConformOtherModule = "conformance not checked: the card's module is not this build's"
@@ -123,6 +133,8 @@ const (
 	LineComplete          = "complete: against close receipt %s; not claimed: that the mediator signed no other log for this Accord"
 	LinePinnedComplete    = "complete: against close receipt %s, which successor accord %s pins; not claimed: that the mediator signed no other log for this Accord"
 	LineCustody           = "custody: operator %s is principal of %d of %d members"
+	// LineCustodyOne is LineCustody for a founding set of one member.
+	LineCustodyOne        = "custody: operator %s is principal of %d of %d member"
 	LineSupersedes        = "supersedes accord %s close %s"
 	LineChainStart        = "chain %s to %s not checked before seq %d"
 	LineWitnessed         = "%s witnessed: signed by key %s, which principal %s bound to role %s"
@@ -133,14 +145,18 @@ const (
 	LineByUndeliverable   = "%s mediator: nobody could be reached to answer"
 	LineByClose           = "%s mediator: the Accord was closed"
 	LineOutsideSubset     = "%d decisions not checked: their question is not in the subset"
-	LineTermsDecided      = "terms decided %d"
-	LineUnmatched         = "answer calls matching no receipt %d"
-	LineBody              = "body: the part of receipt %s is the one it names"
+	// LineOutsideSubsetOne is LineOutsideSubset for one decision.
+	LineOutsideSubsetOne = "%d decision not checked: its question is not in the subset"
+	LineTermsDecided     = "terms decided %d"
+	LineUnmatched        = "answer calls matching no receipt %d"
+	LineBody             = "body: the part of receipt %s is the one it names"
 	// LineAfterUntil is the line of one member that made a decision at or after its binding's until:
 	// the count of those decisions, the member and that until. Founding alone reads until
 	// (setup-contract-2), so the line changes neither the conforms line nor the exit code
 	// (commands-8).
 	LineAfterUntil = "after until: %d decisions by %s came at or after its binding's until %s, which founding alone checks"
+	// LineAfterUntilOne is LineAfterUntil for one decision.
+	LineAfterUntilOne = "after until: %d decision by %s came at or after its binding's until %s, which founding alone checks"
 	// The lines of a member's own view check (verify-2): each receipt of the viewer's against its row,
 	// the row in the product's words, and the line of the whole.
 	LineViewOfMatches  = "view of %s: receipts.jsonl line %d receipt %s matches %s"
