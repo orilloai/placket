@@ -63,18 +63,40 @@ func ReadOwn(path string, max int) (File, error) {
 	return readLines(f, max)
 }
 
+// EachOwn reads the file at path as ReadOwn does, but hands each whole line to each, in order, and
+// keeps none: a file of many lines is read in the memory of its longest. The File it returns has no
+// Lines; its Cut and Long are ReadOwn's, and each has been handed the lines before a long one.
+func EachOwn(path string, max int, each func([]byte)) (File, error) {
+	f, err := OpenOwn(path, os.O_RDONLY, 0)
+	if err != nil {
+		return File{}, err
+	}
+	return eachLine(f, max, each)
+}
+
 // readLines reads f's lines as Read says, and closes it.
 func readLines(f *os.File, max int) (File, error) {
+	var ls [][]byte
+	out, err := eachLine(f, max, func(l []byte) { ls = append(ls, l) })
+	if err != nil {
+		return File{}, err
+	}
+	out.Lines = ls
+	return out, nil
+}
+
+// eachLine hands each whole line of f to each, as EachOwn says, and closes f.
+func eachLine(f *os.File, max int, each func([]byte)) (File, error) {
 	defer func() { _ = f.Close() }()
 	var out File
 	br := bufio.NewReader(f)
-	for {
+	for n := 1; ; n++ {
 		l, cut, long, err := line(br, max)
 		switch {
 		case err != nil:
 			return File{}, err
 		case long:
-			out.Long = len(out.Lines) + 1
+			out.Long = n
 			return out, nil
 		case l == nil:
 			return out, nil
@@ -82,7 +104,7 @@ func readLines(f *os.File, max int) (File, error) {
 			out.Cut = true
 			return out, nil
 		}
-		out.Lines = append(out.Lines, l)
+		each(l)
 	}
 }
 

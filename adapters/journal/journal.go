@@ -803,13 +803,22 @@ func ReadReceipts(dir string, stderr io.Writer) ([][]byte, error) {
 // reads it without the lock, as it reads receipts.jsonl, so on a running window a fetch under way
 // between the two reads can show its delivery as no longer held and not yet recorded.
 func ReadHeld(dir string) (held map[string]bool, known bool, err error) {
-	if _, err := os.Lstat(filepath.Join(dir, DirHeld)); errors.Is(err, fs.ErrNotExist) {
+	path := filepath.Join(dir, DirHeld)
+	if _, err := os.Lstat(path); errors.Is(err, fs.ErrNotExist) {
 		return nil, false, nil
 	}
-	if err := realDir(dir, DirHeld); err != nil {
-		return nil, false, err
+	f, err := os.OpenFile(path, os.O_RDONLY|syscall.O_DIRECTORY|syscall.O_NOFOLLOW, 0)
+	if err != nil {
+		if fi, lerr := os.Lstat(path); lerr == nil && !fi.IsDir() {
+			return nil, false, lines.NotRegular(&Error{Code: CodeJournal, File: DirHeld})
+		}
+		return nil, false, &Error{Code: CodeJournal, File: DirHeld}
 	}
-	entries, err := os.ReadDir(filepath.Join(dir, DirHeld))
+	defer func() { _ = f.Close() }()
+	if fi, err := f.Stat(); err != nil || !fi.IsDir() {
+		return nil, false, lines.NotRegular(&Error{Code: CodeJournal, File: DirHeld})
+	}
+	entries, err := f.ReadDir(-1)
 	if err != nil {
 		return nil, false, &Error{Code: CodeJournal, File: DirHeld}
 	}

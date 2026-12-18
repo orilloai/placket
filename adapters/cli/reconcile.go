@@ -6,6 +6,7 @@ import (
 	"sort"
 	"strconv"
 
+	"github.com/orilloai/placket/adapters/client"
 	"github.com/orilloai/placket/adapters/internal/strict"
 	"github.com/orilloai/placket/adapters/journal"
 	"github.com/orilloai/placket/adapters/state"
@@ -23,9 +24,9 @@ func init() {
 // error, or that there is nothing to reconcile.
 //
 // An unrecorded receipt says where its delivery is, from the names in the journal's held/
-// (journal.ReadHeld): queued, still held by the window, or handed out, fetched and never recorded by
-// its receiver, so no file holds it; with no held/, neither. Unkept is what the protocol's lists do
-// not say: each release a state directory recorded in delivered.jsonl and holds no line of in
+// (journal.ReadHeld): queued, still held by the window, or handed out, no longer held and not in the
+// state directory's delivered.jsonl, so neither holds it; with no held/, neither word. Unkept is what the protocol's lists do
+// not say: each release a state directory recorded in delivered.jsonl and does not keep in
 // kept.jsonl, as after a fetch cut short between the two, or a get without --keep.
 func reconcileCommand(r *run, args []string) int {
 	fs := newFlags("reconcile")
@@ -47,7 +48,7 @@ func reconcileCommand(r *run, args []string) int {
 		return r.failed(err)
 	}
 	var ks []receipts.Kept
-	keptIDs := map[string]map[string]bool{}
+	var ds []*state.Dir
 	for _, path := range kept {
 		d, err := state.Read(path)
 		if err != nil {
@@ -61,12 +62,8 @@ func reconcileCommand(r *run, args []string) int {
 		if err != nil {
 			return r.failed(err)
 		}
-		parts, err := d.Kept()
-		if err != nil {
-			return r.failed(err)
-		}
 		ks = append(ks, receipts.Kept{Actor: d.Actor(), Envelopes: envs, Delivered: del})
-		keptIDs[d.Actor()] = keptReceipts(parts)
+		ds = append(ds, d)
 	}
 	medKeys, _, ok := readKeyRecord(*med)
 	if !ok {
@@ -82,7 +79,10 @@ func reconcileCommand(r *run, args []string) int {
 		}
 		return r.notVerified(err)
 	}
-	unkept := unkeptReleases(medKeys, list, ks, keptIDs)
+	unkept, err := unkeptReleases(medKeys, list, ks, ds)
+	if err != nil {
+		return r.failed(err)
+	}
 	item := func(i receipts.Item) map[string]any {
 		return map[string]any{"actor": i.Actor, "receiptId": i.ReceiptID}
 	}
@@ -135,44 +135,71 @@ func reconcileCommand(r *run, args []string) int {
 	return ExitOK
 }
 
-// unkeptReleases lists, for each party in actor-reference order, the releases it recorded in
-// delivered.jsonl, in the order recorded, that its kept.jsonl holds no line of: a release receipt
-// among the presented receipts (receipt-6), addressed to the party, whose id no kept delivery names.
+// unkeptReleases lists, for each state directory in actor-reference order, the releases it recorded
+// in delivered.jsonl, in the order recorded, that its kept.jsonl does not keep: each a release
+// receipt among the presented receipts (receipt-6) addressed to the directory's party. A release is
+// kept by a line of kept.jsonl that keeps it as released --kept reads a part: a delivery with one
+// body, whose receipt id names the release, of the release's kind, whose digest under the line's
+// salt is the release's (commands-7). kept.jsonl is read a line at a time, and read even when the
+// directory recorded no release, so one that cannot be read is an error either way.
+//
 // It is called once Reconcile has passed over the same receipts, so Verify and Releases pass too and
 // their errors are not read; it verifies the list a second time, since Reconcile returns no places.
-// Each delivered receipt Reconcile passed decodes and is addressed to its party.
-func unkeptReleases(mediator []byte, list [][]byte, ks []receipts.Kept, kept map[string]map[string]bool) []receipts.Item {
+func unkeptReleases(mediator []byte, list [][]byte, ks []receipts.Kept, ds []*state.Dir) ([]receipts.Item, error) {
 	verified, _ := receipts.Verify(mediator, list)
 	places, _ := receipts.Releases(verified)
-	release := map[string]bool{}
+	release := map[string]receipts.Statement{}
 	for i, p := range places {
 		if p.Role == receipts.RoleRelease {
-			release[verified[i].Statement().ID] = true
+			st := verified[i].Statement()
+			release[st.ID] = st
 		}
 	}
-	parties := append([]receipts.Kept(nil), ks...)
-	sort.SliceStable(parties, func(i, j int) bool { return canonical.Less(parties[i].Actor, parties[j].Actor) })
+	order := make([]int, len(ks))
+	for i := range order {
+		order[i] = i
+	}
+	sort.SliceStable(order, func(i, j int) bool { return canonical.Less(ks[order[i]].Actor, ks[order[j]].Actor) })
 	var out []receipts.Item
-	for _, k := range parties {
-		for _, d := range k.Delivered {
-			if st, err := receipts.Decode(d); err == nil && release[st.ID] && !kept[k.Actor][st.ID] {
-				out = append(out, receipts.Item{Actor: k.Actor, ReceiptID: st.ID})
+	for _, n := range order {
+		actor := ks[n].Actor
+		var recorded []string
+		for _, d := range ks[n].Delivered {
+			st, err := receipts.Decode(d)
+			if rel, is := release[st.ID]; err == nil && is && rel.Predicate.To == actor {
+				recorded = append(recorded, st.ID)
+			}
+		}
+		kept := map[string]bool{}
+		err := ds[n].EachKept(func(l []byte) {
+			if id, ok := keptRelease(l, release); ok {
+				kept[id] = true
+			}
+		})
+		if err != nil {
+			return nil, err
+		}
+		for _, id := range recorded {
+			if !kept[id] {
+				out = append(out, receipts.Item{Actor: actor, ReceiptID: id})
 			}
 		}
 	}
-	return out
+	return out, nil
 }
 
-// keptReceipts are the ids of the receipts of the deliveries a state directory kept, from its lines
-// of kept.jsonl: a line that is no delivery, such as an answer's call or a part the key gave, names
-// none.
-func keptReceipts(parts [][]byte) map[string]bool {
-	ids := map[string]bool{}
-	for _, l := range parts {
-		var k keptDelivery
-		if strict.Decode(l, &k) && k.ReceiptID != "" {
-			ids[k.ReceiptID] = true
-		}
+// keptRelease reads a line of kept.jsonl and returns the id of the release in release it keeps, if
+// it keeps one, as unkeptReleases says. A line that is no delivery, such as an answer's call or a
+// part the key gave, keeps none.
+func keptRelease(l []byte, release map[string]receipts.Statement) (string, bool) {
+	var k keptDelivery
+	if !strict.Decode(l, &k) || !k.OneBody() {
+		return "", false
 	}
-	return ids
+	st, has := release[k.ReceiptID]
+	salt, ok := client.SaltBytes(k.Salt)
+	if !has || !ok || st.Subject.Name != k.Kind || receipts.Digest(salt, k.Bytes()) != st.Subject.Digest {
+		return "", false
+	}
+	return k.ReceiptID, true
 }

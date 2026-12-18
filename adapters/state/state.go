@@ -411,6 +411,23 @@ func (d *Dir) Keep(line []byte) error {
 // Kept returns the parts the actor kept, one line each, in the order kept.
 func (d *Dir) Kept() ([][]byte, error) { return d.lines(FileKept) }
 
+// EachKept hands each part the actor kept to each, one line at a time in the order kept, and keeps
+// none, so the parts are read in the memory of the longest. It fails as Kept does, once each has
+// been handed the lines before the failure.
+func (d *Dir) EachKept(each func([]byte)) error {
+	f, err := lines.EachOwn(d.file(FileKept), maxLine, each)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return readErr(FileKept, err)
+	}
+	if f.Long > 0 {
+		return &Error{Code: CodeState, File: FileKept}
+	}
+	return nil
+}
+
 // A Salt is one line of salts.jsonl: the salt, in hex, that the delivery fetched under the receipt
 // id came with.
 type Salt struct {
