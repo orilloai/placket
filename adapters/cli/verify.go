@@ -124,8 +124,9 @@ func closeOf(list []receipts.Verified) (string, string) {
 // with a founding set the operator, the module and its judges, each member, custody and what the
 // policy supersedes, and without one the line that says they are not shown; the counts of verdicts,
 // questions and releases; each chain a subset starts late; one line per receipt the terms did not
-// decide, with a founding set; the count of the others and of the calls matching no receipt; and the
-// valid, conforms and complete lines, the body line, the claim and the scope line. The claim is
+// decide, with a founding set, and one per member that made a decision at or after its binding's
+// until, which changes neither the conforms line nor the exit code; the count of the others and of
+// the calls matching no receipt; and the valid, conforms and complete lines, the body line, the claim and the scope line. The claim is
 // ClaimVerified when the conforms line is LineConforms and the list holds no judgment receipt,
 // ClaimVerifiedJudged when it is and the list holds one, and ClaimSigned otherwise. A validity
 // failure prints its code and line and none of these, and so does a delivery that is not one by its
@@ -413,6 +414,12 @@ func verifyCommand(r *run, args []string) int {
 	}
 	decisions := []any{}
 	terms, outside := 0, 0
+	// The decisions each member made at or after its binding's until, by the member (commands-8).
+	var untils map[string]string
+	if a != nil {
+		untils = untilOf(set)
+	}
+	late := map[string]int{}
 	// The closing of each question, by the question's index: an unwitnessed release names the roles
 	// of its closing's from, the answerer, not of its own, the asker.
 	closings := map[int]receipts.Statement{}
@@ -435,6 +442,19 @@ func verifyCommand(r *run, args []string) int {
 			l := decisionLine(a, st[d.Index], d, answers, answerer)
 			fmt.Fprintln(r.stderr, l)
 			decisions = append(decisions, map[string]any{memberReceiptID: st[d.Index].ID, "line": l})
+			if by := madeBy(st[d.Index], d, answers, answerer); by != "" && ended(untils[by], st[d.Index].Predicate.At) {
+				late[by]++
+			}
+		}
+	}
+	afterUntil := []any{}
+	if a != nil {
+		for _, m := range a.Members() {
+			if late[m] > 0 {
+				l := fmt.Sprintf(LineAfterUntil, late[m], m, untils[m])
+				fmt.Fprintln(r.stderr, l)
+				afterUntil = append(afterUntil, map[string]any{"actor": m, "until": untils[m], "decisions": late[m], "line": l})
+			}
 		}
 	}
 	if *subset {
@@ -491,7 +511,7 @@ func verifyCommand(r *run, args []string) int {
 		"counts":          map[string]int{WordPass: n[string(composition.Pass)], WordBlock: n[string(composition.Block)], WordAsk: n[string(composition.Escalate)]},
 		"questionsClosed": closed, "questionsOpen": n[string(composition.Escalate)] - closed, "releases": released, "blockedReleases": blocked,
 		"predicates": predicates, memberClaim: claim, memberNotClaimed: Scope,
-		"valid": valid, "conforms": conforms, "complete": complete, "decisions": decisions, "starts": starts, "unmatched": report.Unmatched,
+		"valid": valid, "conforms": conforms, "complete": complete, "decisions": decisions, "afterUntil": afterUntil, "starts": starts, "unmatched": report.Unmatched,
 	} {
 		r.put(name, v)
 	}
@@ -574,21 +594,78 @@ func decisionLine(a *setup.Accord, s receipts.Statement, d conform.Decision, ans
 	if d.Witness == conform.Contradicted {
 		return fmt.Sprintf(LineContradicted, s.ID)
 	}
-	if d.Witness == conform.Witnessed {
-		for _, b := range answers {
-			if c, err := canonical.Form(b); err != nil || !bytes.Equal(c, b) || answer.ID(b) != d.By.Answer {
-				continue
-			}
-			if c, err := answer.Read(b); err == nil {
-				return fmt.Sprintf(LineWitnessed, s.ID, c.From, a.Principal(c.From), strings.Join(a.Roles(c.From), ","))
-			}
-		}
+	if c, ok := witnessedCall(answers, d); ok {
+		return fmt.Sprintf(LineWitnessed, s.ID, c.From, a.Principal(c.From), strings.Join(a.Roles(c.From), ","))
 	}
 	if s.Predicate.Reason == receipts.ReasonCancelled {
 		return fmt.Sprintf(LineUnwitnessedCancel, s.ID)
 	}
 	return fmt.Sprintf(LineUnwitnessed, s.ID, strings.Join(a.Roles(answerer), ","))
 }
+
+// witnessedCall is the call given that witnesses the answer that made decision d, and whether there
+// is one. A call is read only in its canonical bytes, as conform matches it (verify-3).
+func witnessedCall(answers [][]byte, d conform.Decision) (answer.Call, bool) {
+	if d.Witness != conform.Witnessed {
+		return answer.Call{}, false
+	}
+	for _, b := range answers {
+		if c, err := canonical.Form(b); err != nil || !bytes.Equal(c, b) || answer.ID(b) != d.By.Answer {
+			continue
+		}
+		if c, err := answer.Read(b); err == nil {
+			return c, true
+		}
+	}
+	return answer.Call{}, false
+}
+
+// madeBy is the member that made decision d, whose receipt is s (commands-8): the key that signed the
+// call given that witnesses it; with none, for a cancel, the asker, to whom its receipt is addressed,
+// since a cancel is the asker's alone (maybe-4); for a decline none, since its receipt is from the
+// first answerer whichever answerer declined; and for an accept or a change, and its release, the
+// answerer, the from of the question's closing. It is the empty string for a decision no key is
+// shown to have made, and for one the terms, a judge or the mediator made, which has no member's
+// binding behind it.
+func madeBy(s receipts.Statement, d conform.Decision, answers [][]byte, answerer string) string {
+	if d.By.Decider != receipts.ByAnswer {
+		return ""
+	}
+	if c, ok := witnessedCall(answers, d); ok {
+		return c.From
+	}
+	switch s.Predicate.Reason {
+	case receipts.ReasonCancelled:
+		return s.Predicate.To
+	case receipts.ReasonDeclined:
+		return ""
+	}
+	return answerer
+}
+
+// untilOf is the until of each binding of a founded set, by its actor (setup-contract-2). Founding
+// has read the set strictly, so each binding has one actor and one until, a timestamp.
+func untilOf(set []byte) map[string]string {
+	var s struct {
+		Bindings []struct {
+			Actor string `json:"actor"`
+			Until string `json:"until"`
+		} `json:"bindings"`
+	}
+	out := map[string]string{}
+	if json.Unmarshal(set, &s) != nil {
+		return out
+	}
+	for _, b := range s.Bindings {
+		out[b.Actor] = b.Until
+	}
+	return out
+}
+
+// ended reports whether a binding whose until is until had ended at the time at: at is not before
+// until, the rule founding applies (setup-contract-2). Both keep the one timestamp rule, in whole
+// seconds and UTC, so they compare as strings.
+func ended(until, at string) bool { return until <= at }
 
 // putModule puts the operator and the decision module of a founded set: operator, runs, module and
 // judges, the card's judges as it lists them.
