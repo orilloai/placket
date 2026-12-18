@@ -148,6 +148,9 @@ Two kinds of code follow another and are not listed here. After ` + "`error veri
 func command(b *bytes.Buffer, r cli.Row, names map[string]bool, link func(string) (string, error)) error {
 	n := strings.Join(r.Words, " ")
 	fmt.Fprintf(b, "## `%s`\n\n%s\n\n", n, r.Summary)
+	if r.Detail != "" {
+		fmt.Fprintf(b, "%s\n\n", r.Detail)
+	}
 	usage := "placket " + n
 	if r.Usage != "" {
 		usage += " " + r.Usage

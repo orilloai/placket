@@ -19,6 +19,9 @@ type Row struct {
 	Words []string
 	// Summary says what the command does, in one sentence.
 	Summary string
+	// Detail, when set, says more of what the command prints: one paragraph, which the reference
+	// gives under the summary and the index does not.
+	Detail string
 	// Usage is what follows placket and the words: each argument in angle brackets, each flag with
 	// its value, an optional one in square brackets, and <socket flags> for the flags every socket
 	// command takes. --json is left out.
@@ -350,13 +353,21 @@ var table = []Row{
 			Flag{Name: "all", Kind: KindSwitch, Sentence: "A row for every crossing, besides one per question."},
 			Flag{Name: "kept", Kind: KindList, Value: "<dir>", Sentence: "A state directory whose kept parts the log reads, given once per directory."}),
 		JSON: []string{"commands-1", "commands-4"}, Exits: []int{ExitOK, ExitTool}},
-	{Words: []string{"reconcile"}, Summary: "Reconcile a journal's receipts with what each state directory kept, and print what was removed, unrecorded or missing.",
+	{Words: []string{"reconcile"}, Summary: "Reconcile a journal's receipts with what each state directory kept, and print what was removed, unrecorded, missing or not kept.",
+		Detail: "It prints its lists on standard output, and one line per entry on standard error. `removed`: a receipt a state directory kept for a delivery it fetched, which the journal does not hold. " +
+			"`unrecorded`: a crossing or resolution receipt with verdict `pass` addressed to the key of a state directory given, which that directory's delivered receipts do not hold; a judgment receipt queued nothing, so it is never unrecorded. " +
+			"Its line ends `queued` while the journal's `held/` still holds the delivery, and `handed-out` once the window has handed it out and its receiver never recorded it: no file holds the delivery, and whoever gave it gives again, for a person to answer again where it was asked. " +
+			"Its entry says the same in `queued`, `true` or `false`; with no `held/` in the journal's directory, the line ends at the receipt id and the entry has no `queued`. A copy of the journal holds `held/` whole or not at all: a `held/` with its files removed makes every unrecorded delivery read as `handed-out`. " +
+			"`missing`: an envelope a state directory kept that no receipt echoes for its key, by `seq`. " +
+			"`unkept`: a release a state directory recorded in `delivered.jsonl` and holds no line of in `kept.jsonl`, as after a fetch cut short between the two, or a `get` without `--keep`: only a copy its receiver made, if any, holds it. " +
+			"A state directory's `kept.jsonl` that cannot be read is an error naming it, as its `delivered.jsonl` is. " +
+			"`reconcile` reads the journal and the state directories without their locks, so on a running window a fetch under way can show as `handed-out`, or as `unkept`, until it ends: run it again before giving again.",
 		Usage: "--mediator <file> --accord <id> --card <hash> --receipts <dir> --kept <dir>...",
 		Flags: withJSON(
 			Flag{Name: "mediator", Value: "<file>", Required: true, Sentence: "The mediator's key record, as `key record` prints it, under which the receipts are checked."},
 			Flag{Name: "accord", Value: "<id>", Required: true, Sentence: "The Accord id."},
 			Flag{Name: "card", Value: "<hash>", Required: true, Sentence: "The card hash."},
-			Flag{Name: "receipts", Value: "<dir>", Required: true, Sentence: "The journal's directory."},
+			Flag{Name: "receipts", Value: "<dir>", Required: true, Sentence: "The journal's directory: its receipts, and the names of its held deliveries, which say what is still queued."},
 			Flag{Name: "kept", Kind: KindList, Value: "<dir>", Required: true, Sentence: "A state directory, given once per directory."}),
 		JSON: []string{"commands-1", "commands-4"}, Exits: []int{ExitOK, ExitTool}},
 	{Words: []string{WordReleased}, Summary: "Say whether a file, a value inside it, or a part the key kept, is a part that crossed to the state directory's key, and under which receipt.",

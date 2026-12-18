@@ -1,7 +1,7 @@
 // Package journal keeps a window's journal: the directory from which a stopped window's mediator is
 // made again (restart-reproducible). It is a door format, not a frozen one: verify, reconcile and
-// log read its receipts, and nothing else of it is read by anyone but the window. The directory,
-// mode 0700, holds:
+// log read its receipts, reconcile the names in held/ besides, and nothing else of it is read by
+// anyone but the window. The directory, mode 0700, holds:
 //
 //	accord           one line, {"accord","card","foundedAt","mediator"}: the Accord id, the card
 //	                 hash, the mediator's reference and the time the Accord was founded at. Written
@@ -793,6 +793,31 @@ func ReadReceipts(dir string, stderr io.Writer) ([][]byte, error) {
 		return [][]byte{}, nil
 	}
 	return f.Lines, nil
+}
+
+// ReadHeld reads which deliveries the journal in dir still holds, not yet fetched: the receipt id
+// each held file is named for, read from its name alone, so no held file is opened and no body is
+// read. known is false when dir has no held directory, as a copy of receipts.jsonl alone: what is
+// still queued is then not known. A held that is not a directory, or is a link to one, is refused as
+// a window refuses it at start, and one that cannot be listed is error journal, naming held. reconcile
+// reads it without the lock, as it reads receipts.jsonl, so on a running window a fetch under way
+// between the two reads can show its delivery as no longer held and not yet recorded.
+func ReadHeld(dir string) (held map[string]bool, known bool, err error) {
+	if _, err := os.Lstat(filepath.Join(dir, DirHeld)); errors.Is(err, fs.ErrNotExist) {
+		return nil, false, nil
+	}
+	if err := realDir(dir, DirHeld); err != nil {
+		return nil, false, err
+	}
+	entries, err := os.ReadDir(filepath.Join(dir, DirHeld))
+	if err != nil {
+		return nil, false, &Error{Code: CodeJournal, File: DirHeld}
+	}
+	held = map[string]bool{}
+	for _, e := range entries {
+		held[canonical.HashPrefix+e.Name()] = true
+	}
+	return held, true, nil
 }
 
 // maxLine is the longest line ReadReceipts reads: local.MaxReply, the most a window replies with.

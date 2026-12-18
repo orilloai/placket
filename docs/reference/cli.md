@@ -54,7 +54,7 @@ In a usage, `<socket flags>` stands for `--key <file> --socket <path> --accord <
 | [`verify`](#verify) | Check a journal's receipts for validity under the mediator's key and, with a founding set, for conformance to the Accord, and print what was checked and what is not claimed. |
 | [`show`](#show) | Decode one receipt without verifying it, and print what it says and what it claims. |
 | [`log`](#log) | Export a verified journal as a log, one row per question, and with `--all` one for every crossing. |
-| [`reconcile`](#reconcile) | Reconcile a journal's receipts with what each state directory kept, and print what was removed, unrecorded or missing. |
+| [`reconcile`](#reconcile) | Reconcile a journal's receipts with what each state directory kept, and print what was removed, unrecorded, missing or not kept. |
 | [`released`](#released) | Say whether a file, a value inside it, or a part the key kept, is a part that crossed to the state directory's key, and under which receipt. |
 | [`version`](#version) | Print which build the binary is: its version, commit, Go release and decision module. |
 
@@ -608,7 +608,9 @@ Exit codes: `0`, `3`.
 
 ## `reconcile`
 
-Reconcile a journal's receipts with what each state directory kept, and print what was removed, unrecorded or missing.
+Reconcile a journal's receipts with what each state directory kept, and print what was removed, unrecorded, missing or not kept.
+
+It prints its lists on standard output, and one line per entry on standard error. `removed`: a receipt a state directory kept for a delivery it fetched, which the journal does not hold. `unrecorded`: a crossing or resolution receipt with verdict `pass` addressed to the key of a state directory given, which that directory's delivered receipts do not hold; a judgment receipt queued nothing, so it is never unrecorded. Its line ends `queued` while the journal's `held/` still holds the delivery, and `handed-out` once the window has handed it out and its receiver never recorded it: no file holds the delivery, and whoever gave it gives again, for a person to answer again where it was asked. Its entry says the same in `queued`, `true` or `false`; with no `held/` in the journal's directory, the line ends at the receipt id and the entry has no `queued`. A copy of the journal holds `held/` whole or not at all: a `held/` with its files removed makes every unrecorded delivery read as `handed-out`. `missing`: an envelope a state directory kept that no receipt echoes for its key, by `seq`. `unkept`: a release a state directory recorded in `delivered.jsonl` and holds no line of in `kept.jsonl`, as after a fetch cut short between the two, or a `get` without `--keep`: only a copy its receiver made, if any, holds it. A state directory's `kept.jsonl` that cannot be read is an error naming it, as its `delivered.jsonl` is. `reconcile` reads the journal and the state directories without their locks, so on a running window a fetch under way can show as `handed-out`, or as `unkept`, until it ends: run it again before giving again.
 
 Usage: `placket reconcile --mediator <file> --accord <id> --card <hash> --receipts <dir> --kept <dir>...`
 
@@ -617,7 +619,7 @@ Usage: `placket reconcile --mediator <file> --accord <id> --card <hash> --receip
 | `--mediator <file>` | yes |  | The mediator's key record, as `key record` prints it, under which the receipts are checked. |
 | `--accord <id>` | yes |  | The Accord id. |
 | `--card <hash>` | yes |  | The card hash. |
-| `--receipts <dir>` | yes |  | The journal's directory. |
+| `--receipts <dir>` | yes |  | The journal's directory: its receipts, and the names of its held deliveries, which say what is still queued. |
 | `--kept <dir>` | yes |  | A state directory, given once per directory. |
 | `--json` | no |  | Print the result as one JSON object on standard output. |
 

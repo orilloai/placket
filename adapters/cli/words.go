@@ -28,12 +28,17 @@ const (
 	WordOpen          = export.AnswerOpen
 )
 
-// The words of reconcile's three lists (receipt-7), each also its member under --json; how a window
-// started; a get that handed out a delivery; and the counts verify prints.
+// The words of reconcile's lists, the protocol's three (receipt-7) and unkept, each also its member
+// under --json, and where an unrecorded delivery is, queued, as its member under --json says too, or
+// handed out; how a window started; a get that handed out a delivery; and the counts verify prints.
 const (
 	wordRemoved    = "removed"
 	wordUnrecorded = "unrecorded"
 	wordMissing    = "missing"
+	wordUnkept     = "unkept"
+	wordQueued     = "queued"
+	memberQueued   = wordQueued
+	wordHandedOut  = "handed-out"
 	wordFounded    = local.EventFounded
 	wordProposed   = "proposed"
 	wordReloaded   = local.EventReloaded
