@@ -315,3 +315,65 @@ func TestReconcileSaysWhereAReleaseIs(t *testing.T) {
 		t.Fatalf("a kept.jsonl with a line past the cap: %v", r)
 	}
 }
+
+// TestReconcileSaysWhereADirectPassIs reconciles the applier's records against a journal holding a
+// direct pass to it, a changed version the decider gave, once the release before it is fetched and
+// kept. The pass reads as a release does (receipt-7): unrecorded and queued while the journal's held/
+// holds it, as --json says too; unrecorded and handed out over the applier's records with its
+// delivered line removed once a get has fetched it. Fetched without --keep, it is not unkept, which
+// names releases only.
+func TestReconcileSaysWhereADirectPassIs(t *testing.T) {
+	t.Parallel()
+	a, _ := accepted(t)
+	applier := a.refs["applier"]
+	rec := func(kept string, flags ...string) result {
+		return run(t, env(), append([]string{"reconcile", "--mediator", a.keys(t, "mediator"), "--accord", a.id, "--card", a.card, "--receipts", a.journal(), "--kept", kept}, flags...)...)
+	}
+	if r := must(t, a.as("applier", "get", "--keep")...); r.stdout != "Rename total.\n" {
+		t.Fatalf("get --keep of the release: %v", r)
+	}
+	must(t, a.as("decider", "give", "--to", applier, "--kind", "changed-version", "--text", "Keep total.")...)
+	ids := journalIDs(t, a, a.journal())
+	id := ids[len(ids)-1]
+	if r := rec(a.state("applier")); r.code != 0 || r.stderr != "unrecorded "+applier+" "+id+" queued\n" ||
+		r.stdout != `{"missing":[],"removed":[],"unkept":[],"unrecorded":[{"actor":"`+applier+`","queued":true,"receiptId":"`+id+`"}]}`+"\n" {
+		t.Fatalf("a queued direct pass: %v", r)
+	}
+	if r := rec(a.state("applier"), "--json"); r.code != 0 || r.stderr != "unrecorded "+applier+" "+id+" queued\n" ||
+		r.stdout != `{"exit":0,"missing":[],"removed":[],"unkept":[],"unrecorded":[{"actor":"`+applier+`","queued":true,"receiptId":"`+id+`"}]}`+"\n" {
+		t.Fatalf("a queued direct pass, with --json: %v", r)
+	}
+
+	if r := must(t, a.as("applier", "get")...); r.stdout != "Keep total.\n" {
+		t.Fatalf("get of the direct pass: %v", r)
+	}
+	if r := rec(a.state("applier")); r.code != 0 || r.stderr != "nothing to reconcile\n" ||
+		r.stdout != `{"missing":[],"removed":[],"unkept":[],"unrecorded":[]}`+"\n" {
+		t.Fatalf("a direct pass fetched without --keep: %v", r)
+	}
+
+	cut := copyDir(t, a.state("applier"))
+	p := filepath.Join(cut, "delivered.jsonl")
+	b, err := os.ReadFile(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	all := slices.Collect(strings.Lines(string(b)))
+	var kept []string
+	for _, l := range all {
+		if st, err := receipts.Decode([]byte(strings.TrimSpace(l))); err == nil && st.ID == id {
+			continue
+		}
+		kept = append(kept, l)
+	}
+	if len(kept) != len(all)-1 {
+		t.Fatalf("delivered.jsonl: %q", b)
+	}
+	if err := os.WriteFile(p, []byte(strings.Join(kept, "")), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if r := rec(cut); r.code != 0 || r.stderr != "unrecorded "+applier+" "+id+" handed-out\n" ||
+		r.stdout != `{"missing":[],"removed":[],"unkept":[],"unrecorded":[{"actor":"`+applier+`","queued":false,"receiptId":"`+id+`"}]}`+"\n" {
+		t.Fatalf("a direct pass handed out and never recorded: %v", r)
+	}
+}
