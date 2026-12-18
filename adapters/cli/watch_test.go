@@ -273,8 +273,9 @@ func watchBlock(t *testing.T, e cli.Env, label, asker, to, kind string, asJSON b
 // another key and one of another Accord, the change line is printed.
 func TestWatchOffersChangeOnlyWhereTheViewLetsItCross(t *testing.T) {
 	t.Parallel()
-	// block checks that out is one question's block of the label, with the change line or not.
-	block := func(out, label string, change bool) {
+	// block checks that out is one question's block of the label, of the kind and asker, with the
+	// change line or not.
+	block := func(out, label, kind, asker string, change bool) {
 		t.Helper()
 		l := strings.Split(strings.TrimSuffix(out, "\n\n"), "\n")
 		q := strings.TrimPrefix(l[0], "question ")
@@ -285,29 +286,33 @@ func TestWatchOffersChangeOnlyWhereTheViewLetsItCross(t *testing.T) {
 		}
 		want = append(want, "placket decline "+at+" --comment TEXT")
 		if len(l) != 5+len(want) || !strings.HasPrefix(l[0], "question sha256:") || l[1] != "label "+label ||
-			!strings.HasPrefix(l[4], "deadline 20") || strings.Join(l[5:], "\n") != strings.Join(want, "\n") ||
+			l[2] != "kind "+kind || l[3] != "asker "+asker || !strings.HasPrefix(l[4], "deadline 20") || strings.Join(l[5:], "\n") != strings.Join(want, "\n") ||
 			strings.Count(out, "\n\n") != 1 || !strings.HasSuffix(out, "\n\n") {
 			t.Fatalf("watch --label %s printed %q, want the change line %v", label, out, change)
 		}
 	}
-	initThenWatch := func(example string, kind string, asJSON bool) string {
+	// initThenWatch runs init of the example, starts its window, and watches its person while its
+	// agent gives the applier a part of the kind; it returns what watch printed and the agent's
+	// reference.
+	initThenWatch := func(example string, kind string, asJSON bool) (string, string) {
 		t.Helper()
 		e, _ := labelsEnv(t)
 		got, _ := initRun(t, e, example)
 		startLine(t, e, got.Accords[0].Window)
-		applier := ""
+		refs := map[string]string{}
 		for _, p := range got.Accords[0].Parties {
-			if p.Role == "applier" {
-				applier = p.Actor
-			}
+			refs[p.Role] = p.Actor
 		}
-		return watchBlock(t, e, example+"-person", example+"-agent", applier, kind, asJSON)
+		return watchBlock(t, e, example+"-person", example+"-agent", refs["applier"], kind, asJSON), refs["agent"]
 	}
-	block(initThenWatch("approve", "proposal", false), "approve-person", true)
-	block(initThenWatch("merge", "merge", false), "merge-person", false)
+	out, agent := initThenWatch("approve", "proposal", false)
+	block(out, "approve-person", "proposal", agent, true)
+	out, agent = initThenWatch("merge", "merge", false)
+	block(out, "merge-person", "merge", agent, false)
 
 	// With --json, commands keeps the change line, as on a view that lets it cross.
-	l := strings.Split(strings.TrimSuffix(initThenWatch("merge", "merge", true), "\n"), "\n")
+	out, _ = initThenWatch("merge", "merge", true)
+	l := strings.Split(strings.TrimSuffix(out, "\n"), "\n")
 	var o struct {
 		ID       string
 		Commands map[string]string
@@ -325,7 +330,7 @@ func TestWatchOffersChangeOnlyWhereTheViewLetsItCross(t *testing.T) {
 		t.Fatalf("the decider's view: %s, %v", view, err)
 	}
 	e, _ := labelsEnv(t, asked.entry("weighs", "weighs"), asked.entry("offers", "offers"))
-	block(watchBlock(t, e, "weighs", "offers", asked.refs["takes"], "proposal", false), "weighs", false)
+	block(watchBlock(t, e, "weighs", "offers", asked.refs["takes"], "proposal", false), "weighs", "proposal", asked.refs["offers"], false)
 
 	// The worked example's decider, whose view lets the version cross, but which keeps a view this
 	// watch cannot use.
@@ -372,7 +377,7 @@ func TestWatchOffersChangeOnlyWhereTheViewLetsItCross(t *testing.T) {
 		if strings.Contains(out, "\nplacket change ") != c.change {
 			t.Fatalf("%s: %q", c.name, out)
 		}
-		block(out, "approve", c.change)
+		block(out, "approve", "proposal", a.refs["proposer"], c.change)
 		// The question stays open, so the next watch would print it first: close it.
 		q := strings.TrimPrefix(strings.SplitN(out, "\n", 2)[0], "question ")
 		must(t, a.as("decider", "decline", "--question", q, "--comment", "No.")...)

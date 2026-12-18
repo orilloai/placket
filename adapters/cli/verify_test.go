@@ -1143,7 +1143,7 @@ func TestVerifyAccordWithoutItsPrefix(t *testing.T) {
 		t.Fatal(err)
 	}
 	r = run(t, env(), "verify", "--accord", hex, "--receipts", journal, "--founding", set, "--acceptances", other)
-	if l := r.lines(); r.code != 3 || len(l) != 2 || l[0]+"\n" != form || !strings.HasPrefix(l[1], "error founding ") {
+	if r.code != 3 || r.stderr != form+"error founding acceptance-missing\n" {
 		t.Fatalf("verify --accord without sha256: of a set that fails: %v", r)
 	}
 	r = run(t, env(), "verify", "--accord", hex, "--receipts", journal, "--founding", set, "--view", filepath.Join(t.TempDir(), "none.json"))

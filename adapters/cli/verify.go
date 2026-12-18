@@ -123,7 +123,9 @@ func closeOf(list []receipts.Verified) (string, string) {
 // with a founding set, for conformance to the Accord, without ever running a judge again. With
 // --accord the key record comes from the founding set whose typed hash is A, the one value given out
 // of band; with --mediator, the file of the mediator's key record (signing-5), a founding set given
-// must hold that record and found the receipts' Accord. Either is tool error founding before any line prints. The journal's answers.jsonl is read
+// must hold that record and found the receipts' Accord. Either is tool error founding before any
+// report line prints; an --accord without sha256: gets LineAccordForm first, before any refusal.
+// The journal's answers.jsonl is read
 // when present, with the calls of --answers, to witness answers; --subset checks a subset, whose
 // chains may start late; --delivery checks one delivery's body and salt against its receipt, as get
 // --json saved it, with or without a founding set.
