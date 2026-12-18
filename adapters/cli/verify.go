@@ -125,8 +125,9 @@ func closeOf(list []receipts.Verified) (string, string) {
 // policy supersedes, and without one the line that says they are not shown; the counts of verdicts,
 // questions and releases; each chain a subset starts late; one line per receipt the terms did not
 // decide, with a founding set, and one per member that made a decision at or after its binding's
-// until, which changes neither the conforms line nor the exit code; the count of the others and of
-// the calls matching no receipt; and the valid, conforms and complete lines, the body line, the claim and the scope line. The claim is
+// until, a decision a subset leaves unchecked included, which changes neither the conforms line nor
+// the exit code; the count of the others and of the calls matching no receipt; and the valid,
+// conforms and complete lines, the body line, the claim and the scope line. The claim is
 // ClaimVerified when the conforms line is LineConforms and the list holds no judgment receipt,
 // ClaimVerifiedJudged when it is and the list holds one, and ClaimSigned otherwise. A validity
 // failure prints its code and line and none of these, and so does a delivery that is not one by its
@@ -423,9 +424,22 @@ func verifyCommand(r *run, args []string) int {
 	// The closing of each question, by the question's index: an unwitnessed release names the roles
 	// of its closing's from, the answerer, not of its own, the asker.
 	closings := map[int]receipts.Statement{}
+	// In a subset, the from of each closing by an answer whose question is not in it, by the answer:
+	// an accept's or a change's release names the same answer, and is linked to it by nothing else.
+	// madeBy reads a cancel's asker and a decline's no one from the receipt itself.
+	outsideBy := map[string]string{}
 	for i, pl := range sub.Places {
-		if pl.Role == receipts.RoleClosing {
+		switch p := st[i].Predicate; {
+		case pl.Role == receipts.RoleClosing:
 			closings[pl.Question] = st[i]
+		case pl.Role == receipts.RoleOutside && p.Kind == receipts.KindResolution && p.By.Decider == receipts.ByAnswer:
+			outsideBy[p.By.Answer] = p.From
+		}
+	}
+	count := func(d conform.Decision, answerer string) {
+		s := st[d.Index]
+		if by := madeBy(s, d, answers, answerer); by != "" && ended(untils[by], s.Predicate.At) {
+			late[by]++
 		}
 	}
 	for _, d := range report.Decisions {
@@ -434,6 +448,12 @@ func verifyCommand(r *run, args []string) int {
 			terms++
 		case !d.Checked && *subset:
 			outside++
+			// A decision whose question is not in the subset is not checked, but its own receipt
+			// still says who made it: a cancel's to, and for an accept or a change, and its release,
+			// the from of the accept or change in the subset that names the same answer.
+			if a != nil {
+				count(d, outsideBy[d.By.Answer])
+			}
 		case a != nil:
 			answerer := st[d.Index].Predicate.From
 			if pl := sub.Places[d.Index]; pl.Role == receipts.RoleRelease {
@@ -442,9 +462,7 @@ func verifyCommand(r *run, args []string) int {
 			l := decisionLine(a, st[d.Index], d, answers, answerer)
 			fmt.Fprintln(r.stderr, l)
 			decisions = append(decisions, map[string]any{memberReceiptID: st[d.Index].ID, "line": l})
-			if by := madeBy(st[d.Index], d, answers, answerer); by != "" && ended(untils[by], st[d.Index].Predicate.At) {
-				late[by]++
-			}
+			count(d, answerer)
 		}
 	}
 	afterUntil := []any{}
