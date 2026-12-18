@@ -1045,3 +1045,107 @@ func TestVerifyExitsOneWhenTheLogFails(t *testing.T) {
 		}
 	}
 }
+
+// TestVerifyCountsOneInTheSingular verifies a journal of one receipt, a founding set of one member
+// and a subset that leaves out the question of one decision: the valid, custody and subset lines
+// count one in the singular, and with --json valid and custody are those lines and receiptCount is
+// 1. A count of 0 or 2 is plural, as before.
+func TestVerifyCountsOneInTheSingular(t *testing.T) {
+	t.Parallel()
+	a := newAccord(t, "p1", "p2")
+	a.start(t)
+	byKey := func() result { return run(t, env(), "verify", "--mediator", a.keys(t, "mediator"), "--receipts", a.journal()) }
+	if r := byKey(); r.code != 0 || !slices.Contains(r.lines(), "valid: 0 receipts signed by mediator "+a.refs["mediator"]) {
+		t.Fatalf("verify of no receipt: %v", r)
+	}
+	must(t, a.as("p1", "give", "--to", a.refs["p2"], "--kind", "note", "--text", "One.")...)
+	one := "valid: 1 receipt signed by mediator " + a.refs["mediator"]
+	if r := byKey(); r.code != 0 || !slices.Contains(r.lines(), one) {
+		t.Fatalf("verify of one receipt: %v", r)
+	}
+	o := object(t, run(t, env(), "verify", "--mediator", a.keys(t, "mediator"), "--receipts", a.journal(), "--json"))
+	is(t, o, "valid", quote(one))
+	is(t, o, "receiptCount", "1")
+	must(t, a.as("p1", "give", "--to", a.refs["p2"], "--kind", "note", "--text", "Two.")...)
+	if r := byKey(); r.code != 0 || !slices.Contains(r.lines(), "valid: 2 receipts signed by mediator "+a.refs["mediator"]) {
+		t.Fatalf("verify of two receipts: %v", r)
+	}
+
+	// A founding set of one member, and of two.
+	solo := newAccord(t, "solo")
+	solo.start(t).stop(t)
+	custody := "custody: operator " + solo.refs["operator"] + " is principal of 0 of 1 member"
+	if r := verifyAccord(t, solo, solo.journal()); r.code != 0 || !slices.Contains(r.lines(), custody) {
+		t.Fatalf("verify of one member: %v", r)
+	}
+	is(t, object(t, verifyAccord(t, solo, solo.journal(), "--json")), "custody", quote(custody))
+	if r := verifyAccord(t, a, a.journal()); r.code != 0 || !slices.Contains(r.lines(), "custody: operator "+a.refs["operator"]+" is principal of 0 of 2 members") {
+		t.Fatalf("verify of two members: %v", r)
+	}
+
+	// The accept and its release, whose ask is left out, and the release alone.
+	acc, _ := accepted(t)
+	b, _ := os.ReadFile(filepath.Join(acc.journal(), "receipts.jsonl"))
+	l := bytes.SplitAfter(bytes.TrimSuffix(b, []byte("\n")), []byte("\n"))
+	for _, c := range []struct {
+		from int
+		want string
+	}{
+		{1, "2 decisions not checked: their question is not in the subset"},
+		{2, "1 decision not checked: its question is not in the subset"},
+	} {
+		dir := t.TempDir()
+		if err := os.WriteFile(filepath.Join(dir, "receipts.jsonl"), append(bytes.Join(l[c.from:], nil), '\n'), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if r := verifyAccord(t, acc, dir, "--subset"); r.code != 0 || !slices.Contains(r.lines(), c.want) {
+			t.Fatalf("verify --subset from receipt %d: %v", c.from+1, r)
+		}
+	}
+}
+
+// TestVerifyAccordWithoutItsPrefix verifies the demo journal given the Accord id's hex alone: before
+// any refusal, a line says what an Accord id is, then error founding, exit 3, with --json the same
+// object as before; the line comes first too before a founding set that fails on its own, a --view
+// that cannot be read and a missing --founding. With sha256: the id verifies, and another id with
+// it is error founding alone.
+func TestVerifyAccordWithoutItsPrefix(t *testing.T) {
+	t.Parallel()
+	const hex = "2d5527e5e4dc89d956aa8422443200ee84294ad349cbac96462eaf6b6e38d09b"
+	demo := filepath.Join("..", "..", "scripts", "demo")
+	journal, set := filepath.Join(demo, "journal"), filepath.Join(demo, "founding.json")
+	form := "an Accord id is sha256: and 64 lowercase hex digits; --accord has no sha256:\n"
+	r := run(t, env(), "verify", "--accord", hex, "--receipts", journal, "--founding", set)
+	if r.code != 3 || r.stdout != "" || r.stderr != form+"error founding\n" {
+		t.Fatalf("verify --accord without sha256: %v", r)
+	}
+	r = run(t, env(), "verify", "--accord", hex, "--receipts", journal, "--founding", set, "--json")
+	if r.code != 3 || r.stdout != `{"error":"founding","exit":3}`+"\n" || r.stderr != form+"error founding\n" {
+		t.Fatalf("verify --accord without sha256: --json: %v", r)
+	}
+	// A founding set that fails on its own: its acceptances are another list.
+	other := filepath.Join(t.TempDir(), "acceptances.json")
+	if err := os.WriteFile(other, []byte("[]\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	r = run(t, env(), "verify", "--accord", hex, "--receipts", journal, "--founding", set, "--acceptances", other)
+	if l := r.lines(); r.code != 3 || len(l) != 2 || l[0]+"\n" != form || !strings.HasPrefix(l[1], "error founding ") {
+		t.Fatalf("verify --accord without sha256: of a set that fails: %v", r)
+	}
+	r = run(t, env(), "verify", "--accord", hex, "--receipts", journal, "--founding", set, "--view", filepath.Join(t.TempDir(), "none.json"))
+	if r.code != 3 || r.stderr != form+"error file view\n" {
+		t.Fatalf("verify --accord without sha256: --view of no file: %v", r)
+	}
+	r = run(t, env(), "verify", "--accord", hex, "--receipts", journal)
+	if r.code != 3 || r.stderr != form+"error usage\n" {
+		t.Fatalf("verify --accord without sha256: and no --founding: %v", r)
+	}
+	r = run(t, env(), "verify", "--accord", "sha256:"+hex, "--receipts", journal, "--founding", set)
+	if r.code != 0 || !slices.Contains(r.lines(), "valid: 13 receipts signed by mediator ed25519:f0078296d2c9e52cfede037e6a6e2de58060b85bc2f5d824abb84a4ccaec4553") {
+		t.Fatalf("verify --accord sha256:: %v", r)
+	}
+	r = run(t, env(), "verify", "--accord", "sha256:"+strings.Repeat("ab", 32), "--receipts", journal, "--founding", set)
+	if r.code != 3 || r.stderr != "error founding\n" {
+		t.Fatalf("verify --accord of another id: %v", r)
+	}
+}

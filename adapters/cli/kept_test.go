@@ -28,6 +28,16 @@ var commentTerms = map[string]string{
 		{"stance":"want","dir":"get","with":["role:rules"],"select":{"kind":["comment"]}}]}`,
 	"rules": `{"terms":[{"stance":"want","dir":"give","with":["role:asks"],"select":{"kind":["answer"]}},
 		{"stance":"want","dir":"give","with":["role:hears"],"select":{"kind":["comment"]}}]}`,
+	// An Accord whose decider's changed version to the proposer is asked of a referee: both sides'
+	// terms for it are maybe, with one rule, so each side's view has the row asked.
+	"offers": `{"terms":[
+		{"stance":"maybe","dir":"give","with":["role:takes"],"select":{"kind":["proposal"]},"resolve":{"to":["role:weighs"],"timeout":3600}},
+		{"stance":"want","dir":"get","with":["role:weighs"],"select":{"kind":["answer"]}},
+		{"stance":"maybe","dir":"get","with":["role:weighs"],"select":{"kind":["changed-version"]},"resolve":{"to":["role:referee"],"timeout":3600}}]}`,
+	"takes": `{"terms":[{"stance":"want","dir":"get","with":["role:offers"],"select":{"kind":["proposal"]}}]}`,
+	"weighs": `{"terms":[{"stance":"want","dir":"give","with":["role:offers"],"select":{"kind":["answer"]}},
+		{"stance":"maybe","dir":"give","with":["role:offers"],"select":{"kind":["changed-version"]},"resolve":{"to":["role:referee"],"timeout":3600}}]}`,
+	"referee": `{"terms":[{"stance":"want","dir":"get","with":["role:offers"],"select":{"kind":["comment"]}}]}`,
 }
 
 // logOf runs log as JSON over the journal and the state directories, and returns its rows and what
