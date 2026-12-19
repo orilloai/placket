@@ -58,6 +58,8 @@ PLACKET_OPENSSL="$HOME/.local/placket-openssl/bin/openssl" PLACKET_INDEPENDENT_M
 PLACKET_OPENSSL="$HOME/.local/placket-openssl/bin/openssl" PLACKET_INDEPENDENT_ML_DSA=required make ci
 ```
 
+`make ci` runs the check again among its other steps: the second command is the quicker signal. Once the release is built, run either check alone, with the `&&` at the end of its line left out.
+
 The script checks the release tarball's SHA-256 before it builds, and installs only under the directory it is given. It needs a C compiler, `make`, `perl`, `curl`, `tar`, `sha256sum` and `nproc`:
 
 - On Debian or Ubuntu, `build-essential` gives the compiler and `make`. On Fedora, `perl-core` gives the Perl modules OpenSSL's build reads.
