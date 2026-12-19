@@ -88,9 +88,11 @@
 # string needs an escape and names sort the same by byte and by UTF-16 code unit; no token but the
 # three literals and plain integers in the safe range; jq's sorted, compact output. A preimage that
 # cannot be proved so fails the check; nothing is skipped silently. It prints the openssl version and
-# a count per group, and fails when the tool is not OpenSSL 3.0 or later, when any group of the
-# vectors' README has a count of 0, or when one item fails. The tools it needs are named in
-# vectors/README.md.
+# path, first, and a count per group. When that openssl, or the library it loads, is not the release
+# .github/openssl.sh pins, it says so next, before any failure, and again after whatever stops it
+# failed. It fails when .github/openssl.sh prints no <version>-<sha256>, when the tool is not
+# OpenSSL 3.0 or later, when any group of the vectors' README has a count of 0, or when one item
+# fails. The tools it needs are named in vectors/README.md.
 set -u
 
 root=$(cd "$(dirname "$0")/.." && pwd)
@@ -105,7 +107,13 @@ failed=0
 : >"$tmp/hostile"
 
 say() { echo "independent: $*"; }
-die() { say "$*"; exit 1; }
+# die <message>: the check stops, failed. With an openssl other than the pinned one, it says so
+# again after the message, where a reader of the failure looks.
+die() {
+	say "$*"
+	[ -z "${unpinned:-}" ] || say "$unpinned"
+	exit 1
+}
 bad() { say "FAIL: $*"; failed=1; }
 counted() { echo "$1" >>"$tmp/counts"; }
 # hostile <vector> <how>: a vector refused, and how this check found it so, for the hostile set's count.
@@ -114,15 +122,44 @@ hostile() { echo "$1 $2" >>"$tmp/hostile"; }
 ossl=$(command -v "${PLACKET_OPENSSL:-openssl}") || die "${PLACKET_OPENSSL:-openssl}: not found; this check needs openssl (vectors/README.md)"
 # openssl, wherever it is called below, is the one PLACKET_OPENSSL names, by its path.
 openssl() { "$ossl" "$@"; }
-for tool in jq basenc od base64 cmp sed grep awk tr wc cut; do
-	command -v "$tool" >/dev/null 2>&1 || die "$tool: not found; this check needs it (vectors/README.md)"
-done
 version=$(openssl version 2>/dev/null)
-say "$version"
+say "$version: $ossl"
+# GitHub runs this check with the OpenSSL .github/openssl.sh pins. Another one is allowed, but said
+# so here, before any failure, the other tools' included, and again by die: a failure may then come
+# from that OpenSSL or the platform rather than the vectors, and the pinned one tells the two apart
+# (vectors/README.md). openssl version prints the release of the binary, and in its Library field
+# that of the library it loads when the two differ: both must be the pin.
+pin=$(sh "$root/.github/openssl.sh" pin 2>/dev/null) || pin=
+pinned=${pin%-*}
+pinsum=${pin##*-}
+case "$pinned" in
+"" | *[!0-9.]* | .* | *. | *..*) pinsum= ;;
+esac
+case "$pinsum" in
+*[!0-9a-f]*) pinsum= ;;
+esac
+[ "$pinned-$pinsum" = "$pin" ] && [ ${#pinsum} -eq 64 ] || die "FAIL: .github/openssl.sh pin printed no <version>-<sha256>: $pin"
+unpinned="this openssl, or the library it loads, is not OpenSSL $pinned, the release GitHub runs this check with (.github/openssl.sh). A failure may come from this openssl or this platform rather than the vectors: run the check again with the pinned release (vectors/README.md)"
+case "$version" in
+"OpenSSL $pinned "*)
+	case "$version" in
+	*"(Library: "*)
+		case "${version#*"(Library: "}" in
+		"OpenSSL $pinned "*) unpinned= ;;
+		esac
+		;;
+	*) unpinned= ;;
+	esac
+	;;
+esac
+[ -z "$unpinned" ] || say "$unpinned"
 case "$version" in
 OpenSSL\ [3-9].* | OpenSSL\ [1-9][0-9].*) ;;
 *) die "openssl is not OpenSSL 3.0 or later: $version" ;;
 esac
+for tool in jq basenc od base64 cmp sed grep awk tr wc cut; do
+	command -v "$tool" >/dev/null 2>&1 || die "$tool: not found; this check needs it (vectors/README.md)"
+done
 # ml is yes when this openssl verifies ML-DSA-87.
 algorithms=$(openssl list -signature-algorithms 2>/dev/null)
 case "$algorithms" in
@@ -145,6 +182,11 @@ tacc=https://placket.tech/acceptance/0.2
 tkeys=https://placket.tech/keys/0.2
 mlcontext=placket/0.2
 
+# json <file>: jq's reading of the bytes, failing where jq fails and for bytes that hold a NUL byte,
+# which JSON never holds. jq 1.7.1 and 1.8.1 as released stop reading at one and take what came
+# before it, or nothing, for the whole input, where Ubuntu's jq refuses the byte: such bytes are
+# refused here, before any jq reads them.
+json() { LC_ALL=C tr -d '\000' <"$1" | cmp -s - "$1" && jq . "$1"; }
 hex2bin() { tr -d '\n' | tr 'abcdef' 'ABCDEF' | basenc --base16 -d; }
 bin2hex() { od -An -v -tx1 | tr -d ' \n'; }
 sha() { openssl dgst -sha256 -binary "$1" | bin2hex; }
@@ -810,7 +852,7 @@ iscanonical() {
 # literal and no plain integer of the safe range, which the canonical form refuses or writes
 # otherwise. Fails when they are canonical, or cannot be shown either way.
 noncanonical() {
-	jq . "$1" >/dev/null 2>&1 || return 0
+	json "$1" >/dev/null 2>&1 || return 0
 	if LC_ALL=C grep -q '[^ -~]' "$1" || grep -q '\\' "$1"; then return 1; fi
 	canon . "$1" "$tmp/nc"
 	case $? in
@@ -877,7 +919,7 @@ isnotjson() {
 	case " $notjson " in
 	*" $1:$2 "*)
 		echo "$1:$2" >>"$tmp/notjson-seen"
-		jq . "$3" >/dev/null 2>&1 || return 0
+		json "$3" >/dev/null 2>&1 || return 0
 		bad "$1: receipt $2 is JSON, and is named by hand as bytes that are not"
 		;;
 	esac
@@ -890,7 +932,7 @@ isnotjson() {
 # earlier refusal; or it is one notjson names.
 afterfailing() {
 	isnotjson "$1" "$2" "$4" && return 0
-	if jq . "$4" >"$tmp/r" 2>/dev/null; then
+	if json "$4" >"$tmp/r" 2>/dev/null; then
 		receiptcheck "$1: receipt $2, after the failing one" "$3" "$tmp/r" "$5"
 	else bad "$1: receipt $2, after the failing one, is not JSON"; fi
 }
@@ -943,7 +985,7 @@ underrefused() {
 		bytesof "$3" ".receipts[$_i]" receipt "$tmp/urb"
 		if isnotjson "$1" "$_i" "$tmp/urb"; then
 			:
-		elif ! jq . "$tmp/urb" >"$tmp/r" 2>/dev/null; then
+		elif ! json "$tmp/urb" >"$tmp/r" 2>/dev/null; then
 			bad "$1: receipt $_i under the refused record is not JSON"
 		elif [ "$refusedhow" = signing-1 ]; then
 			receiptcheck "$1: receipt $_i under the refused key" "$2" "$tmp/r" "$4"
@@ -1149,7 +1191,7 @@ for f in "$V"/*/*.json; do
 	verify-signature)
 		bytesof "$f" '.' input "$tmp/in"
 		if [ "$(jq -r .expect.valid "$f")" = true ]; then
-			jq . "$tmp/in" >"$tmp/obj" 2>/dev/null || { bad "$n: the input is not JSON"; continue; }
+			json "$tmp/in" >"$tmp/obj" 2>/dev/null || { bad "$n: the input is not JSON"; continue; }
 			sigcheck "$n" "$g" "$tmp/obj" "$(jq -r .typeUri "$f")" "$(jq -r .reference "$f")"
 			continue
 		fi
@@ -1157,7 +1199,7 @@ for f in "$V"/*/*.json; do
 		# must be refused by openssl, or be one openssl accepts under a key signing-1 refuses by its
 		# bytes, which is the text's, signing-1's.
 		reference=$(jq -r .reference "$f")
-		if ! jq . "$tmp/in" >"$tmp/obj" 2>/dev/null || ! pub "$reference" >/dev/null; then
+		if ! json "$tmp/in" >"$tmp/obj" 2>/dev/null || ! pub "$reference" >/dev/null; then
 			hostile "$n" form
 			# A reference refused for its case alone verifies its signature in lowercase.
 			low=$(printf '%s' "$reference" | tr A-F a-f)
@@ -1339,7 +1381,7 @@ for f in "$V"/*/*.json; do
 					jq -r "$s.messageHex" "$f" | hex2bin >"$tmp/m"
 					jq -r "$s.envelopeHex" "$f" | hex2bin >"$tmp/e"
 					mh=sha256:$(sha "$tmp/m")
-					jq . "$tmp/e" >"$tmp/env"
+					json "$tmp/e" >"$tmp/env"
 					if [ "$(jq -r .hash "$tmp/env")" = "$mh" ]; then counted "$g"; else bad "$n: step $i: the envelope's hash is not the message's"; fi
 					caller=$(refof "$(jq -r ".keys[$s.as]" "$f")")
 					sigcheck "$n: step $i: the envelope" "$g" "$tmp/env" "$tenv" "$caller"
@@ -1364,7 +1406,7 @@ for f in "$V"/*/*.json; do
 					callid=
 					if jq -e "$s | has(\"callHex\")" "$f" >/dev/null; then
 						jq -r "$s.callHex" "$f" | hex2bin >"$tmp/call"
-						jq . "$tmp/call" >"$tmp/callj"
+						json "$tmp/call" >"$tmp/callj"
 						action=$(jq -r .action "$tmp/callj")
 						sigcheck "$n: step $i: the answer call" "$g" "$tmp/callj" "$tanswer" "$(jq -r .from "$tmp/callj")"
 						callid=sha256:$(sha "$tmp/call")
@@ -1483,7 +1525,7 @@ for f in "$V"/*/*.json; do
 				i=$((i + 1))
 				continue
 			fi
-			if ! jq . "$tmp/rb" >"$tmp/r" 2>/dev/null; then
+			if ! json "$tmp/rb" >"$tmp/r" 2>/dev/null; then
 				[ "$i" -lt "$upto" ] && bad "$n: receipt $i before the failing one is not JSON"
 				[ "$i" -eq "$upto" ] && [ "$code" != not-canonical ] && bad "$n: receipt $i is not JSON, and the vector expects $code"
 				# Bytes that are not JSON the canonical form refuses, at row 1.
@@ -1662,7 +1704,7 @@ for f in "$V"/*/*.json; do
 				i=0
 				while [ "$i" -lt "$nd" ]; do
 					bytesof "$f" ".kept[\"$who\"].delivered[$i]" receipt "$tmp/rb"
-					if jq . "$tmp/rb" >"$tmp/r" 2>/dev/null; then
+					if json "$tmp/rb" >"$tmp/r" 2>/dev/null; then
 						receiptcheck "$n: $who's kept receipt $i" "$g" "$tmp/r" "$ref" && echo "sha256:$(sha "$tmp/statement")" >>"$tmp/kept-ids"
 					else bad "$n: $who's kept receipt $i is not JSON"; fi
 					i=$((i + 1))
@@ -1735,5 +1777,5 @@ done
 say "$(wc -l <"$tmp/prevs" | tr -d ' ') prevs and $(wc -l <"$tmp/pendings" | tr -d ' ') pending ids checked against re-computed receipt ids"
 [ -s "$tmp/prevs" ] || { say "FAIL: no prev checked"; failed=1; }
 [ -s "$tmp/pendings" ] || { say "FAIL: no pending id checked"; failed=1; }
-if [ "$failed" -ne 0 ]; then say "refused: a hash or signature of the vectors does not hold under openssl (vectors/README.md)"; exit 1; fi
+[ "$failed" -eq 0 ] || die "refused: a hash or signature of the vectors does not hold under openssl (vectors/README.md)"
 say ok
