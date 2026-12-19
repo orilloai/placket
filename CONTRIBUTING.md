@@ -41,21 +41,7 @@ A pull request that changes command-line output, an exit code or a door code wai
 
    A `<test>` is a Go test's name, or a shell test's path such as `tests/test_x.sh`. Add one with `git commit --trailer 'Green-On-Base: TestX: <why>'`, plus `-s` if you are a person signing off (an agent never adds one). A trailer naming a test the change does not touch is refused.
 4. **Then the code**, in small commits.
-5. **Run `make ci`** before you push, with Go 1.27, `jq`, a POSIX shell, OpenSSL 4.1.1 (below), GNU `basenc` (from coreutils), `perl`, `git`, `tar`, `curl`, and `gzip` where `tar` is GNU tar. It runs every check: the rules of the checker in `tools/guard/`, every module's format, vet, lint, the vulnerability and secret scans, the tests with the race detector, the fuzz seeds, the mutants planted in the core, the conformance runner and the shell tests. `make <step>` runs one of them. A refusal starts with the rule's name, names the file and line, and its last line links the rule's heading in `docs/rules/`; `docs/rules/checks.md` says what each step prints. Never run `make ci` from inside a test ([`ci-stays-fast`](docs/rules/changes.md#ci-stays-fast)).
-
-   **The OpenSSL `make ci` needs.** `tests/test_independent.sh` checks every hash and signature of the vectors with OpenSSL and shell tools alone. GitHub runs it with OpenSSL 4.1.1, the release `.github/openssl.sh` pins by version and SHA-256, built from source. The check accepts other OpenSSL releases too (`vectors/README.md` says which), but GitHub runs only the pinned one. With another, the check says so before any failure. Build the pinned one with the same script, on Linux or macOS, and name it in `PLACKET_OPENSSL`:
-
-   ```sh
-   sh .github/openssl.sh build "$HOME/.local/placket-openssl"
-   PLACKET_OPENSSL="$HOME/.local/placket-openssl/bin/openssl" PLACKET_INDEPENDENT_ML_DSA=required make ci
-   ```
-
-   The script checks the release tarball's SHA-256 before it builds, and installs only under the directory it is given. It needs a C compiler, `make`, `perl`, `curl`, `tar`, `sha256sum` and `nproc`.
-
-   - On Linux, install them from the distribution's packages. On Debian or Ubuntu, `build-essential` gives the compiler and `make`. On Fedora, `perl-core` gives the Perl modules OpenSSL's build reads.
-   - On macOS, the Command Line Tools for Xcode (`xcode-select --install`) give the compiler and `make`. `sha256sum` and `nproc` come from GNU coreutils, as `basenc` does. Install it with `brew install coreutils`, and put it first on `PATH` with `export PATH="$(brew --prefix coreutils)/libexec/gnubin:$PATH"`.
-
-   GitHub runs `make ci` on Linux. On macOS it runs only the Go modules' tests, so GitHub has never run the shell tests on a Mac. A shell test that fails on a Mac and passes on GitHub may fail for a reason of the platform: say so in your pull request.
+5. **Run `make ci`** before you push, with Go 1.27, `jq`, a POSIX shell, OpenSSL 3, GNU `basenc` (from coreutils), `perl`, `git`, `tar`, `curl`, and `gzip` where `tar` is GNU tar. It runs every check: the rules of the checker in `tools/guard/`, every module's format, vet, lint, the vulnerability and secret scans, the tests with the race detector, the fuzz seeds, the mutants planted in the core, the conformance runner and the shell tests. `make <step>` runs one of them. A refusal starts with the rule's name, names the file and line, and its last line links the rule's heading in `docs/rules/`; `docs/rules/checks.md` says what each step prints. Never run `make ci` from inside a test ([`ci-stays-fast`](docs/rules/changes.md#ci-stays-fast)).
 
 ## Patterns
 
