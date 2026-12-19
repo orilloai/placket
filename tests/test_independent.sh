@@ -88,7 +88,9 @@
 # string needs an escape and names sort the same by byte and by UTF-16 code unit; no token but the
 # three literals and plain integers in the safe range; jq's sorted, compact output. A preimage that
 # cannot be proved so fails the check; nothing is skipped silently. It prints the openssl version and
-# a count per group, and fails when the tool is not OpenSSL 3.0 or later, when any group of the
+# path and a count per group. When that version is not the one .github/openssl.sh pins, it says so
+# first, before any failure, and again after whatever stops it failed. It fails when
+# .github/openssl.sh prints no pin, when the tool is not OpenSSL 3.0 or later, when any group of the
 # vectors' README has a count of 0, or when one item fails. The tools it needs are named in
 # vectors/README.md.
 set -u
@@ -105,7 +107,13 @@ failed=0
 : >"$tmp/hostile"
 
 say() { echo "independent: $*"; }
-die() { say "$*"; exit 1; }
+# die <message>: the check stops, failed. With an openssl other than the pinned one, it says so
+# again after the message, where a reader of the failure looks.
+die() {
+	say "$*"
+	[ -z "${unpinned:-}" ] || say "$unpinned"
+	exit 1
+}
 bad() { say "FAIL: $*"; failed=1; }
 counted() { echo "$1" >>"$tmp/counts"; }
 # hostile <vector> <how>: a vector refused, and how this check found it so, for the hostile set's count.
@@ -118,7 +126,21 @@ for tool in jq basenc od base64 cmp sed grep awk tr wc cut; do
 	command -v "$tool" >/dev/null 2>&1 || die "$tool: not found; this check needs it (vectors/README.md)"
 done
 version=$(openssl version 2>/dev/null)
-say "$version"
+say "$version: $ossl"
+# GitHub runs this check with the OpenSSL .github/openssl.sh pins. Another one is allowed, but said
+# so here, before any failure, and again by die: a failure may then come from that OpenSSL or the
+# platform rather than the vectors, and the pinned one tells the two apart (CONTRIBUTING.md).
+pin=$(sh "$root/.github/openssl.sh" pin 2>/dev/null) || pin=
+pinned=${pin%-*}
+[ -n "$pinned" ] && [ "$pinned" != "$pin" ] || die "FAIL: .github/openssl.sh pin printed no <version>-<sha256>: $pin"
+unpinned=
+case "$version" in
+"OpenSSL $pinned "*) ;;
+*)
+	unpinned="this openssl is not OpenSSL $pinned, the release GitHub runs this check with (.github/openssl.sh). A failure may come from this openssl or this platform rather than the vectors: run the check again with the pinned release (CONTRIBUTING.md)"
+	say "$unpinned"
+	;;
+esac
 case "$version" in
 OpenSSL\ [3-9].* | OpenSSL\ [1-9][0-9].*) ;;
 *) die "openssl is not OpenSSL 3.0 or later: $version" ;;
@@ -1735,5 +1757,5 @@ done
 say "$(wc -l <"$tmp/prevs" | tr -d ' ') prevs and $(wc -l <"$tmp/pendings" | tr -d ' ') pending ids checked against re-computed receipt ids"
 [ -s "$tmp/prevs" ] || { say "FAIL: no prev checked"; failed=1; }
 [ -s "$tmp/pendings" ] || { say "FAIL: no pending id checked"; failed=1; }
-if [ "$failed" -ne 0 ]; then say "refused: a hash or signature of the vectors does not hold under openssl (vectors/README.md)"; exit 1; fi
+[ "$failed" -eq 0 ] || die "refused: a hash or signature of the vectors does not hold under openssl (vectors/README.md)"
 say ok
