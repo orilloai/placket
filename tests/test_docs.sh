@@ -34,8 +34,9 @@
 #   run as printed, prints each receipt's statement and exactly the report the README describes;
 # - no Markdown file names a hosted placket service or a roadmap for one, and a line planted in a copy
 #   of the tree is refused;
-# - vectors/README.md builds the OpenSSL .github/openssl.sh pins with that script, and runs the
-#   independent check and make ci with it, by the names the script, the check and the Makefile use.
+# - vectors/README.md builds the OpenSSL .github/openssl.sh pins with that script, and only once
+#   the build passed runs the independent check and make ci with it, by the names the script, the
+#   check and the Makefile use.
 set -u
 
 root=$(cd "$(dirname "$0")/.." && pwd)
@@ -495,12 +496,13 @@ else
 fi
 
 # vectors/README.md builds the OpenSSL .github/openssl.sh pins and runs the independent check, and
-# make ci, with it: the sh block after "Build the pinned release" is these three commands exactly, and
-# what they name is real: the script's build command and where it puts openssl, the two variables
+# make ci, with it: the sh block after "Build the pinned release" is these three commands exactly,
+# each joined to the next by &&, so that neither check runs when the build fails, and what they name
+# is real: the script's build command and where it puts openssl, the two variables
 # tests/test_independent.sh reads, and the ci target.
 prefix='$HOME/.local/placket-openssl'
 with="PLACKET_OPENSSL=\"$prefix/bin/openssl\" PLACKET_INDEPENDENT_ML_DSA=required"
-printf '%s\n' "sh .github/openssl.sh build \"$prefix\"" "$with sh tests/test_independent.sh" "$with make ci" >"$tmp/vectors-want"
+printf '%s\n' "sh .github/openssl.sh build \"$prefix\" &&" "$with sh tests/test_independent.sh &&" "$with make ci" >"$tmp/vectors-want"
 awk '/Build the pinned release with the same script/ { f = 1; next }
 	f && /^```/ { if (fence) exit; fence = 1; next }
 	f && fence' vectors/README.md >"$tmp/vectors-got"
@@ -517,7 +519,7 @@ tests/test_independent.sh: reads no PLACKET_OPENSSL or PLACKET_INDEPENDENT_ML_DS
 grep -q '^ci:' Makefile || missing="$missing
 Makefile: no ci target"
 if [ -z "$missing" ]; then
-	ok "vectors/README.md builds the pinned OpenSSL and runs the independent check and make ci with it"
+	ok "vectors/README.md builds the pinned OpenSSL and, only once it built, runs the independent check and make ci with it"
 else
 	fail "vectors/README.md does not run the check with the pinned OpenSSL as built" "${missing#?}"
 fi
