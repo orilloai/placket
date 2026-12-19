@@ -88,11 +88,11 @@
 # string needs an escape and names sort the same by byte and by UTF-16 code unit; no token but the
 # three literals and plain integers in the safe range; jq's sorted, compact output. A preimage that
 # cannot be proved so fails the check; nothing is skipped silently. It prints the openssl version and
-# path and a count per group. When that version is not the one .github/openssl.sh pins, it says so
-# first, before any failure, and again after whatever stops it failed. It fails when
-# .github/openssl.sh prints no pin, when the tool is not OpenSSL 3.0 or later, when any group of the
-# vectors' README has a count of 0, or when one item fails. The tools it needs are named in
-# vectors/README.md.
+# path, first, and a count per group. When that openssl, or the library it loads, is not the release
+# .github/openssl.sh pins, it says so next, before any failure, and again after whatever stops it
+# failed. It fails when .github/openssl.sh prints no <version>-<sha256>, when the tool is not
+# OpenSSL 3.0 or later, when any group of the vectors' README has a count of 0, or when one item
+# fails. The tools it needs are named in vectors/README.md.
 set -u
 
 root=$(cd "$(dirname "$0")/.." && pwd)
@@ -122,29 +122,44 @@ hostile() { echo "$1 $2" >>"$tmp/hostile"; }
 ossl=$(command -v "${PLACKET_OPENSSL:-openssl}") || die "${PLACKET_OPENSSL:-openssl}: not found; this check needs openssl (vectors/README.md)"
 # openssl, wherever it is called below, is the one PLACKET_OPENSSL names, by its path.
 openssl() { "$ossl" "$@"; }
-for tool in jq basenc od base64 cmp sed grep awk tr wc cut; do
-	command -v "$tool" >/dev/null 2>&1 || die "$tool: not found; this check needs it (vectors/README.md)"
-done
 version=$(openssl version 2>/dev/null)
 say "$version: $ossl"
 # GitHub runs this check with the OpenSSL .github/openssl.sh pins. Another one is allowed, but said
-# so here, before any failure, and again by die: a failure may then come from that OpenSSL or the
-# platform rather than the vectors, and the pinned one tells the two apart (CONTRIBUTING.md).
+# so here, before any failure, the other tools' included, and again by die: a failure may then come
+# from that OpenSSL or the platform rather than the vectors, and the pinned one tells the two apart
+# (vectors/README.md). openssl version prints the release of the binary, and in its Library field
+# that of the library it loads when the two differ: both must be the pin.
 pin=$(sh "$root/.github/openssl.sh" pin 2>/dev/null) || pin=
 pinned=${pin%-*}
-[ -n "$pinned" ] && [ "$pinned" != "$pin" ] || die "FAIL: .github/openssl.sh pin printed no <version>-<sha256>: $pin"
-unpinned=
+pinsum=${pin##*-}
+case "$pinned" in
+"" | *[!0-9.]* | .* | *. | *..*) pinsum= ;;
+esac
+case "$pinsum" in
+*[!0-9a-f]*) pinsum= ;;
+esac
+[ "$pinned-$pinsum" = "$pin" ] && [ ${#pinsum} -eq 64 ] || die "FAIL: .github/openssl.sh pin printed no <version>-<sha256>: $pin"
+unpinned="this openssl, or the library it loads, is not OpenSSL $pinned, the release GitHub runs this check with (.github/openssl.sh). A failure may come from this openssl or this platform rather than the vectors: run the check again with the pinned release (vectors/README.md)"
 case "$version" in
-"OpenSSL $pinned "*) ;;
-*)
-	unpinned="this openssl is not OpenSSL $pinned, the release GitHub runs this check with (.github/openssl.sh). A failure may come from this openssl or this platform rather than the vectors: run the check again with the pinned release (CONTRIBUTING.md)"
-	say "$unpinned"
+"OpenSSL $pinned "*)
+	case "$version" in
+	*"(Library: "*)
+		case "${version#*(Library: }" in
+		"OpenSSL $pinned "*) unpinned= ;;
+		esac
+		;;
+	*) unpinned= ;;
+	esac
 	;;
 esac
+[ -z "$unpinned" ] || say "$unpinned"
 case "$version" in
 OpenSSL\ [3-9].* | OpenSSL\ [1-9][0-9].*) ;;
 *) die "openssl is not OpenSSL 3.0 or later: $version" ;;
 esac
+for tool in jq basenc od base64 cmp sed grep awk tr wc cut; do
+	command -v "$tool" >/dev/null 2>&1 || die "$tool: not found; this check needs it (vectors/README.md)"
+done
 # ml is yes when this openssl verifies ML-DSA-87.
 algorithms=$(openssl list -signature-algorithms 2>/dev/null)
 case "$algorithms" in
