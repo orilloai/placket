@@ -12,7 +12,7 @@ A receipt is a DSSE envelope, signed by the mediator's key, around an in-toto st
 - who decided, in `by`: the terms, a judge of the card, an answer call by its typed hash, or the mediator, for a deadline, an undeliverable question or a close (receipt-11);
 - a time, in whole seconds.
 
-A crossing receipt records a give or a release; a resolution receipt, how a question closed; a judgment receipt, what the mediator took a judge to say of a give, under the use the terms grant it, which decides nothing and queues nothing (receipt-13); a close receipt, the end of the Accord. So a reader tells the rules from a judge from a person by `by`, and sees every judge the mediator reports asking, not only the one that decided; a verifier does not catch a decide judge's receipt left out ([the threat model](../security/threat-model.md), L17).
+A crossing receipt records a give or a release; a resolution receipt, how a question closed; a judgment receipt, what the mediator took a judge to say of a give, under the use the terms grant it, which decides nothing and queues nothing (receipt-13); a close receipt, the end of the Accord. So a reader tells the rules from a judge from a person by `by`, and sees every judge the mediator reports asking, not only the one that decided; conformance does not catch the mediator leaving a judge's receipt out as it writes the chain ([the threat model](../security/threat-model.md), L17). One removed from the middle of a chain afterwards is found at the next receipt.
 
 ## Chains
 
