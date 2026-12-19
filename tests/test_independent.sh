@@ -144,7 +144,7 @@ case "$version" in
 "OpenSSL $pinned "*)
 	case "$version" in
 	*"(Library: "*)
-		case "${version#*(Library: }" in
+		case "${version#*"(Library: "}" in
 		"OpenSSL $pinned "*) unpinned= ;;
 		esac
 		;;
