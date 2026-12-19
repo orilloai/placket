@@ -182,6 +182,11 @@ tacc=https://placket.tech/acceptance/0.2
 tkeys=https://placket.tech/keys/0.2
 mlcontext=placket/0.2
 
+# json <file>: jq's reading of the bytes as JSON, or failure for bytes that are not JSON. JSON holds
+# no NUL byte. jq 1.7.1 and 1.8.1 as released stop reading at one and take what came before it, or
+# nothing, for the whole input, where Ubuntu's jq refuses the byte: bytes that hold one are refused
+# here, before any jq reads them.
+json() { LC_ALL=C tr -d '\000' <"$1" | cmp -s - "$1" && jq . "$1"; }
 hex2bin() { tr -d '\n' | tr 'abcdef' 'ABCDEF' | basenc --base16 -d; }
 bin2hex() { od -An -v -tx1 | tr -d ' \n'; }
 sha() { openssl dgst -sha256 -binary "$1" | bin2hex; }
@@ -847,7 +852,7 @@ iscanonical() {
 # literal and no plain integer of the safe range, which the canonical form refuses or writes
 # otherwise. Fails when they are canonical, or cannot be shown either way.
 noncanonical() {
-	jq . "$1" >/dev/null 2>&1 || return 0
+	json "$1" >/dev/null 2>&1 || return 0
 	if LC_ALL=C grep -q '[^ -~]' "$1" || grep -q '\\' "$1"; then return 1; fi
 	canon . "$1" "$tmp/nc"
 	case $? in
@@ -914,7 +919,7 @@ isnotjson() {
 	case " $notjson " in
 	*" $1:$2 "*)
 		echo "$1:$2" >>"$tmp/notjson-seen"
-		jq . "$3" >/dev/null 2>&1 || return 0
+		json "$3" >/dev/null 2>&1 || return 0
 		bad "$1: receipt $2 is JSON, and is named by hand as bytes that are not"
 		;;
 	esac
@@ -927,7 +932,7 @@ isnotjson() {
 # earlier refusal; or it is one notjson names.
 afterfailing() {
 	isnotjson "$1" "$2" "$4" && return 0
-	if jq . "$4" >"$tmp/r" 2>/dev/null; then
+	if json "$4" >"$tmp/r" 2>/dev/null; then
 		receiptcheck "$1: receipt $2, after the failing one" "$3" "$tmp/r" "$5"
 	else bad "$1: receipt $2, after the failing one, is not JSON"; fi
 }
@@ -980,7 +985,7 @@ underrefused() {
 		bytesof "$3" ".receipts[$_i]" receipt "$tmp/urb"
 		if isnotjson "$1" "$_i" "$tmp/urb"; then
 			:
-		elif ! jq . "$tmp/urb" >"$tmp/r" 2>/dev/null; then
+		elif ! json "$tmp/urb" >"$tmp/r" 2>/dev/null; then
 			bad "$1: receipt $_i under the refused record is not JSON"
 		elif [ "$refusedhow" = signing-1 ]; then
 			receiptcheck "$1: receipt $_i under the refused key" "$2" "$tmp/r" "$4"
@@ -1186,7 +1191,7 @@ for f in "$V"/*/*.json; do
 	verify-signature)
 		bytesof "$f" '.' input "$tmp/in"
 		if [ "$(jq -r .expect.valid "$f")" = true ]; then
-			jq . "$tmp/in" >"$tmp/obj" 2>/dev/null || { bad "$n: the input is not JSON"; continue; }
+			json "$tmp/in" >"$tmp/obj" 2>/dev/null || { bad "$n: the input is not JSON"; continue; }
 			sigcheck "$n" "$g" "$tmp/obj" "$(jq -r .typeUri "$f")" "$(jq -r .reference "$f")"
 			continue
 		fi
@@ -1194,7 +1199,7 @@ for f in "$V"/*/*.json; do
 		# must be refused by openssl, or be one openssl accepts under a key signing-1 refuses by its
 		# bytes, which is the text's, signing-1's.
 		reference=$(jq -r .reference "$f")
-		if ! jq . "$tmp/in" >"$tmp/obj" 2>/dev/null || ! pub "$reference" >/dev/null; then
+		if ! json "$tmp/in" >"$tmp/obj" 2>/dev/null || ! pub "$reference" >/dev/null; then
 			hostile "$n" form
 			# A reference refused for its case alone verifies its signature in lowercase.
 			low=$(printf '%s' "$reference" | tr A-F a-f)
@@ -1376,7 +1381,7 @@ for f in "$V"/*/*.json; do
 					jq -r "$s.messageHex" "$f" | hex2bin >"$tmp/m"
 					jq -r "$s.envelopeHex" "$f" | hex2bin >"$tmp/e"
 					mh=sha256:$(sha "$tmp/m")
-					jq . "$tmp/e" >"$tmp/env"
+					json "$tmp/e" >"$tmp/env"
 					if [ "$(jq -r .hash "$tmp/env")" = "$mh" ]; then counted "$g"; else bad "$n: step $i: the envelope's hash is not the message's"; fi
 					caller=$(refof "$(jq -r ".keys[$s.as]" "$f")")
 					sigcheck "$n: step $i: the envelope" "$g" "$tmp/env" "$tenv" "$caller"
@@ -1401,7 +1406,7 @@ for f in "$V"/*/*.json; do
 					callid=
 					if jq -e "$s | has(\"callHex\")" "$f" >/dev/null; then
 						jq -r "$s.callHex" "$f" | hex2bin >"$tmp/call"
-						jq . "$tmp/call" >"$tmp/callj"
+						json "$tmp/call" >"$tmp/callj"
 						action=$(jq -r .action "$tmp/callj")
 						sigcheck "$n: step $i: the answer call" "$g" "$tmp/callj" "$tanswer" "$(jq -r .from "$tmp/callj")"
 						callid=sha256:$(sha "$tmp/call")
@@ -1520,7 +1525,7 @@ for f in "$V"/*/*.json; do
 				i=$((i + 1))
 				continue
 			fi
-			if ! jq . "$tmp/rb" >"$tmp/r" 2>/dev/null; then
+			if ! json "$tmp/rb" >"$tmp/r" 2>/dev/null; then
 				[ "$i" -lt "$upto" ] && bad "$n: receipt $i before the failing one is not JSON"
 				[ "$i" -eq "$upto" ] && [ "$code" != not-canonical ] && bad "$n: receipt $i is not JSON, and the vector expects $code"
 				# Bytes that are not JSON the canonical form refuses, at row 1.
@@ -1699,7 +1704,7 @@ for f in "$V"/*/*.json; do
 				i=0
 				while [ "$i" -lt "$nd" ]; do
 					bytesof "$f" ".kept[\"$who\"].delivered[$i]" receipt "$tmp/rb"
-					if jq . "$tmp/rb" >"$tmp/r" 2>/dev/null; then
+					if json "$tmp/rb" >"$tmp/r" 2>/dev/null; then
 						receiptcheck "$n: $who's kept receipt $i" "$g" "$tmp/r" "$ref" && echo "sha256:$(sha "$tmp/statement")" >>"$tmp/kept-ids"
 					else bad "$n: $who's kept receipt $i is not JSON"; fi
 					i=$((i + 1))
