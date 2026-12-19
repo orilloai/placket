@@ -66,7 +66,7 @@ Fetch the applier with the line `init` printed. It takes [`patterns/local-apply/
 sh ~/.config/placket/approve/applier/apply.sh approve-applier notes.txt
 ```
 
-It fetches each release, checks that the answer travelling with it is an accept or a change by a key the founding set binds to `decider`, writes the text to the file and prints `applied accepted notes.txt`. A decline wrote nothing, so the file is untouched.
+It fetches each release, checks that the answer travelling with it is an accept or a change by a key the founding set binds to `decider`, writes the text to the file and prints `applied accepted notes.txt`. A decline wrote nothing, so the file is untouched. Where the file cannot be written, it stops and says how to give it that release again, as [its README says](../../patterns/local-apply/README.md#when-it-stops).
 
 ## 6. Verify
 

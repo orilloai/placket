@@ -10,7 +10,7 @@ A file on your machine is written only with what Placket released: the text a pe
 
 Use it when an agent proposes the whole text of one file, a person answers each proposal, and something on the person's own machine applies what they accepted. The agent gives a `proposal` to the applier through Placket, the terms ask the deciding role, and `apply.sh` writes the text released to it.
 
-It is not the pattern for a change that leaves the machine, such as a merge on a forge: `github-merge` is. Nor does it edit part of a file: each release replaces the file's text with the text released. It is not a guard on the file either: anything else that can write the file still can, and Placket does not watch it.
+It is not the pattern for a change that leaves the machine, such as a merge on a forge: `github-merge` is. Nor does it edit part of a file: each release replaces the file's text with the text released. It is not a guard on the file either: anything else that can write the file still can, and Placket does not watch it. Nor does a release name the file, or what the file held when the text was proposed: the applier writes each release to the file it was started with, in the order it fetches them, so a proposal accepted after a later one was written replaces it.
 
 ## What it relies on
 
@@ -41,10 +41,23 @@ That the file holds the text released is the applier's doing, not a receipt's: a
 2. The agent proposes a text, the person accepts it, and `apply.sh` writes it to `accepted.txt`.
 3. The agent proposes another, the person changes it, and `apply.sh` writes the changed text to `changed.txt`.
 4. The agent proposes a third, the person declines it, and `apply.sh` finds nothing released: `declined.txt` is never made.
-5. The window stops, and `placket verify`, with every party's opening, prints `valid` and `conforms`.
+5. The agent proposes a fourth, the person accepts it, and `apply.sh` cannot write `missing/again.txt`, since its directory is not there: it stops, exit 1, and writes nothing. Once the directory is made, the release is piped to `apply.sh` again from the applier's `kept.jsonl`: first with its receipt id altered, which is refused `body`, then as kept, and it writes the file. Piped a second time, the same release is refused `applied`.
+6. The agent proposes a fifth, the person accepts it, and `apply.sh` runs with an `mv` that always fails first on `PATH`: it cannot rename its new file over `missing/again.txt`, so it stops, exit 1, the file is unchanged, and the receipt id is in `applied.jsonl`. Once the id is taken out, the release piped again from `kept.jsonl` is written.
+7. The window stops, and `placket verify`, with every party's opening, prints `valid` and `conforms`.
 
 ## Making it yours
 
-Copy `apply.sh` alone, or fetch it with the line `placket init approve` prints, and change its lines marked `# CHANGE`: the deciding role, as your terms name it, and `forever=yes`, to wait for releases until interrupted. Run it as `sh apply.sh LABEL FILE`, with the applier's label from the labels config.
+Copy `apply.sh` alone, or fetch it with the line `placket init approve` prints, and change its lines marked `# CHANGE`: the deciding role, as your terms name it, and `forever=yes`, to wait for releases until interrupted. Run it as `sh apply.sh LABEL FILE`, with the applier's label from the labels config. `applied.jsonl` is made beside it.
 
-`apply.sh` refuses, and writes nothing, for a delivery that is not a text of kind `proposal` or `changed-version` (`body`), and for one whose answer call is missing, is not an accept of a proposal or a change of a changed version, or is from a key the bindings do not give the deciding role (`unwitnessed`). `placket get` has refused a delivery whose answer call is not the one its receipt names; the call's signature rests on the mediator, and `placket verify` checks it against the journal.
+`apply.sh` refuses, and writes nothing, for a delivery that is not a text of kind `proposal` or `changed-version` (`body`), and for one whose answer call is missing, is not an accept of a proposal or a change of a changed version, or is from a key the bindings do not give the deciding role (`unwitnessed`), and for one whose receipt id is in `applied.jsonl` already (`applied`). It adds a release's receipt id to `applied.jsonl`, synced, before it renames the new text over the file, so a release is never written twice, over a later one. `placket get` has refused a delivery whose answer call is not the one its receipt names; the call's signature rests on the mediator, and `placket verify` checks it against the journal.
+
+## When it stops
+
+`placket get` hands each release out once: once fetched, it is no longer queued, and only the applier's `kept.jsonl`, in its state directory (`placket mediators --json` gives it), holds it. So where the file cannot be written, `apply.sh` stops, exit 1, with one line on standard error, before it fetches the next release, and the releases after it stay queued for the next run. To pipe a release again, take its delivery from the applier's own `kept.jsonl`, and only from there, since placket checks none of what `-` reads:
+
+```
+jq -c 'select(.receiptId == "ID") | {delivery: .}' kept.jsonl | sh apply.sh LABEL FILE -
+```
+
+- **The new file beside FILE cannot be made or written** (`FILE could not be written, and nothing was`). FILE is unchanged and the receipt id was not recorded. Once it can be written, pipe the release again.
+- **The new file cannot be renamed over FILE** (`FILE could not be replaced`). FILE is unchanged, and the receipt id is in `applied.jsonl`. Once it can be replaced, take the id's line out of `applied.jsonl` and pipe the release again.

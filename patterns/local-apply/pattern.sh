@@ -5,7 +5,9 @@
 # Three invented parties share one Accord: an agent, which proposes the text of a file; a person in
 # the deciding role, who answers each proposal; and the applier, apply.sh, which writes the file. This
 # script founds the Accord with `placket init approve`, starts its window, plays the agent and the
-# person, runs apply.sh after each answer, and verifies the journal.
+# person, runs apply.sh after each answer, has it stop once on a file it cannot write and pipes that
+# release to it again from its kept.jsonl, has it stop once on a file it cannot replace, and verifies
+# the journal.
 #
 # Run it as it is: `sh pattern.sh`. It uses the placket binary and jq on PATH. It makes everything
 # it needs in the current directory, keeps its labels config and its state beside this file
@@ -81,7 +83,42 @@ echo "person: declines"
 sh "$here/apply.sh" approve-applier declined.txt
 show declined.txt
 
-step "5. the journal verifies, with every opening"
+step "5. the file cannot be written: the applier stops, and the release is piped again from kept.jsonl"
+ask "Hello again."
+placket answer --label approve-person --question "$q" >/dev/null 2>&1
+echo "person: accepts"
+sh "$here/apply.sh" approve-applier missing/again.txt 2>&1 || echo "applier: stops, exit $?"
+show missing/again.txt
+mkdir missing
+state=$(placket mediators --json | jq -r '.mediators[] | select(.label == "approve-applier") | .state')
+# kept TEXT: the applier's kept delivery of TEXT, as `placket get --json` printed it.
+kept() { jq -c --arg t "$1" 'select(.text == $t) | {delivery: .}' "$state/kept.jsonl"; }
+echo "the release with its receipt id altered:"
+kept "Hello again." | jq -c '.delivery.receiptId = "x"' | sh "$here/apply.sh" approve-applier missing/again.txt -
+kept "Hello again." | sh "$here/apply.sh" approve-applier missing/again.txt -
+show missing/again.txt
+echo "the same release, piped again:"
+kept "Hello again." | sh "$here/apply.sh" approve-applier missing/again.txt -
+
+step "6. the file cannot be replaced: the applier stops, with the receipt id recorded"
+ask "Hello once more."
+placket answer --label approve-person --question "$q" >/dev/null 2>&1
+echo "person: accepts"
+# An mv that always fails, first on PATH for this one run.
+mkdir nomv
+printf '#!/bin/sh\nexit 1\n' >nomv/mv
+chmod +x nomv/mv
+PATH="$PWD/nomv:$PATH" sh "$here/apply.sh" approve-applier missing/again.txt 2>&1 || echo "applier: stops, exit $?"
+show missing/again.txt
+id=$(kept "Hello once more." | jq -r '.delivery.receiptId')
+if grep -qx "\"$id\"" "$here/applied.jsonl"; then echo "applied.jsonl: holds its receipt id"; else echo "applied.jsonl: lacks its receipt id"; fi
+echo "once the id is taken out, piped again:"
+grep -vx "\"$id\"" "$here/applied.jsonl" >applied.tmp || :
+mv applied.tmp "$here/applied.jsonl"
+kept "Hello once more." | sh "$here/apply.sh" approve-applier missing/again.txt -
+show missing/again.txt
+
+step "7. the journal verifies, with every opening"
 kill "$window"
 wait "$window" 2>/dev/null || :
 window=

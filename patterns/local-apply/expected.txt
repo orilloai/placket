@@ -22,6 +22,30 @@ agent: proposes "Delete everything."
 person: declines
 declined.txt: no file
 
-== 5. the journal verifies, with every opening
-verify: valid: 9 receipts signed by mediator M
+== 5. the file cannot be written: the applier stops, and the release is piped again from kept.jsonl
+agent: proposes "Hello again."
+person: accepts
+apply: missing/again.txt could not be written, and nothing was: once it can be, pipe this release again from kept.jsonl
+applier: stops, exit 1
+missing/again.txt: no file
+the release with its receipt id altered:
+refused body
+applied accepted missing/again.txt
+missing/again.txt: Hello again.
+the same release, piped again:
+refused applied
+
+== 6. the file cannot be replaced: the applier stops, with the receipt id recorded
+agent: proposes "Hello once more."
+person: accepts
+apply: missing/again.txt could not be replaced, and its receipt id is in applied.jsonl: once it can be, take the id out of applied.jsonl and pipe this release again from kept.jsonl
+applier: stops, exit 1
+missing/again.txt: Hello again.
+applied.jsonl: holds its receipt id
+once the id is taken out, piped again:
+applied accepted missing/again.txt
+missing/again.txt: Hello once more.
+
+== 7. the journal verifies, with every opening
+verify: valid: 15 receipts signed by mediator M
 verify: conforms: every decision is one this Accord let its decider make
