@@ -14,8 +14,8 @@
 # - a copy of the check over a vectors directory of one empty group reaches its final refusal, after
 #   which the note comes again;
 # - a copy of the check beside a .github/openssl.sh whose pin command prints no <version>-<sha256>,
-#   with no checksum, an empty, short or not hex one, or no version, fails, naming the script, rather
-#   than taking every openssl for another.
+#   with no checksum, an empty, short or not hex one, or no version or one not of dotted numbers,
+#   fails, naming the script, rather than taking every openssl for another.
 set -u
 
 root=$(cd "$(dirname "$0")/.." && pwd)
@@ -35,8 +35,9 @@ ok() { echo "ok   $1"; }
 pin=$(sh "$root/.github/openssl.sh" pin) || pin=
 pinned=${pin%-*}
 pinsum=${pin##*-}
+case "$pinned" in "" | *[!0-9.]* | .* | *. | *..*) pinsum= ;; esac
 case "$pinsum" in *[!0-9a-f]*) pinsum= ;; esac
-[ "$pinned-$pinsum" = "$pin" ] && [ ${#pinsum} -eq 64 ] && [ -n "$pinned" ] ||
+[ "$pinned-$pinsum" = "$pin" ] && [ ${#pinsum} -eq 64 ] ||
 	{ echo "FAIL .github/openssl.sh pin printed no <version>-<sha256>: $pin"; exit 1; }
 
 cat >"$tmp/openssl" <<'EOF'
@@ -58,13 +59,12 @@ run() {
 		sh "$2" >"$tmp/out" 2>&1
 }
 
-# expect <what> <exit status> <line>...: the output is exactly the lines given, and the status is
-# not 0.
+# expect <what> <exit status> <line>...: the output is exactly the lines given, and the status is 1.
 expect() {
 	_what=$1 _rc=$2
 	shift 2
 	printf '%s\n' "$@" >"$tmp/want"
-	if [ "$_rc" -ne 0 ] && cmp -s "$tmp/want" "$tmp/out"; then
+	if [ "$_rc" -eq 1 ] && cmp -s "$tmp/want" "$tmp/out"; then
 		ok "$_what"
 	else
 		fail "$_what (exit $_rc)" "$(cat "$tmp/out")"
@@ -112,7 +112,7 @@ cp "$root/.github/openssl.sh" "$tmp/tree/.github/"
 printf '## Groups and the packages they test\n\n| `canonical` | none | none |\n' >"$tmp/tree/vectors/README.md"
 run "OpenSSL 3.0.0 1 Jan 2026 (Library: stand-in)" "$tmp/tree/tests/test_independent.sh" ML-DSA-87
 rc=$?
-if [ "$rc" -ne 0 ] && [ "$(sed -n 2p "$tmp/out")" = "$note" ] &&
+if [ "$rc" -eq 1 ] && [ "$(sed -n 2p "$tmp/out")" = "$note" ] &&
 	[ "$(tail -n 2 "$tmp/out" | sed -n 1p)" = "independent: refused: a hash or signature of the vectors does not hold under openssl (vectors/README.md)" ] &&
 	[ "$(tail -n 1 "$tmp/out")" = "$note" ]; then
 	ok "the final refusal: the note before any failure, and again after the refusal"
@@ -120,7 +120,7 @@ else
 	fail "the final refusal is not followed by the note (exit $rc)" "$(cat "$tmp/out")"
 fi
 
-for bad in "$pinned" "$pinned-" "$pinned-${pinsum%?}" "$pinned-z${pinsum#?}" "-$pinsum"; do
+for bad in "$pinned" "$pinned-" "$pinned-${pinsum%?}" "$pinned-z${pinsum#?}" "-$pinsum" "v$pin" "$pinned.-$pinsum" ".$pin" "${pinned%%.*}..${pinned#*.}-$pinsum"; do
 	printf '#!/bin/sh\necho "%s"\n' "$bad" >"$tmp/tree/.github/openssl.sh"
 	run "OpenSSL $pinned 1 Jan 2026" "$tmp/tree/tests/test_independent.sh"
 	expect "a pin command that prints $bad: the check fails, naming .github/openssl.sh" $? \

@@ -508,7 +508,7 @@ missing=
 cmp -s "$tmp/vectors-want" "$tmp/vectors-got" || missing="$missing
 vectors/README.md: the block after \"Build the pinned release\" is not:
 $(cat "$tmp/vectors-want")"
-grep -qF 'sh .github/openssl.sh build <prefix>' .github/openssl.sh && grep -qF '<prefix>/bin/openssl' .github/openssl.sh ||
+grep -q '^build)$' .github/openssl.sh && grep -qF 'check "$prefix"' .github/openssl.sh && grep -qF '[ -x "$1/bin/openssl" ]' .github/openssl.sh ||
 	missing="$missing
 .github/openssl.sh: no build <prefix> that installs <prefix>/bin/openssl"
 grep -qF '${PLACKET_OPENSSL:-openssl}' tests/test_independent.sh && grep -qF '"${PLACKET_INDEPENDENT_ML_DSA:-}" = required' tests/test_independent.sh ||
