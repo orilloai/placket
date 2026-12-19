@@ -1,11 +1,11 @@
 #!/bin/sh
-# tests/test_independent.sh refuses as not JSON any bytes that hold a NUL byte, whatever jq it runs
-# with. jq 1.7.1 and 1.8.1 as released, which Homebrew and macOS ship, stop reading at a NUL byte and
-# exit 0 with what came before it, or nothing, where Ubuntu's jq, the one GitHub runs, refuses the
-# byte. A stand-in jq on PATH reads a file that holds a NUL byte as the released ones do, exiting 0
-# with nothing printed, and hands anything else to the jq it stands in for. A copy of the check runs
-# over the founding group and one receipts vector, whose receipt 1 is the one byte 00, named by hand
-# as bytes that are not JSON:
+# tests/test_independent.sh reads no bytes that hold a NUL byte as JSON, whatever jq it runs with, in
+# the vector that holds such bytes. jq 1.7.1 and 1.8.1 as released, which Homebrew and macOS ship,
+# stop reading at a NUL byte and exit 0, taking what came before it, or nothing, for the whole input,
+# where Ubuntu's jq, the one GitHub runs, refuses the byte. A stand-in jq on PATH exits 0 with nothing
+# printed for a file that holds a NUL byte, as the released ones do for a lone NUL byte, and hands
+# anything else to the jq it stands in for. A copy of the check runs over the founding group and one
+# receipts vector, whose receipt 1 is the one byte 00, named by hand as bytes that are not JSON:
 # - the stand-in reads a lone NUL byte as released jq does, so the case below is the one a Mac meets;
 # - the check reads the vector, and no failure names it;
 # - no bytes that hold a NUL byte reach the stand-in.
@@ -40,6 +40,7 @@ exec "$realjq" "\$@"
 STUB
 chmod +x "$tmp/bin/jq"
 
+# The byte in octal: POSIX printf has no \x escape.
 printf '\000' >"$tmp/nul"
 out=$("$tmp/bin/jq" . "$tmp/nul")
 rc=$?

@@ -182,10 +182,10 @@ tacc=https://placket.tech/acceptance/0.2
 tkeys=https://placket.tech/keys/0.2
 mlcontext=placket/0.2
 
-# json <file>: jq's reading of the bytes as JSON, or failure for bytes that are not JSON. JSON holds
-# no NUL byte. jq 1.7.1 and 1.8.1 as released stop reading at one and take what came before it, or
-# nothing, for the whole input, where Ubuntu's jq refuses the byte: bytes that hold one are refused
-# here, before any jq reads them.
+# json <file>: jq's reading of the bytes, failing where jq fails and for bytes that hold a NUL byte,
+# which JSON never holds. jq 1.7.1 and 1.8.1 as released stop reading at one and take what came
+# before it, or nothing, for the whole input, where Ubuntu's jq refuses the byte: such bytes are
+# refused here, before any jq reads them.
 json() { LC_ALL=C tr -d '\000' <"$1" | cmp -s - "$1" && jq . "$1"; }
 hex2bin() { tr -d '\n' | tr 'abcdef' 'ABCDEF' | basenc --base16 -d; }
 bin2hex() { od -An -v -tx1 | tr -d ' \n'; }
