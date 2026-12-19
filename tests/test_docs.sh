@@ -33,7 +33,10 @@
 #   read from the journal it verifies, says where a reader's own id comes from, and its first block,
 #   run as printed, prints each receipt's statement and exactly the report the README describes;
 # - no Markdown file names a hosted placket service or a roadmap for one, and a line planted in a copy
-#   of the tree is refused.
+#   of the tree is refused;
+# - CONTRIBUTING.md names the OpenSSL make ci checks the vectors with as the release
+#   .github/openssl.sh pins, and no other release by number, and the command that builds it, and
+#   vectors/README.md runs the check by hand with that build.
 set -u
 
 root=$(cd "$(dirname "$0")/.." && pwd)
@@ -490,6 +493,32 @@ if [ "$(cat "$tmp/planted")" = "docs/release.md:$(wc -l <"$tmp/tree/docs/release
 	ok "a line planted in a copy of the tree that names a hosted service is refused, and self-hosted is not"
 else
 	fail "the planted line was not the one line refused" "$(cat "$tmp/planted")"
+fi
+
+# CONTRIBUTING.md names the OpenSSL the pin names, and no other, so a bump of the pin that leaves it
+# behind fails here. The pin is read through the script's own pin command, as the workflows' cache
+# key reads it.
+pin=$(sh .github/openssl.sh pin) || pin=
+pinned=${pin%-*}
+build='sh .github/openssl.sh build "$HOME/.local/placket-openssl"'
+run='PLACKET_OPENSSL="$HOME/.local/placket-openssl/bin/openssl"'
+if [ -z "$pinned" ] || [ "$pinned" = "$pin" ]; then
+	fail ".github/openssl.sh pin printed no <version>-<sha256>" "$pin"
+else
+	missing=
+	# It names the pinned release, and no other OpenSSL release by number.
+	named=$(grep -oE 'OpenSSL [0-9]+(\.[0-9]+)*' CONTRIBUTING.md | sort -u | tr '\n' ',' | sed 's/,$//; s/,/, /g')
+	[ "$named" = "OpenSSL $pinned" ] || missing="$missing
+CONTRIBUTING.md: names ${named:-no OpenSSL release}, not OpenSSL $pinned alone"
+	grep -qF "$build" CONTRIBUTING.md || missing="$missing
+CONTRIBUTING.md: no $build"
+	grep -qF "$run" vectors/README.md || missing="$missing
+vectors/README.md: no $run"
+	if [ -z "$missing" ]; then
+		ok "CONTRIBUTING.md names OpenSSL $pinned, as .github/openssl.sh pins it, and how to build it"
+	else
+		fail "the docs do not name the pinned OpenSSL $pinned and how to build it" "${missing#?}"
+	fi
 fi
 
 exit $failed
