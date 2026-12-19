@@ -34,9 +34,8 @@
 #   run as printed, prints each receipt's statement and exactly the report the README describes;
 # - no Markdown file names a hosted placket service or a roadmap for one, and a line planted in a copy
 #   of the tree is refused;
-# - CONTRIBUTING.md names the OpenSSL make ci checks the vectors with as the release
-#   .github/openssl.sh pins, and no other release by number, and the command that builds it, and
-#   vectors/README.md runs the check by hand with that build.
+# - vectors/README.md builds the OpenSSL .github/openssl.sh pins with that script, and runs the
+#   independent check and make ci with it, by the names the script, the check and the Makefile use.
 set -u
 
 root=$(cd "$(dirname "$0")/.." && pwd)
@@ -495,30 +494,32 @@ else
 	fail "the planted line was not the one line refused" "$(cat "$tmp/planted")"
 fi
 
-# CONTRIBUTING.md names the OpenSSL the pin names, and no other, so a bump of the pin that leaves it
-# behind fails here. The pin is read through the script's own pin command, as the workflows' cache
-# key reads it.
-pin=$(sh .github/openssl.sh pin) || pin=
-pinned=${pin%-*}
-build='sh .github/openssl.sh build "$HOME/.local/placket-openssl"'
-run='PLACKET_OPENSSL="$HOME/.local/placket-openssl/bin/openssl"'
-if [ -z "$pinned" ] || [ "$pinned" = "$pin" ]; then
-	fail ".github/openssl.sh pin printed no <version>-<sha256>" "$pin"
+# vectors/README.md builds the OpenSSL .github/openssl.sh pins and runs the independent check, and
+# make ci, with it: the sh block after "Build the pinned release" is these three commands exactly, and
+# what they name is real: the script's build command and where it puts openssl, the two variables
+# tests/test_independent.sh reads, and the ci target.
+prefix='$HOME/.local/placket-openssl'
+with="PLACKET_OPENSSL=\"$prefix/bin/openssl\" PLACKET_INDEPENDENT_ML_DSA=required"
+printf '%s\n' "sh .github/openssl.sh build \"$prefix\"" "$with sh tests/test_independent.sh" "$with make ci" >"$tmp/vectors-want"
+awk '/Build the pinned release with the same script/ { f = 1; next }
+	f && /^```/ { if (fence) exit; fence = 1; next }
+	f && fence' vectors/README.md >"$tmp/vectors-got"
+missing=
+cmp -s "$tmp/vectors-want" "$tmp/vectors-got" || missing="$missing
+vectors/README.md: the block after \"Build the pinned release\" is not:
+$(cat "$tmp/vectors-want")"
+grep -qF 'sh .github/openssl.sh build <prefix>' .github/openssl.sh && grep -qF '<prefix>/bin/openssl' .github/openssl.sh ||
+	missing="$missing
+.github/openssl.sh: no build <prefix> that installs <prefix>/bin/openssl"
+grep -qF '${PLACKET_OPENSSL:-openssl}' tests/test_independent.sh && grep -qF '"${PLACKET_INDEPENDENT_ML_DSA:-}" = required' tests/test_independent.sh ||
+	missing="$missing
+tests/test_independent.sh: reads no PLACKET_OPENSSL or PLACKET_INDEPENDENT_ML_DSA=required"
+grep -q '^ci:' Makefile || missing="$missing
+Makefile: no ci target"
+if [ -z "$missing" ]; then
+	ok "vectors/README.md builds the pinned OpenSSL and runs the independent check and make ci with it"
 else
-	missing=
-	# It names the pinned release, and no other OpenSSL release by number.
-	named=$(grep -oE 'OpenSSL [0-9]+(\.[0-9]+)*' CONTRIBUTING.md | sort -u | tr '\n' ',' | sed 's/,$//; s/,/, /g')
-	[ "$named" = "OpenSSL $pinned" ] || missing="$missing
-CONTRIBUTING.md: names ${named:-no OpenSSL release}, not OpenSSL $pinned alone"
-	grep -qF "$build" CONTRIBUTING.md || missing="$missing
-CONTRIBUTING.md: no $build"
-	grep -qF "$run" vectors/README.md || missing="$missing
-vectors/README.md: no $run"
-	if [ -z "$missing" ]; then
-		ok "CONTRIBUTING.md names OpenSSL $pinned, as .github/openssl.sh pins it, and how to build it"
-	else
-		fail "the docs do not name the pinned OpenSSL $pinned and how to build it" "${missing#?}"
-	fi
+	fail "vectors/README.md does not run the check with the pinned OpenSSL as built" "${missing#?}"
 fi
 
 exit $failed
